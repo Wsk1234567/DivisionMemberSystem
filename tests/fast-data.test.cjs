@@ -173,7 +173,7 @@ test('production transport and worker integrate without Apps Script for ordinary
 test('fast worker outputs and browser build keep server credentials separate from public files', () => {
   const build = fs.readFileSync(path.join(__dirname, '../scripts/build.mjs'), 'utf8');
   assert.match(build, /build\/fast-data\//);
-  assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '../config.public.json'), 'utf8'), /fastApiUrl|GOOGLE_SERVICE_ACCOUNT|private_key/);
+  assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '../config.public.json'), 'utf8'), /GOOGLE_SERVICE_ACCOUNT|private_key/);
   assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '../src/promotion.firestore.rules'), 'utf8'), /match \/tccdPrivate/);
 });
 

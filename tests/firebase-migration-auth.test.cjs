@@ -32,11 +32,11 @@ test('Firebase identity rejects foreign projects, unverified emails and expired 
   assert.throws(() => fixture({ exp: 1 }).verify(), /expiry/);
   assert.throws(() => fixture({ email_verified: false }).verify(), /Verified Google/);
 });
-test('Firebase login rollout leaves Firestore public data and fast data disabled', () => {
+test('production fast data routing requires Firebase login and the Firestore public directory', () => {
   const config = JSON.parse(read('config.public.json'));
   assert.equal(config.firebaseAuthEnabled, true);
-  assert.notEqual(config.firebasePublicEnabled, true);
-  assert.ok(!config.fastApiUrl);
+  assert.equal(config.firebasePublicEnabled, true);
+  assert.equal(config.fastApiUrl, 'https://tccd-fast-data.wskang1230.workers.dev/api');
   assert.match(read('src/firebase-admin-auth.js'), /tccd-firebase-uid/);
   assert.match(read('src/transport.js'), /tokens.sessionToken = getTokens\(\).sessionToken/);
   const rules = read('src/promotion.firestore.rules');
