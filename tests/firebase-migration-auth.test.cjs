@@ -32,10 +32,11 @@ test('Firebase identity rejects foreign projects, unverified emails and expired 
   assert.throws(() => fixture({ exp: 1 }).verify(), /expiry/);
   assert.throws(() => fixture({ email_verified: false }).verify(), /Verified Google/);
 });
-test('migration feature switches are opt-in and existing production config remains unchanged', () => {
+test('Firebase login rollout leaves Firestore public data and fast data disabled', () => {
   const config = JSON.parse(read('config.public.json'));
-  assert.notEqual(config.firebaseAuthEnabled, true);
+  assert.equal(config.firebaseAuthEnabled, true);
   assert.notEqual(config.firebasePublicEnabled, true);
+  assert.ok(!config.fastApiUrl);
   assert.match(read('src/firebase-admin-auth.js'), /tccd-firebase-uid/);
   assert.match(read('src/transport.js'), /tokens.sessionToken = getTokens\(\).sessionToken/);
   const rules = read('src/promotion.firestore.rules');
