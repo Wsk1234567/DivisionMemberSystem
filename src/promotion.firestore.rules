@@ -1,0 +1,50 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owner() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'sttjjj1234@gmail.com'
+        && request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+    function text(value, minimum, maximum) {
+      return value is string && value.size() >= minimum && value.size() <= maximum;
+    }
+    function rank(value) {
+      return value in ['Lance Corporal', 'Corporal', 'Sergeant', 'Cadet Leader'];
+    }
+    match /promotionApplications/{applicationId} {
+      allow read: if owner();
+      allow create: if request.resource.data.keys().hasAll([
+          'name', 'sjam', 'form', 'current', 'rank', 'phone', 'email', 'reason',
+          'experience', 'note', 'createdAt', 'status', 'interviewDate', 'interviewTime', 'interviewLocation'
+        ]) && request.resource.data.keys().hasOnly([
+          'name', 'sjam', 'form', 'current', 'rank', 'phone', 'email', 'reason',
+          'experience', 'note', 'createdAt', 'status', 'interviewDate', 'interviewTime', 'interviewLocation'
+        ])
+        && text(request.resource.data.name, 1, 120)
+        && text(request.resource.data.sjam, 0, 40)
+        && request.resource.data.form in ['Form 1', 'Form 2', 'Form 3', 'Form 4', 'Form 5', 'Other']
+        && (request.resource.data.current == 'Cadet / Member' || rank(request.resource.data.current))
+        && rank(request.resource.data.rank)
+        && text(request.resource.data.phone, 1, 30)
+        && text(request.resource.data.email, 3, 150)
+        && text(request.resource.data.reason, 1, 1500)
+        && text(request.resource.data.experience, 0, 1500)
+        && text(request.resource.data.note, 0, 800)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.status == 'Pending'
+        && request.resource.data.interviewDate == ''
+        && request.resource.data.interviewTime == ''
+        && request.resource.data.interviewLocation == 'Online';
+      allow update: if owner()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['interviewDate', 'interviewTime'])
+        && (request.resource.data.interviewDate == '' || request.resource.data.interviewDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'))
+        && (request.resource.data.interviewTime == '' || request.resource.data.interviewTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$'));
+      allow delete: if false;
+    }
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -57,6 +57,11 @@ const productionAdmin = adminTemplate.replace('__STYLE__', () => '<style>' + sty
 const previewAdmin = adminTemplate.replace('__STYLE__', '<link rel="stylesheet" href="styles.css">').replace('__CONFIG__', '<script src="config.js"></script>').replace('__LIBRARY__', '<script src="xlsx.full.min.js"></script>').replace('__DOMAIN__', '<script src="domain.js"></script>').replace('__WORKBOOK__', '<script src="workbook.js"></script>').replace('__FINANCETPL__', '<script src="finance-templates.js"></script>').replace('__FINANCEWB__', '<script src="finance-workbook.js"></script>').replace('__FINANCEPDF__', '<script src="finance-pdf.js"></script>').replace('__TRANSPORT__', '<script src="i18n.js"></script><script src="activity-intro.js"></script><script src="demo-transport.js"></script>').replace('__ADMIN__', '<script src="pdf-lib.min.js"></script><script src="service-pdf-templates.js"></script><script src="service-pdf.js"></script><script src="service-ui.js"></script><script src="duty-pdf.js"></script><script src="duty-record-ui.js"></script><script src="admin.js"></script>');
 const githubAdmin = adminTemplate.replace('__STYLE__', '<link rel="stylesheet" href="styles.css?v=' + assetVersion + '">').replace('__CONFIG__', versionedScript('config.js')).replace('__LIBRARY__', versionedScript('xlsx.full.min.js')).replace('__DOMAIN__', versionedScript('domain.js')).replace('__WORKBOOK__', versionedScript('workbook.js')).replace('__FINANCETPL__', versionedScript('finance-templates.js')).replace('__FINANCEWB__', versionedScript('finance-workbook.js')).replace('__FINANCEPDF__', versionedScript('finance-pdf.js')).replace('__TRANSPORT__', versionedScript('i18n.js') + versionedScript('activity-intro.js') + versionedScript('transport.js')).replace('__ADMIN__', versionedScript('pdf-lib.min.js') + versionedScript('service-pdf-templates.js') + versionedScript('service-pdf.js') + versionedScript('service-ui.js') + versionedScript('duty-pdf.js') + versionedScript('duty-record-ui.js') + versionedScript('admin.js'));
 for (const dir of ['dist', 'preview']) {
+  if (dir === 'dist') {
+    for (const name of ['promotion.html', 'promotion.js', 'promotion-firebase.js', 'promotion-owner.html', 'promotion-owner.js']) {
+      await write(dir + '/' + name, await read('src/' + name));
+    }
+  }
   const serviceScripts = (dir === 'preview' ? '<script src="domain.js"></script><script src="demo-transport.js"></script>' : versionedScript('transport.js')) + versionedScript('service-ui.js');
   await write(dir + '/index.html', (await read('src/public.html')).replace('__SERVICE_SCRIPTS__', serviceScripts));
   await write(dir + '/public.js', await read('src/public.js'));
@@ -85,6 +90,7 @@ for (const project of ['admin', 'public']) for (const file of ['Code.gs', 'appss
 await write('build/apps-script/admin/Code.gs', (await read('apps-script/admin/Code.gs')) + '\n' + serviceBackend + '\n' + dutyBackend + '\n' + telegramBackend);
 const approvedFiles = ['.nojekyll', 'config.js', 'index.html', 'public.js', 'styles.css', 'admin.html', 'domain.js', 'workbook.js', 'finance-templates.js', 'finance-workbook.js', 'finance-pdf.js', 'admin.js', 'transport.js', 'i18n.js', 'activity-intro.js', 'xlsx.full.min.js', 'pdf-lib.min.js', 'service-ui.js', 'service-pdf.js', 'service-pdf-templates.json', 'service-pdf-templates.js', 'duty-pdf.js', 'duty-record-ui.js'];
 const publicFiles = await fs.readdir(path.join(root, 'dist'));
+approvedFiles.push('promotion.html', 'promotion.js', 'promotion-firebase.js', 'promotion-owner.html', 'promotion-owner.js');
 if (publicFiles.some(name => !approvedFiles.includes(name))) throw new Error('Unexpected file in public dist. Review before publishing.');
 console.log('Built TCCD public+admin site, preview, and Apps Script packages.');
 console.log('GitHub Pages: dist/ | Preview: preview/ | Apps Script: build/apps-script/');
