@@ -1474,7 +1474,7 @@
   }
   function ownerAccessView() {
     if (!user.owner) return '<div class="card"><p class="muted">Only the Owner can manage access.</p></div>';
-    return '<p class="page-intro">Set who works as Secretary (Admin Work), Organizing Treasurer (Treasurer Work), Organizing Chairman / OC (Annual Activity due dates &amp; checklist) and Duty In Charge (manage the Duty Record workspace). You always have full access.</p><section class="card"><form id="access-form"><div class="form-grid"><div class="field full"><label for="admin-emails">Secretary / Admin Work · Gmail list</label><textarea id="admin-emails" rows="4">' + escape(admins.join('\n')) + '</textarea><p class="hint">These accounts manage members, activities, exams, duty and awards — and can approve documents.</p></div><div class="field full"><label for="treasurer-emails">Organizing Treasurer · Gmail list</label><textarea id="treasurer-emails" rows="4">' + escape(treasurers.join('\n')) + '</textarea><p class="hint">These accounts manage event finance books only.</p></div><div class="field full"><label for="oc-emails">Organizing Chairman (OC) · Gmail list</label><textarea id="oc-emails" rows="3">' + escape(ocs.join('\n')) + '</textarea><p class="hint">Once approved here, OC opens Annual Activity and selects an assigned activity there. OC can edit due dates, upload and submit, but cannot approve.</p></div><div class="field full"><label for="duty-emails">Duty In Charge · Gmail list</label><textarea id="duty-emails" rows="3">' + escape(dutyInCharges.join('\n')) + '</textarea><p class="hint">These accounts manage the Duty Record workspace: duty occurrences, Previous balances, private proofs and the personal Duty Record PDF.</p></div></div><button class="button primary" type="submit">Save access lists</button></form></section>';
+    return '<section class="card"><h2>迁移前备份权限</h2><p>下载旧系统当前保存的负责人名单，只读导出，不修改权限。文件包含私人邮箱，请勿上传 GitHub。</p>' + button('下载当前权限名单', 'migrationAccess') + '</section>' + '<p class="page-intro">Set who works as Secretary (Admin Work), Organizing Treasurer (Treasurer Work), Organizing Chairman / OC (Annual Activity due dates &amp; checklist) and Duty In Charge (manage the Duty Record workspace). You always have full access.</p><section class="card"><form id="access-form"><div class="form-grid"><div class="field full"><label for="admin-emails">Secretary / Admin Work · Gmail list</label><textarea id="admin-emails" rows="4">' + escape(admins.join('\n')) + '</textarea><p class="hint">These accounts manage members, activities, exams, duty and awards — and can approve documents.</p></div><div class="field full"><label for="treasurer-emails">Organizing Treasurer · Gmail list</label><textarea id="treasurer-emails" rows="4">' + escape(treasurers.join('\n')) + '</textarea><p class="hint">These accounts manage event finance books only.</p></div><div class="field full"><label for="oc-emails">Organizing Chairman (OC) · Gmail list</label><textarea id="oc-emails" rows="3">' + escape(ocs.join('\n')) + '</textarea><p class="hint">Once approved here, OC opens Annual Activity and selects an assigned activity there. OC can edit due dates, upload and submit, but cannot approve.</p></div><div class="field full"><label for="duty-emails">Duty In Charge · Gmail list</label><textarea id="duty-emails" rows="3">' + escape(dutyInCharges.join('\n')) + '</textarea><p class="hint">These accounts manage the Duty Record workspace: duty occurrences, Previous balances, private proofs and the personal Duty Record PDF.</p></div></div><button class="button primary" type="submit">Save access lists</button></form></section>';
   }
   function render() {
     if (!state) return;
@@ -2142,6 +2142,11 @@
       return;
     }
     if (name === 'logoutSwitchAccount' || name === 'signOutGoogle' || name === 'switchGoogleAccount') {
+      if (window.KPT_CONFIG?.firebaseAuthEnabled) {
+        await window.KPTTransport.logout();
+        window.location.reload();
+        return;
+      }
       // Logout then Google's own account picker. Do not continue into Apps Script
       // (that hop 400s or 404s). User returns with Open Admin / browser Back.
       notice('Signing out of Google. Pick an account, then press Open Admin (or browser Back).');
@@ -2463,6 +2468,19 @@
       return;
     }
     if (name === 'retrySync') { applySave(await call({ action: 'retrySync' })); return; }
+    if (name === 'migrationAccess') {
+      if (!user || !user.owner) throw new Error('Only the Owner can export access lists.');
+      const result = await call({ action: 'migrationAccess' });
+      const blob = new Blob([JSON.stringify(result, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'TCCD-Private-Access-Migration.json';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      notice('权限名单已下载，没有修改任何权限。请私人保存，不要上传 GitHub。');
+      return;
+    }
     if (name === 'backup') { const result = await call({ action: 'backup' }); notice('Private backup created: ' + result.name); return; }
     if (name === 'listBackups') { backups = await call({ action: 'listBackups' }); renderBackups(); if (!backups.length) notice('No backups yet. Use Back up now.'); return; }
     if (name === 'installBackup') { const result = await call({ action: 'installBackup' }); notice(result.message); return; }
@@ -2739,6 +2757,23 @@
     finally { submit.disabled = false; }
   });
   function showLoginGate(message) {
+    if (window.KPT_CONFIG?.firebaseAuthEnabled) {
+      byId('page-title').textContent = 'Sign in';
+      byId('content').innerHTML = '<section class="card"><h2>登录 TCCD</h2><p>用 Owner 已授权的 Google 账号登录。原有角色和权限不变。</p><button type="button" id="firebase-admin-login" class="button primary">Google 登录</button></section>';
+      byId('firebase-admin-login').onclick = async event => {
+        const button = event.currentTarget;
+        button.disabled = true;
+        try {
+          if (!window.KPTFirebaseAuth) throw new Error('登录模块还没载入，请刷新后再试。');
+          window.KPTTransport.clearTokens();
+          const token = await window.KPTFirebaseAuth.signIn();
+          await window.KPTTransport.loginWithIdToken(token);
+          await refresh();
+        } catch (error) { notice(error.message, true); }
+        finally { button.disabled = false; }
+      };
+      return;
+    }
     const clientId = (window.KPT_CONFIG && window.KPT_CONFIG.googleClientId) || '';
     byId('page-title').textContent = 'Sign in';
     byId('content').innerHTML = '<section class="card"><div class="eyebrow">TCCD Member System</div><h2>Sign in</h2><p class="muted">' + escape(message || 'Sign in with the Gmail account granted access by the Owner.') + '</p>'

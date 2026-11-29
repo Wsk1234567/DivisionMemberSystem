@@ -54,6 +54,10 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time;
       allow list, update, delete: if false;
     }
+    match /tccdPublic/directory {
+      allow get: if true;
+      allow list, write: if false;
+    }
     match /{document=**} {
       allow read, write: if false;
     }

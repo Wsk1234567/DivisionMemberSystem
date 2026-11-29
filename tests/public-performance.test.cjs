@@ -1,0 +1,48 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+test('public cache reduces Sheet reads but checks the current marker on every query', () => {
+  const cache = new Map();
+  let reads = 0, revision = 1;
+  const sandbox = {
+    PropertiesService: { getScriptProperties: () => ({ getProperty: () => 'public-only' }) },
+    CacheService: { getScriptCache: () => ({ get: key => cache.get(key), put: (key, value) => cache.set(key, value) }) },
+    Sheets: { Spreadsheets: { Values: { get: (id, range) => {
+      reads++;
+      if (range.startsWith('Manifest')) return { values: [['0', revision]] };
+      return { values: [['KPT:' + JSON.stringify({ revision, updatedAt: '', members: [{ name: 'Example ' + revision, sjamId: '001', status: 'Active', ic: 'PRIVATE', awards: [] }] })]] };
+    } } } }
+  };
+  vm.createContext(sandbox); vm.runInContext(read('apps-script/public/Code.gs'), sandbox);
+  assert.equal(sandbox.publicPayload_().members[0].name, 'Example 1');
+  assert.equal(reads, 3);
+  assert.equal(sandbox.publicPayload_().members[0].name, 'Example 1');
+  assert.equal(reads, 4);
+  revision = 2;
+  assert.equal(sandbox.publicPayload_().members[0].name, 'Example 2');
+  assert.equal(reads, 7);
+  assert.doesNotMatch(JSON.stringify([...cache.values()]), /PRIVATE|ic/);
+});
+test('private-only changes skip public rewrite; visible changes still publish', () => {
+  const values = new Map(), sandbox = { Utilities: { computeDigest() {} }, KPT: { projectPublic: state => ({ schema: 1, revision: state.revision, updatedAt: '', members: state.members }) }, SpreadsheetApp: { flush() {} } };
+  vm.createContext(sandbox); vm.runInContext(read('apps-script/admin/Code.gs'), sandbox);
+  sandbox.properties_ = () => ({ getProperty: key => values.get(key), setProperty: (key, value) => values.set(key, value), deleteProperty: key => values.delete(key) });
+  sandbox.configuration_ = () => ({ publicId: 'public-only' });
+  sandbox.liveHash_ = value => crypto.createHash('sha256').update(value).digest('hex');
+  sandbox.book_ = () => ({ getSheetByName: () => ({ getRange: () => ({ getValue: () => '0', setValues() {} }) }) });
+  let writes = 0; sandbox.writeSlot_ = () => { writes++; };
+  const state = { revision: 1, members: [{ name: 'Example', sjamId: '', status: 'Active', awards: [] }] };
+  assert.equal(sandbox.sync_(state).ok, true); assert.equal(writes, 1);
+  state.revision++;
+  assert.equal(sandbox.sync_(state).unchanged, true); assert.equal(writes, 1);
+  state.members[0].name = 'Updated'; state.revision++;
+  assert.equal(sandbox.sync_(state).ok, true); assert.equal(writes, 2);
+  sandbox.writeSlot_ = () => { throw new Error('Unavailable'); };
+  state.members[0].name = 'Retry'; state.revision++;
+  assert.equal(sandbox.sync_(state).ok, false);
+  assert.equal(values.get('SYNC_PENDING'), String(state.revision));
+});

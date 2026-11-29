@@ -1,0 +1,122 @@
+var TCCDFirestoreStore = (function () {
+  function create(options) {
+    if (!/^[-a-z0-9]+$/.test(options.projectId || '')) throw new Error('Set a valid FIRESTORE_PROJECT_ID.');
+    const base = 'projects/' + options.projectId + '/databases/(default)/documents';
+    const root = base + '/tccdPrivate';
+    const manifestName = root + '/state';
+    let baseline = null;
+    function document(name, value) {
+      const json = JSON.stringify(value);
+      if (options.byteLength(json) > 850000) throw new Error('Firestore record is too large. Save was not applied.');
+      return { name, fields: { json: { stringValue: json } } };
+    }
+    function decode(row) {
+      if (!row || !row.fields || !row.fields.json || typeof row.fields.json.stringValue !== 'string') throw new Error('Invalid Firestore state.');
+      return JSON.parse(row.fields.json.stringValue);
+    }
+    function layout(state) {
+      const meta = {}, groups = {}, records = {};
+      Object.keys(state).forEach(key => {
+        const value = state[key];
+        if (Array.isArray(value) && value.length && value.every(row => row && typeof row.id === 'string' && row.id)) {
+          groups[key] = [];
+          value.forEach(row => {
+            const name = root + '/state/rows/' + options.hash(key + ':' + row.id);
+            if (Object.prototype.hasOwnProperty.call(records, name)) throw new Error('Duplicate migration record.');
+            groups[key].push(name);
+            records[name] = row;
+          });
+        } else meta[key] = value;
+      });
+      return { meta, groups, records };
+    }
+    function getManifest() {
+      const result = options.request('get', manifestName);
+      if (result === null) return null;
+      return { data: decode(result), updateTime: result.updateTime };
+    }
+    function load() {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const manifest = getManifest();
+        if (!manifest) throw new Error('Firestore is not initialized. No fallback to old Sheets was performed.');
+        if (manifest.data.schema !== 1 || !manifest.data.meta || !manifest.data.groups) throw new Error('Unsupported Firestore storage schema.');
+        const names = Object.keys(manifest.data.groups).reduce((all, key) => all.concat(manifest.data.groups[key]), []);
+        const rows = {};
+        for (let start = 0; start < names.length; start += 100) {
+          const response = options.request('post', base + ':batchGet', { documents: names.slice(start, start + 100) });
+          if (!Array.isArray(response)) throw new Error('Invalid Firestore batch read.');
+          response.forEach(item => { if (item.found) rows[item.found.name] = decode(item.found); });
+        }
+        const latest = getManifest();
+        if (!latest || latest.updateTime !== manifest.updateTime) continue;
+        const state = Object.assign({}, manifest.data.meta);
+        Object.keys(manifest.data.groups).forEach(key => {
+          state[key] = manifest.data.groups[key].map(name => {
+            if (!Object.prototype.hasOwnProperty.call(rows, name)) throw new Error('Firestore record missing. Do not initialize or restore without review.');
+            return rows[name];
+          });
+        });
+        options.validate(state);
+        baseline = { state: JSON.parse(JSON.stringify(state)), updateTime: manifest.updateTime };
+        return state;
+      }
+      throw new Error('Conflict: data kept changing. Reload before retrying.');
+    }
+    function write(state, initializing) {
+      options.validate(state);
+      if (!initializing && !baseline) throw new Error('Load Firestore state before saving.');
+      const next = layout(state);
+      const previous = initializing ? { records: {} } : layout(baseline.state);
+      const writes = [];
+      Object.keys(next.records).forEach(name => {
+        if (JSON.stringify(next.records[name]) !== JSON.stringify(previous.records[name])) {
+          writes.push({ update: document(name, next.records[name]) });
+        }
+      });
+      Object.keys(previous.records).forEach(name => {
+        if (!Object.prototype.hasOwnProperty.call(next.records, name)) writes.push({ delete: name });
+      });
+      writes.push({
+        update: document(manifestName, { schema: 1, meta: next.meta, groups: next.groups }),
+        currentDocument: initializing ? { exists: false } : { updateTime: baseline.updateTime }
+      });
+      if (writes.length > 450) throw new Error('Change is too large for one atomic save. No records were written; split the import.');
+      options.request('post', base + ':commit', { writes });
+      baseline = null;
+    }
+    function publish(payload) {
+      options.request('post', base + ':commit', { writes: [{ update: document(base + '/tccdPublic/directory', payload) }] });
+    }
+    return { load, save: state => write(state, false), initialize: state => write(state, true), publish };
+  }
+  let store;
+  function enabled() {
+    const value = String(properties_().getProperty('DATA_BACKEND') || 'sheets');
+    if (!['sheets', 'firestore'].includes(value)) throw new Error('Unknown DATA_BACKEND. Refusing to guess a datastore.');
+    return value === 'firestore';
+  }
+  function instance() {
+    if (store) return store;
+    store = create({
+      projectId: properties_().getProperty('FIRESTORE_PROJECT_ID'),
+      hash: value => Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, value, Utilities.Charset.UTF_8).map(byte => ('0' + ((byte + 256) % 256).toString(16)).slice(-2)).join(''),
+      byteLength: value => Utilities.newBlob(value).getBytes().length,
+      validate: state => KPT.validateState(state),
+      request: function (method, resource, body) {
+        const response = UrlFetchApp.fetch('https://firestore.googleapis.com/v1/' + resource, {
+          method, headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
+          contentType: 'application/json', muteHttpExceptions: true,
+          ...(body ? { payload: JSON.stringify(body) } : {})
+        });
+        const status = response.getResponseCode();
+        if (status === 404 && method === 'get') return null;
+        if (status === 409 || status === 412) throw new Error('Conflict: Firestore changed. Reload data before saving.');
+        if (status === 429) throw new Error('Firestore usage limit reached. Check your last save before retrying.');
+        if (status < 200 || status >= 300) throw new Error('Firestore request failed (HTTP ' + status + '). Check IAM and project configuration; no Sheets fallback was used.');
+        return JSON.parse(response.getContentText());
+      }
+    });
+    return store;
+  }
+  return { create, enabled, load: () => instance().load(), save: state => instance().save(state), initialize: state => instance().initialize(state), publish: payload => instance().publish(payload) };
+})();

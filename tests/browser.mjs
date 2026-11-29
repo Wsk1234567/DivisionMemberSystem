@@ -18,7 +18,15 @@ const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, ac
 const errors = [];
 page.on('pageerror', error => errors.push(error.message));
 const base = process.env.KPT_PREVIEW_URL || 'http://127.0.0.1:4174';
-async function navigate(view) { await page.locator('[data-nav="' + view + '"]').click(); }
+async function navigate(view) {
+  const target = page.locator('[data-nav="' + view + '"]');
+  const group = target.locator('xpath=ancestor::*[contains(concat(" ",normalize-space(@class)," ")," nav-group ")]');
+  if (await group.count()) {
+    const toggle = group.locator('.nav-group-toggle');
+    if (await toggle.count() && await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+  }
+  await target.click();
+}
 async function saveRecord() { await page.locator('#record-form button[type="submit"]').click(); await page.waitForFunction(() => !document.querySelector('#editor').open); }
 try {
   await page.goto(base);
@@ -36,7 +44,7 @@ try {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await page.screenshot({ path: path.join(results, 'public-mobile.png'), fullPage: true });
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.goto(base + '/admin.html');
+  await page.goto(base + '/admin.html?mode=admin&view=Overview');
   await page.locator('.metric .value').first().waitFor();
   assert.equal(await page.locator('.metric .value').first().textContent(), '500');
   await page.screenshot({ path: path.join(results, 'admin-desktop.png'), fullPage: true });
@@ -52,7 +60,7 @@ try {
   await page.locator('[data-action="add"][data-table="Members"]').click();
   await page.locator('#field-name').fill('Browser Test Student');
   await page.locator('#field-ic').fill('000000-01-0999');
-  await page.locator('#field-form').fill('1');
+  await page.locator('#field-form').selectOption('Form 1');
   await saveRecord();
   await page.locator('#filter').fill('Browser Test Student');
   await page.getByRole('cell', { name: /Browser Test Student/ }).waitFor();
@@ -73,7 +81,7 @@ try {
   await page.locator('#field-date').fill('2026-10-08');
   await page.locator('input[name="tags"][value="Inspection"]').check();
   await page.locator('input[name="tags"][value="Exam"]').check();
-  await page.locator('#field-examType').selectOption('BFA');
+  await page.locator('#field-examType').selectOption('BFA (New)');
   await saveRecord();
   await page.locator('#filter').fill('Browser Combined Activity');
   await page.locator('[data-action="attendance"]').click();
@@ -92,7 +100,7 @@ try {
   await navigate('Awards');
   await page.locator('[data-action="add"]').click();
   await page.locator('#field-memberId').selectOption({ label: 'Browser Test Student · 000999' });
-  await page.locator('#field-name').selectOption('First Aid Proficiency');
+  await page.locator('#field-catalogId').selectOption({ label: 'Probadge · Knowledge of the Order of St. John · Category 0' });
   await page.locator('#field-date').fill('2026-10-08');
   await saveRecord();
   await navigate('Import');
@@ -131,4 +139,8 @@ try {
   await page.screenshot({ path: path.join(results, 'admin-mobile.png'), fullPage: true });
   assert.deepEqual(errors, []);
   console.log('Browser checks passed: public search, alumni, mobile widths, member CRUD, Duty, multi-tag attendance, linked exams, awards, Excel round trip, Recycle Bin and backup restore.');
+} catch (error) {
+  await page.screenshot({ path: path.join(results, 'failure.png'), fullPage: true });
+  console.error(await page.locator('body').innerText());
+  throw error;
 } finally { await browser.close(); if (server) server.kill(); }

@@ -11,7 +11,8 @@ const demo = require('../src/demo-data.js');
 const read = name => fs.readFile(path.join(root, name), 'utf8');
 const write = async (name, value) => { const target = path.resolve(root, name); if (!target.startsWith(root + path.sep)) throw new Error('Output is outside the project.'); await fs.mkdir(path.dirname(target), { recursive: true }); await fs.writeFile(target, value); };
 const config = JSON.parse(await read('config.public.json'));
-const publicKeys = ['organization', 'region', 'publicApiUrl', 'adminUrl', 'publicSiteUrl', 'googleClientId'];
+const publicKeys = ['organization', 'region', 'publicApiUrl', 'adminUrl', 'publicSiteUrl', 'googleClientId', 'firebaseAuthEnabled', 'firebasePublicEnabled'];
+for (const key of ['firebaseAuthEnabled', 'firebasePublicEnabled']) if (config[key] != null && typeof config[key] !== 'boolean') throw new Error(key + ' must be a boolean.');
 if (Object.keys(config).some(key => !publicKeys.includes(key))) throw new Error('Public config has unsupported fields. Never add credentials.');
 for (const key of ['adminUrl', 'publicApiUrl']) if (config[key] && !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(config[key])) throw new Error('Use a Google /exec deployment URL for ' + key);
 if (config.publicSiteUrl && !/^https:\/\/[\w.-]+\.github\.io\//.test(config.publicSiteUrl)) throw new Error('Use the GitHub Pages https URL for publicSiteUrl.');
@@ -27,6 +28,8 @@ const admin = await read('src/admin.js');
 const telegramBackend = await read('apps-script/admin/Telegram.gs');
 const serviceBackend = await read('apps-script/admin/ServiceApplications.gs');
 const dutyBackend = await read('apps-script/admin/DutyRecords.gs');
+const firestoreBackend = await read('apps-script/admin/FirestoreStore.gs');
+const firebaseIdentity = await read('apps-script/admin/FirebaseIdentity.gs');
 const serviceUi = await read('src/service-ui.js');
 const servicePdf = await read('src/service-pdf.js');
 const dutyPdf = await read('src/duty-pdf.js');
@@ -58,6 +61,7 @@ const previewAdmin = adminTemplate.replace('__STYLE__', '<link rel="stylesheet" 
 const githubAdmin = adminTemplate.replace('__STYLE__', '<link rel="stylesheet" href="styles.css?v=' + assetVersion + '">').replace('__CONFIG__', versionedScript('config.js')).replace('__LIBRARY__', versionedScript('xlsx.full.min.js')).replace('__DOMAIN__', versionedScript('domain.js')).replace('__WORKBOOK__', versionedScript('workbook.js')).replace('__FINANCETPL__', versionedScript('finance-templates.js')).replace('__FINANCEWB__', versionedScript('finance-workbook.js')).replace('__FINANCEPDF__', versionedScript('finance-pdf.js')).replace('__TRANSPORT__', versionedScript('i18n.js') + versionedScript('activity-intro.js') + versionedScript('transport.js')).replace('__ADMIN__', versionedScript('pdf-lib.min.js') + versionedScript('service-pdf-templates.js') + versionedScript('service-pdf.js') + versionedScript('service-ui.js') + versionedScript('duty-pdf.js') + versionedScript('duty-record-ui.js') + versionedScript('admin.js'));
 for (const dir of ['dist', 'preview']) {
   if (dir === 'dist') {
+    await write(dir + '/firebase-admin-auth.js', await read('src/firebase-admin-auth.js'));
     for (const name of ['promotion.html', 'promotion.js', 'promotion-firebase.js', 'promotion-owner.html', 'promotion-owner.js', 'member-migration.html', 'member-migration.js']) {
       await write(dir + '/' + name, await read('src/' + name));
     }
@@ -74,7 +78,7 @@ for (const dir of ['dist', 'preview']) {
   await write(dir + '/service-pdf-templates.js', 'window.SERVICE_PDF_TEMPLATES = ' + serviceTemplates.replace(/</g, '\\u003c') + ';\n');
 }
 await write('dist/.nojekyll', '');
-await write('dist/admin.html', githubAdmin);
+await write('dist/admin.html', githubAdmin.replace(versionedScript('admin.js'), versionedScript('firebase-admin-auth.js') + versionedScript('admin.js')));
 for (const file of ['domain.js', 'workbook.js', 'finance-templates.js', 'finance-workbook.js', 'finance-pdf.js', 'admin.js', 'transport.js', 'i18n.js', 'activity-intro.js', 'duty-pdf.js', 'duty-record-ui.js']) await write('dist/' + file, await read('src/' + file));
 await write('dist/xlsx.full.min.js', library);
 await write('preview/admin.html', previewAdmin);
@@ -87,10 +91,10 @@ await write('preview/demo-public.json', JSON.stringify(domain.projectPublic(fixt
 await write('build/apps-script/admin/Admin.html', productionAdmin);
 await write('build/apps-script/admin/Domain.gs', domainCode);
 for (const project of ['admin', 'public']) for (const file of ['Code.gs', 'appsscript.json']) await write('build/apps-script/' + project + '/' + file, await read('apps-script/' + project + '/' + file));
-await write('build/apps-script/admin/Code.gs', (await read('apps-script/admin/Code.gs')) + '\n' + serviceBackend + '\n' + dutyBackend + '\n' + telegramBackend);
+await write('build/apps-script/admin/Code.gs', (await read('apps-script/admin/Code.gs')) + '\n' + firestoreBackend + '\n' + firebaseIdentity + '\n' + serviceBackend + '\n' + dutyBackend + '\n' + telegramBackend);
 const approvedFiles = ['.nojekyll', 'config.js', 'index.html', 'public.js', 'styles.css', 'admin.html', 'domain.js', 'workbook.js', 'finance-templates.js', 'finance-workbook.js', 'finance-pdf.js', 'admin.js', 'transport.js', 'i18n.js', 'activity-intro.js', 'xlsx.full.min.js', 'pdf-lib.min.js', 'service-ui.js', 'service-pdf.js', 'service-pdf-templates.json', 'service-pdf-templates.js', 'duty-pdf.js', 'duty-record-ui.js'];
 const publicFiles = await fs.readdir(path.join(root, 'dist'));
-approvedFiles.push('promotion.html', 'promotion.js', 'promotion-firebase.js', 'promotion-owner.html', 'promotion-owner.js', 'member-migration.html', 'member-migration.js');
+approvedFiles.push('promotion.html', 'promotion.js', 'promotion-firebase.js', 'promotion-owner.html', 'promotion-owner.js', 'member-migration.html', 'member-migration.js', 'firebase-admin-auth.js');
 if (publicFiles.some(name => !approvedFiles.includes(name))) throw new Error('Unexpected file in public dist. Review before publishing.');
 console.log('Built TCCD public+admin site, preview, and Apps Script packages.');
 console.log('GitHub Pages: dist/ | Preview: preview/ | Apps Script: build/apps-script/');

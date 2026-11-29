@@ -1,0 +1,107 @@
+TCCD 免费迁移：统一发布和验收清单
+
+状态说明
+本包的代码已在本地准备，功能开关默认关闭，不等于线上迁移已完成。
+本轮 npm test 365 项通过，npm run build 和 git diff --check 通过。
+browser.mjs 已对齐工作区入口、折叠侧边栏、年级、考试与奖项目录。
+浏览器已执行公开搜索、手机宽度、会员新增修改、Duty、活动出席、关联考试、
+奖项保存和 Excel 导出再预览；回收站删除返回 Unsupported preview action。
+本地 demo-transport 缺少该动作实现，完整浏览器验收仍未通过；
+不能把单元测试通过等同于完整浏览器或云端验收完成。
+当前只准备本地代码，不 push、不部署、不切换数据来源，也不更改线上资料。
+没有部署过本次 FirestoreStore 或 FirebaseIdentity，没有测得真实速度改善。
+不要绑定计费账号，不要开启 Blaze、Cloud Run 或收费定时备份。
+架构：网页继续在 GitHub Pages；Firebase Authentication 管登录；
+Firestore 管记录；Apps Script 保留业务校验、角色权限、Drive 文件和备份。
+后台仍经过 Apps Script，不能保证所有保存操作都会变快，必须实测。
+
+私人资料
+只用已确认的 TCCD_Members_Export_2026-11-29.xlsx，51 人。
+本地副本在仓库外 private-migration-20261129/members-staging.json。
+这份文件、权限导出、备份、Sheet ID、令牌都不能提交 GitHub。
+保留原 ID/version；不迁移其他测试资料、不恢复回收站。
+Promotion 测试集合原样保留，不算正式申请；是否清理另行确认。
+
+一、后台环境准备（Owner 自己完成，不提供密码或私钥）
+1. 确保 Firebase 项目 tccd-942b9 保持 Spark，标准版，新加坡。
+2. Authentication 已启用 Google；Authorized domains 包含 wsk1234567.github.io。
+3. Firestore 发布 src/promotion.firestore.rules 的完整内容。
+   tccdPrivate 没有浏览器许可，保持拒绝；只有可信 Apps Script 用 IAM 访问。
+4. 在 Google Cloud 项目 tccd-942b9 的 IAM 给实际 Apps Script 部署账号
+   sttjjj1234@gmail.com 授予 Cloud Datastore User（roles/datastore.user）。
+   wsk 支持邮箱不是业务 Owner。不要给会员或秘书授予项目 IAM 权限。
+5. 保留当前 Apps Script 部署版本。把 build/apps-script/admin/Code.gs、
+   Domain.gs、Admin.html、appsscript.json 更新到现有 Admin 项目。
+   Code.gs 已打包 FirestoreStore.gs、FirebaseIdentity.gs，勿再次重复添加。
+6. 新增 OAuth datastore scope 后，由部署账号重新授权。
+   不运行 initialSetup_ / initializeTCCD，不创建新表，不覆盖原 Script Properties。
+7. 原管理员、Treasurer、OC、Duty In Charge 名单留在原 Script Properties 中，
+   仍由现有后台每次检查。迁移不凭 Excel 重建管理员权限。
+8. 设置以下 Script Properties：
+   FIRESTORE_PROJECT_ID = tccd-942b9
+   FIREBASE_WEB_API_KEY = 注册 Web App 时的公开 apiKey
+   DATA_BACKEND = sheets（准备阶段必须保留 sheets）
+   FIREBASE_AUTH_ENABLED = true
+   GOOGLE_CLIENT_ID 等旧配置保持原样以供回退。
+9. 更新现有 deployment 新版本，保持原 /exec URL，Execute as Me / Anyone。
+   开启 Firebase 登录前安排好测试时段，旧页面的 Google GIS token 不再沿用。
+
+二、同一发布批次中的网页配置
+在 config.public.json 加 firebaseAuthEnabled:true。
+firebasePublicEnabled 暂时不加或 false，公开查询继续旧接口。
+npm test -> npm run build -> git diff --check，确认后再 push main。
+不要发布 preview，也不要发布本地私人迁移目录。
+现在整个后台会使用 Firebase Google 登录，后端仍按原名单鉴权。
+规则中的 Promotion 和 migrationTrials 均不改变原后台角色分工。
+
+三、先准备，不激活 Firestore
+1. Owner 在现有后台 Owner 权限页下载当前权限名单；私人保存，核对各角色。
+   本次只读导出不会写权限，不包含 Sheet ID 或凭证。
+2. 打开 member-migration.html，用 Owner 登录，选择 members-staging.json。
+3. 私人试跑副本的导入和对比可先执行；重复导入会停止，不覆盖。
+4. 点“备份旧系统并准备 51 人后台”。
+   后台会验证全表只有 51 位会员、创建旧系统 Drive 备份，
+   首次建立 Firestore tccdPrivate/state 和其 rows 子集合，再读取核对。
+   已有正式 Firestore state 时拒绝覆盖；不得删除重试或盲目重建。
+5. 核对结果必须为 verified:true、count:51、activeBackend:sheets。
+   这一步没有切换。旧系统没有删除，Drive 文件没有移动。
+6. 如果权限、API、额度或网络失败，先核对保存结果，再决定重试。
+   不会自动改写旧 Sheets 作为失败回退。
+
+四、激活前必须现场验收
+Owner / Secretary / Duty / Treasurer / OC 各自验证原有工作区权限；
+第三方 Google 账号要被拒绝。特别检查财政、私人文件和 Promotion。
+51 人全部字段对比，原 ID/version、IC 前导零、空 SJAM ID、毕业状态不变。
+验证两个管理员并发编辑提示冲突，重复导入不增加，PDF 和附件可读取。
+确认每日 Drive 备份触发器由原 Owner 运行；在独立测试环境验证恢复。
+确认大批量变更超过原子上限时会拒绝，不产生半批资料。
+记录公开查询和后台保存的实际耗时，与旧系统比较。
+本地单元测试不是这些实际验收的替代。
+
+五、切换
+所有验收完成后，负责人停止录入。Owner 确认：
+DATA_BACKEND 从 sheets 改为 firestore。
+后台重新载入，应只显示 51 位会员及空的其他业务记录。
+管理员名单、文档文件夹、Phase 等配置仍来自原 Properties。
+让 Owner 执行 Public directory sync 的重试，或保存后核对公共同步成功。
+只有同步成功、Firebase 公开目录存在后，
+才把 config.public.json 的 firebasePublicEnabled 改为 true 并发布网页。
+公开目录只由 KPT.projectPublic 生成，只有姓名、SJAM ID、状态和允许的奖项字段。
+公开 Firestore 文档不得包含 IC、Duty、考试、证书编号、申请或备注。
+第一次打开新后台的每个角色重新登录一次。
+
+六、回退
+首次 Firestore 写入前：可把 DATA_BACKEND 改回 sheets、
+FIREBASE_AUTH_ENABLED 关闭，并还原网页两个 Firebase 开关。
+正式切换后已有新增或修改时，禁止只把开关改回旧 Sheets：
+旧 Sheets 已过时。先暂停写入、备份 Firestore 最新数据，
+核对差异并经过 Owner 确认后恢复到旧服务，避免丢失新资料。
+不要直接删除 Firestore state、rules、旧部署、旧 Sheets 或私人备份。
+
+已知边界
+全局数据重建仍需要读取当前状态，保存也仍经过 Apps Script；
+Firestore 不是自动解决所有性能问题。
+每次保存最多 450 个文档写入（含状态清单），超过时整批拒绝。
+单条记录/清单 JSON 超过 850000 字节时拒绝；需进一步拆分设计。
+当前项目没有自动扣费额度开关，也没有使用付费云备份。
+目前还缺真实 IAM、各角色登录和速度验收；不可宣称已完成上线迁移。

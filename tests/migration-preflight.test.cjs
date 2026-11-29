@@ -37,5 +37,7 @@ test('migration trial is Owner-only, create-only and never touches production co
   const client = fs.readFileSync(path.join(__dirname, '../src/member-migration.js'), 'utf8');
   assert.match(client, /getDocFromServer/);
   assert.match(client, /runTransaction/);
-  assert.doesNotMatch(client, /innerHTML|localStorage|promotionApplications|KPTTransport/);
+  assert.doesNotMatch(client, /innerHTML|localStorage|promotionApplications/);
+  assert.match(client, /action: 'migrationPrepareFirestore'/);
+  assert.doesNotMatch(client, /action: '(restore|save|commitImport)'/);
 });

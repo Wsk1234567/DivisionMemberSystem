@@ -379,11 +379,23 @@ function readSlot_(book, slot) {
   if (!sheet || !sheet.getLastRow()) throw new Error('Data store is missing.');
   return JSON.parse(sheet.getRange(1, 1, sheet.getLastRow(), 1).getDisplayValues().map(row => { if (!row[0].startsWith('KPT:')) throw new Error('Storage chunk is invalid. Restore a verified backup.'); return row[0].slice(4); }).join(''));
 }
+function firestoreEnabled_() {
+  const value = properties_().getProperty('DATA_BACKEND') || 'sheets';
+  if (!['sheets', 'firestore'].includes(value)) throw new Error('Unknown DATA_BACKEND.');
+  return value === 'firestore';
+}
 function loadState_() {
+  if (firestoreEnabled_()) return KPT.upgradeState(TCCDFirestoreStore.load());
   const config = configuration_();
   return KPT.upgradeState(readSlot_(book_(config.privateId), properties_().getProperty('CURRENT_SLOT') || '0'));
 }
 function commit_(state) {
+  if (firestoreEnabled_()) {
+    TCCDFirestoreStore.save(state);
+    properties_().setProperty('SYNC_PENDING', String(state.revision));
+    liveMarkWrite_(state.revision);
+    return;
+  }
   const slot = properties_().getProperty('CURRENT_SLOT') === '0' ? '1' : '0';
   writeSlot_(book_(configuration_().privateId), slot, state);
   properties_().setProperty('CURRENT_SLOT', slot);
@@ -459,13 +471,29 @@ function liveBaseline_(actor, revision, seq) {
 }
 function sync_(state) {
   try {
+    const projection = KPT.projectPublic(state);
+    const target = firestoreEnabled_() ? 'firestore:' + properties_().getProperty('FIRESTORE_PROJECT_ID') : 'sheets:' + configuration_().publicId;
+    const fingerprint = typeof Utilities.computeDigest === 'function' ? liveHash_(target + ':public-v1:' + JSON.stringify(projection.members)) : null;
+    if (fingerprint && properties_().getProperty('PUBLIC_DATA_FINGERPRINT') === fingerprint) {
+      properties_().setProperty('PUBLISHED_REVISION', String(state.revision));
+      properties_().deleteProperty('SYNC_PENDING');
+      return { ok: true, revision: state.revision, unchanged: true };
+    }
+    if (firestoreEnabled_()) {
+      TCCDFirestoreStore.publish(projection);
+      if (fingerprint) properties_().setProperty('PUBLIC_DATA_FINGERPRINT', fingerprint);
+      properties_().setProperty('PUBLISHED_REVISION', String(state.revision));
+      properties_().deleteProperty('SYNC_PENDING');
+      return { ok: true, revision: state.revision };
+    }
     const book = book_(configuration_().publicId);
     let manifest = book.getSheetByName('Manifest');
     if (!manifest) manifest = book.insertSheet('Manifest');
     const slot = String(manifest.getRange('A1').getValue()) === '0' ? '1' : '0';
-    writeSlot_(book, slot, KPT.projectPublic(state));
+    writeSlot_(book, slot, projection);
     manifest.getRange('A1:B1').setValues([[slot, state.revision]]);
     SpreadsheetApp.flush();
+    if (fingerprint) properties_().setProperty('PUBLIC_DATA_FINGERPRINT', fingerprint);
     properties_().setProperty('PUBLISHED_REVISION', String(state.revision));
     properties_().deleteProperty('SYNC_PENDING');
     return { ok: true, revision: state.revision };
@@ -708,6 +736,33 @@ function rpcInternal_(request, apiEmail) {
     const documentApproveActions = ['docItemReview'];
     const documentOcActions = ['docItemCheck', 'docItemForward'];
     const documentSubmitActions = ['docItemUpload', 'docItemSubmit'];
+    if (request.action === 'migrationPrepareFirestore') {
+      const actor = identity_(true, true, apiEmail);
+      return withLock_(function () {
+        if (firestoreEnabled_()) throw new Error('Migration preparation requires the old Sheets backend to remain active.');
+        const next = request.state;
+        KPT.validateState(next);
+        if (next.Members.length !== 51 || KPT.tables.some(table => table !== 'Members' && next[table].length)
+          || ['audit', 'trash', 'notificationEvents', 'finAttachments', 'serviceApplications', 'serviceBatches'].some(key => !Array.isArray(next[key]) || next[key].length)) {
+          throw new Error('Only the reviewed 51-member clean migration is allowed.');
+        }
+        const old = loadState_();
+        backup_(old, 'Before preparing Firestore migration');
+        TCCDFirestoreStore.initialize(next);
+        const restored = TCCDFirestoreStore.load();
+        if (JSON.stringify(restored.Members) !== JSON.stringify(next.Members)) throw new Error('Migration comparison failed. Old backend remains active.');
+        return { ok: true, data: { count: restored.Members.length, verified: true, activeBackend: 'sheets' } };
+      });
+    }
+    if (request.action === 'migrationAccess') {
+      const actor = identity_(true, true, apiEmail);
+      const config = actor.config;
+      return { ok: true, data: {
+        schema: 1, kind: 'TCCD_MIGRATION_ACCESS', exportedAt: new Date().toISOString(),
+        owner: config.owner, admins: config.admins, treasurers: config.treasurers,
+        ocs: config.ocs, dutyInCharges: config.dutyInCharges
+      } };
+    }
     if (request.action === 'bootstrap') return withLock_(() => ({ ok: true, data: bootstrap_(identity_(false, true, apiEmail)) }));
     // Lightweight live probe: no Sheet read, no business state, no writes.
     // Returns only a per-identity irreversible changeKey — never global counters or raw config.
@@ -1183,6 +1238,7 @@ function apiJson_(payload) {
 function verifyGoogleIdToken_(idToken) {
   const token = String(idToken || '').trim();
   if (!token) throw new Error('Missing Google ID token.');
+  if (properties_().getProperty('FIREBASE_AUTH_ENABLED') === 'true') return verifyFirebaseIdToken_(token);
   const response = UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(token), { muteHttpExceptions: true });
   if (response.getResponseCode() !== 200) throw new Error('Google sign-in failed. Please login again.');
   const info = JSON.parse(response.getContentText() || '{}');

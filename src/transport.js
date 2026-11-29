@@ -192,6 +192,10 @@
   }
   async function callApi(request, retried) {
     const tokens = getTokens();
+    if (readConfig().firebaseAuthEnabled && root.KPTFirebaseAuth) {
+      tokens.idToken = await root.KPTFirebaseAuth.token();
+      tokens.sessionToken = getTokens().sessionToken;
+    }
     const body = Object.assign({}, request, {
       sessionToken: request.sessionToken || tokens.sessionToken || '',
       idToken: request.idToken || tokens.idToken || ''
@@ -235,6 +239,7 @@
         if (tokens.sessionToken) await callApi({ action: 'portalLogout', sessionToken: tokens.sessionToken });
       } catch (error) { /* ignore */ }
       clearTokens();
+      if (readConfig().firebaseAuthEnabled && root.KPTFirebaseAuth) await root.KPTFirebaseAuth.signOut();
     },
     async call(request) {
       if (root.google && root.google.script && root.google.script.run && !apiUrl()) {

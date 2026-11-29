@@ -17,5 +17,9 @@
 <h2 style="margin-top:24px">3. 重新读取核对</h2>
 <button class="button" id="verify" disabled>读取并对比 51 人资料</button>
 <p>核对全部会员字段、编号和版本，只显示统计，不显示 IC。</p></section>
-<script src="domain.js"></script><script type="module" src="member-migration.js"></script>
+<section class="card" id="prepare-workspace" hidden><h2>准备正式后台（仍不切换）</h2>
+<p>先按统一发布清单设置 Apps Script 的 Firestore IAM 和 OAuth 权限。此按钮会备份旧系统、首次建立私人后台并核对会员，不改变 DATA_BACKEND。</p>
+<button class="button" id="prepare-backend" disabled>备份旧系统并准备 51 人后台</button>
+<p id="prepare-feedback" role="status"></p></section>
+<script src="config.js"></script><script src="transport.js"></script><script src="domain.js"></script><script type="module" src="member-migration.js"></script>
 </main></body></html>

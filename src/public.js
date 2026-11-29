@@ -11,6 +11,7 @@
   const nav = byId('portal-nav');
   const PUBLIC_HOME = 'https://wsk1234567.github.io/DivisionMemberSystem/';
   const workspaceBase = () => {
+    if (config.firebaseAuthEnabled) return 'admin.html';
     if (demo) return 'admin.html';
     if (approvedUrl(config.adminUrl)) return config.adminUrl;
     return '';
@@ -132,6 +133,15 @@
 
   byId('search-mode').addEventListener('change', () => { byId('query').placeholder = byId('search-mode').value === 'name' ? 'Enter a name' : 'Enter the complete SJAM ID'; });
   function fetchPublic() {
+    if (!demo && config.firebasePublicEnabled) {
+      return fetch('https://firestore.googleapis.com/v1/projects/tccd-942b9/databases/(default)/documents/tccdPublic/directory', { cache: 'no-store', credentials: 'omit' })
+        .then(response => { if (!response.ok) throw new Error('会员查询暂时不可用，请稍后重试。'); return response.json(); })
+        .then(document => {
+          const payload = JSON.parse(document.fields.json.stringValue);
+          if (payload.schema !== 1 || !Array.isArray(payload.members)) throw new Error('公开资料格式不正确。');
+          return payload;
+        });
+    }
     if (demo) return fetch('demo-public.json', { cache: 'no-store' }).then(response => { if (!response.ok) throw new Error('Preview data could not be loaded.'); return response.json(); });
     if (!approvedUrl(config.publicApiUrl)) return Promise.reject(new Error('The member directory is not connected yet. Please contact the division administrator.'));
     return fetch(config.publicApiUrl + '?t=' + Date.now(), { cache: 'no-store', credentials: 'omit', mode: 'cors' })
