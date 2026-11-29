@@ -177,6 +177,15 @@ test('fast worker outputs and browser build keep server credentials separate fro
   assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '../src/promotion.firestore.rules'), 'utf8'), /match \/tccdPrivate/);
 });
 
+test('migration fast check is owner-gated and only requests bootstrap', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/member-migration.js'), 'utf8');
+  const check = source.slice(source.indexOf("byId('check-fast').onclick"));
+  assert.match(check, /action: 'bootstrap'/);
+  assert.match(check, /data\.user\.email !== ownerEmail/);
+  assert.match(check, /KPT.validateState/);
+  assert.doesNotMatch(check, /action: 'save'|setDoc|setProperty|transaction\.set/);
+});
+
 test('turning off fast data pauses mirrored access even after a backend switch', () => {
   const writes = [];
   const properties = new Map([['FAST_DATA_ENABLED', 'true'], ['DATA_BACKEND', 'firestore']]);

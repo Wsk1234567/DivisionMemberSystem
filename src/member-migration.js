@@ -11,6 +11,7 @@ function controls() {
   byId('verify').disabled = busy || !snapshot || !owner();
   byId('source').disabled = busy || !owner();
   byId('prepare-backend').disabled = busy || !fullState || !owner();
+  byId('check-fast').disabled = busy || !owner();
 }
 async function operate(work) {
   if (busy || !owner()) return;
@@ -31,6 +32,7 @@ byId('logout').onclick = () => signOut(auth).catch(error => { byId('notice').tex
 onAuthStateChanged(auth, user => {
   snapshot = null; fullState = null; byId('source').value = ''; byId('summary').textContent = '';
   byId('prepare-workspace').hidden = !owner();
+  byId('fast-workspace').hidden = !owner();
   window.KPTTransport.clearTokens();
   byId('workspace').hidden = !owner(); byId('logout').hidden = !user;
   byId('identity').textContent = user?.email || '尚未登录';
@@ -78,4 +80,21 @@ byId('prepare-backend').onclick = () => operate(async () => {
   const result = await window.KPTTransport.call({ action: 'migrationPrepareFirestore', state: fullState });
   if (!result.verified || result.count !== 51 || result.activeBackend !== 'sheets') throw new Error('迁移核对结果不正确，不要切换。');
   return '51 人后台已准备并核对，旧系统仍然启用。按发布清单做权限和速度验收后才允许切换。';
+});
+byId('check-fast').onclick = () => operate(async () => {
+  const token = await auth.currentUser.getIdToken();
+  const response = await fetch('https://tccd-fast-data.wskang1230.workers.dev/api', {
+    method: 'POST', cache: 'no-store', credentials: 'omit',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+    body: JSON.stringify({ action: 'bootstrap' })
+  });
+  let payload;
+  try { payload = await response.json(); } catch { throw new Error('快速接口返回格式不正确，请勿切换网站。'); }
+  if (!response.ok || payload.ok !== true) throw new Error(payload.error || '快速接口验证失败，请勿切换网站。');
+  const data = payload.data;
+  if (!data?.user?.owner || data.user.email !== ownerEmail || data.memberDataBackend !== 'firestore') throw new Error('快速接口身份或资料来源不正确，请勿切换网站。');
+  if (data.state?.Members?.length !== 51) throw new Error('快速接口人数不是 51，请勿切换网站。');
+  KPT.validateState(data.state);
+  if (!data.sync?.ok) throw new Error('后台读取成功，但公开目录尚未同步，请先完成同步。');
+  return '快速接口检查通过：Owner 身份正确、Firestore 51 人、公开目录已同步。只读检查，没有修改资料，主网站仍未切换快速接口。';
 });

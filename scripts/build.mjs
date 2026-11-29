@@ -103,7 +103,7 @@ for (const retired of ['member-direct.js', 'member-direct-store.js']) {
 }
 approvedFiles.push('promotion.html', 'promotion.js', 'promotion-firebase.js', 'promotion-owner.html', 'promotion-owner.js', 'member-migration.html', 'member-migration.js', 'firebase-admin-auth.js');
 for (const name of ['fast-data-worker.mjs', 'fast-data-store.mjs', 'fast-data-core.mjs', 'fast-data-google.mjs', 'domain.js']) await write('build/fast-data/' + name, await read('src/' + name));
-await write('build/fast-data/wrangler.jsonc', JSON.stringify({ name: 'tccd-fast-data', main: 'fast-data-worker.mjs', compatibility_date: '2026-11-29', vars: { ENABLED: 'false', FIRESTORE_PROJECT_ID: 'tccd-942b9', ALLOWED_ORIGIN: 'https://wsk1234567.github.io' } }, null, 2));
+await write('build/fast-data/wrangler.jsonc', JSON.stringify({ name: 'tccd-fast-data', main: 'fast-data-worker.mjs', compatibility_date: '2026-11-29', keep_vars: true, vars: { FIRESTORE_PROJECT_ID: 'tccd-942b9', ALLOWED_ORIGIN: 'https://wsk1234567.github.io' } }, null, 2));
 if (publicFiles.some(name => !approvedFiles.includes(name))) throw new Error('Unexpected file in public dist. Review before publishing.');
 console.log('Built TCCD public+admin site, preview, and Apps Script packages.');
 console.log('GitHub Pages: dist/ | Preview: preview/ | Apps Script: build/apps-script/');

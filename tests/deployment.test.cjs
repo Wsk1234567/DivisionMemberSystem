@@ -14,6 +14,9 @@ test('Telegram implementation is bundled into the private Admin script and never
   assert.doesNotThrow(() => new vm.Script(bundled));
   assert.equal(fs.existsSync(path.join(__dirname, '../dist/Telegram.gs')), false);
   assert.doesNotMatch(read('dist/admin.html'), /TELEGRAM_BOT_TOKEN|TCCDTelegram/);
+  const workerConfig = JSON.parse(read('build/fast-data/wrangler.jsonc'));
+  assert.equal(workerConfig.keep_vars, true);
+  assert.equal(Object.hasOwn(workerConfig.vars, 'ENABLED'), false);
 });
 
 test('built admin page embeds literal scripts without unresolved placeholders', () => {
