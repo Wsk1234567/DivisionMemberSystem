@@ -43,6 +43,17 @@ service cloud.firestore {
         && (request.resource.data.interviewTime == '' || request.resource.data.interviewTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$'));
       allow delete: if false;
     }
+    match /migrationTrials/members-20261129 {
+      allow get: if owner();
+      allow create: if owner()
+        && request.resource.data.keys().hasOnly(['schema', 'count', 'members', 'createdAt'])
+        && request.resource.data.schema == 1
+        && request.resource.data.count == 51
+        && request.resource.data.members is list
+        && request.resource.data.members.size() == 51
+        && request.resource.data.createdAt == request.time;
+      allow list, update, delete: if false;
+    }
     match /{document=**} {
       allow read, write: if false;
     }

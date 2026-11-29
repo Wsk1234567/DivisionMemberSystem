@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-Hans"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TCCD · 会员迁移试跑</title><link rel="stylesheet" href="styles.css">
+<body><main class="container" style="padding-top:30px;padding-bottom:50px">
+<h1 style="font-size:30px">会员迁移 · Owner 试跑</h1>
+<p>只保存私人迁移副本，不替换正式会员库，不公开资料，不删除旧系统。</p>
+<p>这轮只给 Owner 核对，不会改变秘书和其他角色在旧系统的权限。</p>
+<div class="toolbar"><button class="button primary" id="login">Owner Google 登录</button><button class="button" id="logout" hidden>退出</button></div>
+<p id="identity"></p><p id="notice" role="status" aria-live="polite"></p>
+<section class="card" id="workspace" hidden>
+<h2>1. 选择已校验的副本</h2>
+<label class="field">members-staging.json<input id="source" type="file" accept=".json"></label>
+<p class="hint">这是本地检查工具生成的私人文件，不是原始 Excel，不会上 GitHub。</p>
+<p id="summary"></p>
+<h2>2. 导入试跑区</h2><p>只允许首次创建，已存在就停止，不覆盖。</p>
+<button class="button primary" id="import" disabled>确认导入私人试跑区</button>
+<h2 style="margin-top:24px">3. 重新读取核对</h2>
+<button class="button" id="verify" disabled>读取并对比 51 人资料</button>
+<p>核对全部会员字段、编号和版本，只显示统计，不显示 IC。</p></section>
+<script src="domain.js"></script><script type="module" src="member-migration.js"></script>
+</main></body></html>

@@ -4,6 +4,8 @@ const { inspectMembers } = require('../scripts/migration-preflight.cjs');
 const KPT = require('../src/domain.js');
 const XLSX = require('../vendor/xlsx.full.min.js');
 const Workbook = require('../src/workbook.js');
+const fs = require('node:fs');
+const path = require('node:path');
 function bytes(rows) {
   const state = KPT.empty();
   state.Members = rows;
@@ -24,4 +26,16 @@ test('migration preflight preserves identifiers and versions without inventing h
 test('migration preflight rejects duplicate IDs and missing historical identity', () => {
   assert.throws(() => inspectMembers(bytes([member, member])), /validation failed/i);
   assert.throws(() => inspectMembers(bytes([{ ...member, id: '' }])), /internal ID/);
+});
+test('migration trial is Owner-only, create-only and never touches production collections', () => {
+  const rules = fs.readFileSync(path.join(__dirname, '../src/promotion.firestore.rules'), 'utf8');
+  const block = rules.slice(rules.indexOf('match /migrationTrials/'), rules.indexOf('match /{document=**}'));
+  assert.match(block, /allow get: if owner\(\)/);
+  assert.match(block, /allow create: if owner\(\)/);
+  assert.match(block, /allow list, update, delete: if false/);
+  assert.match(block, /members.size\(\) == 51/);
+  const client = fs.readFileSync(path.join(__dirname, '../src/member-migration.js'), 'utf8');
+  assert.match(client, /getDocFromServer/);
+  assert.match(client, /runTransaction/);
+  assert.doesNotMatch(client, /innerHTML|localStorage|promotionApplications|KPTTransport/);
 });
