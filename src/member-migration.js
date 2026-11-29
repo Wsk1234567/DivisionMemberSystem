@@ -82,7 +82,7 @@ byId('prepare-backend').onclick = () => operate(async () => {
   return '51 人后台已准备并核对，旧系统仍然启用。按发布清单做权限和速度验收后才允许切换。';
 });
 byId('check-fast').onclick = () => operate(async () => {
-  const token = await auth.currentUser.getIdToken();
+  const token = await auth.currentUser.getIdToken(true);
   const response = await fetch('https://tccd-fast-data.wskang1230.workers.dev/api', {
     method: 'POST', cache: 'no-store', credentials: 'omit',
     headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },

@@ -27,29 +27,46 @@ export function createGoogleServices({ fetchImpl = fetch, cryptoImpl = crypto, n
   }
   async function verifyIdToken(token, { projectId, apiKey }) {
     const failure = 'Identity verification failed.';
+    const rejected = code => new Error(failure + ' [' + code + ']');
     let claims;
     try {
       project(projectId);
-      if (typeof apiKey !== 'string' || !apiKey || typeof token !== 'string') throw new Error();
+    } catch { throw rejected('PROJECT_CONFIG'); }
+    if (typeof apiKey !== 'string' || !apiKey.trim()) throw rejected('API_KEY_CONFIG');
+    apiKey = apiKey.trim();
+    try {
+      if (typeof token !== 'string') throw new Error();
       const parts = token.split('.');
       if (parts.length !== 3 || parts.some(part => !/^[A-Za-z0-9_-]+$/.test(part))) throw new Error();
       const header = JSON.parse(atob(parts[0].replace(/-/g, '+').replace(/_/g, '/')));
       claims = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')), value => value.charCodeAt(0))));
-      if (header.alg !== 'RS256' || claims.aud !== projectId || claims.iss !== 'https://securetoken.google.com/' + projectId ||
-          !Number.isFinite(claims.exp) || claims.exp <= now() / 1000 || typeof claims.sub !== 'string' || !claims.sub || claims.sub.length > 128 ||
-          typeof claims.email !== 'string' || !/^[^\s@]+@[^\s@]+$/.test(claims.email) || claims.email_verified !== true || claims.firebase?.sign_in_provider !== 'google.com') throw new Error();
+      if (header.alg !== 'RS256' || !Number.isFinite(claims.exp) || typeof claims.sub !== 'string' || !claims.sub || claims.sub.length > 128 ||
+          typeof claims.email !== 'string' || !/^[^\s@]+@[^\s@]+$/.test(claims.email)) throw new Error();
     } catch {
-      throw new Error(failure);
+      throw rejected('TOKEN_FORMAT');
     }
+    if (claims.aud !== projectId || claims.iss !== 'https://securetoken.google.com/' + projectId) throw rejected('TOKEN_PROJECT');
+    if (claims.exp <= now() / 1000) throw rejected('TOKEN_EXPIRED');
+    if (claims.email_verified !== true || claims.firebase?.sign_in_provider !== 'google.com') throw rejected('GOOGLE_IDENTITY_REQUIRED');
     const response = await send('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + encodeURIComponent(apiKey), {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken: token })
     }, failure);
-    if (!response.ok) throw new Error(failure);
+    if (!response.ok) {
+      let result;
+      try { result = await response.json(); } catch { throw rejected('GOOGLE_HTTP_' + response.status); }
+      const reason = result?.error?.details?.find(item => typeof item?.reason === 'string')?.reason;
+      const message = result?.error?.message;
+      const allowed = new Set(['INVALID_ID_TOKEN', 'TOKEN_EXPIRED', 'USER_DISABLED', 'API_KEY_INVALID', 'API_KEY_HTTP_REFERRER_BLOCKED', 'API_KEY_SERVICE_BLOCKED', 'PROJECT_NUMBER_MISMATCH', 'CREDENTIAL_MISMATCH', 'USER_NOT_FOUND', 'OPERATION_NOT_ALLOWED']);
+      if (allowed.has(reason)) throw rejected(reason);
+      if (allowed.has(message)) throw rejected(message);
+      if (typeof message === 'string' && /API key not valid/i.test(message)) throw rejected('API_KEY_INVALID');
+      throw new Error(failure);
+    }
     const result = await json(response, failure);
     const user = result?.users?.length === 1 && result.users[0];
     if (!user || user.localId !== claims.sub || user.email !== claims.email || user.emailVerified !== true ||
         (user.disabled !== undefined && user.disabled !== false) || !Array.isArray(user.providerUserInfo) ||
-        !user.providerUserInfo.some(provider => provider.providerId === 'google.com')) throw new Error(failure);
+        !user.providerUserInfo.some(provider => provider.providerId === 'google.com')) throw rejected('GOOGLE_ACCOUNT_MISMATCH');
     return claims;
   }
   async function accessToken(account) {

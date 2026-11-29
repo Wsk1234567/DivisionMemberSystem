@@ -43,6 +43,16 @@ test('identity requires remote validation and matching Google identity', async (
   }
 });
 
+test('identity diagnostics expose only allowlisted failure codes, never token or remote contents', async () => {
+  const { createGoogleServices } = await modulePromise;
+  const services = createGoogleServices({ now: () => timestamp, fetchImpl: async () => reply({ error: { message: 'API key not valid. Please pass a valid API key.' } }, 400) });
+  await assert.rejects(services.verifyIdToken(idToken(claims()), { projectId, apiKey: 'local-key' }), /\[API_KEY_INVALID\]/);
+  await assert.rejects(services.verifyIdToken(idToken({ ...claims(), aud: 'another-project' }), { projectId, apiKey: 'local-key' }), /\[TOKEN_PROJECT\]/);
+  await assert.rejects(services.verifyIdToken(idToken({ ...claims(), exp: 1 }), { projectId, apiKey: 'local-key' }), /\[TOKEN_EXPIRED\]/);
+  const unknown = createGoogleServices({ now: () => timestamp, fetchImpl: async () => reply({ error: { message: 'private-token-do-not-show', details: [{ reason: 'private-key-do-not-show' }] } }, 403) });
+  await assert.rejects(unknown.verifyIdToken(idToken(claims()), { projectId, apiKey: 'local-key' }), { message: 'Identity verification failed.' });
+});
+
 test('OAuth signs an ephemeral RS256 assertion and caches only before expiry', async () => {
   const { createGoogleServices } = await modulePromise;
   const { keys, account } = await accountPromise;
