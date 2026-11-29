@@ -85,9 +85,23 @@ var TCCDFirestoreStore = (function () {
       baseline = null;
     }
     function publish(payload) {
-      options.request('post', base + ':commit', { writes: [{ update: document(base + '/tccdPublic/directory', payload) }] });
+      const manifest = getManifest();
+      if (!manifest || manifest.data.meta.revision !== payload.revision) throw new Error('Conflict: public data changed. Retry public sync.');
+      options.request('post', base + ':commit', { writes: [
+        { update: document(base + '/tccdPublic/directory', payload) },
+        { verify: manifestName, currentDocument: { updateTime: manifest.updateTime } }
+      ] });
     }
-    return { load, save: state => write(state, false), initialize: state => write(state, true), publish };
+    function revision() {
+      const manifest = getManifest();
+      const value = manifest && manifest.data && manifest.data.meta && manifest.data.meta.revision;
+      if (!Number.isInteger(value) || value < 0) throw new Error('Invalid Firestore revision.');
+      return value;
+    }
+    function configure(config) {
+      options.request('post', base + ':commit', { writes: [{ update: document(root + '/fastAccess', config) }] });
+    }
+    return { load, revision, configure, save: state => write(state, false), initialize: state => write(state, true), publish };
   }
   let store;
   function enabled() {
@@ -118,5 +132,5 @@ var TCCDFirestoreStore = (function () {
     });
     return store;
   }
-  return { create, enabled, load: () => instance().load(), save: state => instance().save(state), initialize: state => instance().initialize(state), publish: payload => instance().publish(payload) };
+  return { create, enabled, load: () => instance().load(), revision: () => instance().revision(), configure: config => instance().configure(config), save: state => instance().save(state), initialize: state => instance().initialize(state), publish: payload => instance().publish(payload) };
 })();

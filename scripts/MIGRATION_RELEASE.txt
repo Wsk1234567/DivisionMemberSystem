@@ -2,13 +2,14 @@ TCCD 免费迁移：统一发布和验收清单
 
 状态说明
 本包的代码已在本地准备，功能开关默认关闭，不等于线上迁移已完成。
-本轮 npm test 365 项通过，npm run build 和 git diff --check 通过。
+测试数量与最新快速接口验收请以 FAST_DATA_RELEASE.txt 和本轮测试输出为准。
 browser.mjs 已对齐工作区入口、折叠侧边栏、年级、考试与奖项目录。
 浏览器已执行公开搜索、手机宽度、会员新增修改、Duty、活动出席、关联考试、
-奖项保存和 Excel 导出再预览；回收站删除返回 Unsupported preview action。
-本地 demo-transport 缺少该动作实现，完整浏览器验收仍未通过；
-不能把单元测试通过等同于完整浏览器或云端验收完成。
-当前只准备本地代码，不 push、不部署、不切换数据来源，也不更改线上资料。
+奖项保存、Excel 导出再预览、回收站删除恢复及备份恢复。
+本地 demo-transport 已补齐带 Owner 权限和备份的回收站动作，浏览器流程通过。
+新增快速接口采用可信 Worker 验证权限，不向秘书浏览器开放 Firestore 私人整库。
+不能把单元测试或本地浏览器通过等同于云端验收完成。
+代码可按 Owner 指示提交/push；不自动部署后端、不切换数据来源，也不更改线上资料。
 没有部署过本次 FirestoreStore 或 FirebaseIdentity，没有测得真实速度改善。
 不要绑定计费账号，不要开启 Blaze、Cloud Run 或收费定时备份。
 架构：网页继续在 GitHub Pages；Firebase Authentication 管登录；

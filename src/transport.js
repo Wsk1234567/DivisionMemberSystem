@@ -21,6 +21,10 @@
   }
   const store = sessionStore();
   const memoryTokens = { sessionToken: '', idToken: '' };
+  const sharedReads = new Map();
+  const shareableActions = new Set(['getHubNotifications', 'liveProbe']);
+  const timings = [];
+  let requestGeneration = 0;
   const DEPLOYMENT_ERROR = 'The admin service is not publicly reachable. Redeploy the Apps Script web app as Execute as Me / Anyone, then sign in again.';
   const AUTH_ERROR = /(?:sign[ -]?in required|login expired|please sign in again)/i;
   function apiUrl() {
@@ -63,6 +67,8 @@
     }
   }
   function clearTokens() {
+    requestGeneration += 1;
+    sharedReads.clear();
     memoryTokens.sessionToken = '';
     memoryTokens.idToken = '';
     store.remove('tccd-session-token');
@@ -229,8 +235,8 @@
     saveTokens,
     clearTokens,
     async loginWithIdToken(idToken) {
-      const data = await callApi({ action: 'portalLogin', idToken });
-      if (data && data.sessionToken) saveTokens({ sessionToken: data.sessionToken, idToken });
+      const data = readConfig().fastApiUrl ? await fastRequest({ action: 'portalLogin' }, idToken) : await callApi({ action: 'portalLogin', idToken });
+      if (data) saveTokens({ sessionToken: data.sessionToken || '', idToken });
       return data;
     },
     async logout() {
@@ -241,7 +247,55 @@
       clearTokens();
       if (readConfig().firebaseAuthEnabled && root.KPTFirebaseAuth) await root.KPTFirebaseAuth.signOut();
     },
+    getPerformanceSummary() {
+      return timings.map(entry => Object.assign({}, entry));
+    },
     async call(request) {
+      const shareable = shareableActions.has(request.action);
+      if (!shareable) {
+        requestGeneration += 1;
+        sharedReads.clear();
+      }
+      const tokens = getTokens();
+      const key = shareable ? JSON.stringify([requestGeneration, tokens.sessionToken, tokens.idToken, request]) : '';
+      if (shareable && sharedReads.has(key)) return sharedReads.get(key);
+      const started = Date.now();
+      const operation = (async () => {
+        let succeeded = false;
+        try {
+          const result = await dispatch(request);
+          succeeded = true;
+          return result;
+        } finally {
+          const action = /^[A-Za-z]{1,60}$/.test(String(request.action || '')) ? request.action : 'unknown';
+          timings.push({ action, milliseconds: Math.max(0, Date.now() - started), succeeded });
+          if (timings.length > 100) timings.shift();
+        }
+      })();
+      if (shareable) sharedReads.set(key, operation);
+      try { return await operation; }
+      finally { if (shareable && sharedReads.get(key) === operation) sharedReads.delete(key); }
+    }
+  };
+  function isFastRequest(request) {
+    return ['bootstrap', 'liveProbe', 'liveSnapshot', 'attendance'].includes(request.action)
+      || (request.action === 'save' && ['Members', 'Activities', 'Exams', 'Duty', 'Awards', 'Enrolments', 'Catalog'].includes(request.table));
+  }
+  async function fastRequest(request, idToken) {
+    if (!readConfig().firebaseAuthEnabled || !root.KPTFirebaseAuth) throw new Error('Fast data access requires Firebase sign-in.');
+    const token = idToken || await root.KPTFirebaseAuth.token();
+    const response = await fetch(readConfig().fastApiUrl, {
+      method: 'POST', credentials: 'omit', cache: 'no-store',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify(request)
+    });
+    let payload;
+    try { payload = await response.json(); } catch (error) { throw new Error('Fast data service returned an unexpected response. Nothing was retried.'); }
+    if (!response.ok || !payload || payload.ok !== true) throw new Error(payload?.error || 'Fast data request failed. Reload before retrying a save.');
+    return payload.data;
+  }
+  async function dispatch(request) {
+      if (readConfig().fastApiUrl && isFastRequest(request)) return fastRequest(request);
       if (root.google && root.google.script && root.google.script.run && !apiUrl()) {
         return new Promise((resolve, reject) => {
           root.google.script.run.withSuccessHandler(response => {
@@ -251,6 +305,5 @@
         });
       }
       return callApi(request);
-    }
-  };
+  }
 })(typeof globalThis !== 'undefined' ? globalThis : this);

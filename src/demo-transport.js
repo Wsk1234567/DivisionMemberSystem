@@ -453,6 +453,16 @@
       if (['deleteRecord', 'deleteAllMembers', 'restoreTrash', 'purgeTrash', 'restore', 'setAdmins', 'setAccess', 'setCurrentPhase', 'installBackup'].includes(request.action)) {
         requireOwner(actor);
       }
+      if (['deleteRecord', 'deleteAllMembers', 'restoreTrash', 'purgeTrash'].includes(request.action)) {
+        const operationContext = Object.assign(context(actor), { revision: request.revision });
+        const next = request.action === 'deleteRecord' ? KPT.recycleDelete(state, request.table, request.id, operationContext)
+          : request.action === 'deleteAllMembers' ? KPT.recycleDeleteAllMembers(state, operationContext)
+          : request.action === 'restoreTrash' ? KPT.restoreTrash(state, request.trashId, operationContext)
+          : KPT.purgeTrash(state, request.trashId, operationContext);
+        backup('Before ' + request.action);
+        state = next;
+        return { state: copy(state), sync: { ok: true } };
+      }
       if (['previewImport', 'commitImport', 'previewSetupDefaults', 'applySetupDefaults'].includes(request.action) && !actor.admin && !actor.owner) {
         throw new Error('Access denied. Administrator access is required.');
       }

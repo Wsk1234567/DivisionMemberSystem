@@ -11,8 +11,9 @@ const demo = require('../src/demo-data.js');
 const read = name => fs.readFile(path.join(root, name), 'utf8');
 const write = async (name, value) => { const target = path.resolve(root, name); if (!target.startsWith(root + path.sep)) throw new Error('Output is outside the project.'); await fs.mkdir(path.dirname(target), { recursive: true }); await fs.writeFile(target, value); };
 const config = JSON.parse(await read('config.public.json'));
-const publicKeys = ['organization', 'region', 'publicApiUrl', 'adminUrl', 'publicSiteUrl', 'googleClientId', 'firebaseAuthEnabled', 'firebasePublicEnabled'];
+const publicKeys = ['organization', 'region', 'publicApiUrl', 'adminUrl', 'publicSiteUrl', 'googleClientId', 'firebaseAuthEnabled', 'firebasePublicEnabled', 'fastApiUrl'];
 for (const key of ['firebaseAuthEnabled', 'firebasePublicEnabled']) if (config[key] != null && typeof config[key] !== 'boolean') throw new Error(key + ' must be a boolean.');
+if (config.fastApiUrl && (!/^https:\/\/[a-z0-9.-]+\/api$/.test(config.fastApiUrl) || !config.firebaseAuthEnabled || !config.firebasePublicEnabled)) throw new Error('Fast data requires an HTTPS /api URL, Firebase sign-in and the Firestore public directory.');
 if (Object.keys(config).some(key => !publicKeys.includes(key))) throw new Error('Public config has unsupported fields. Never add credentials.');
 for (const key of ['adminUrl', 'publicApiUrl']) if (config[key] && !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(config[key])) throw new Error('Use a Google /exec deployment URL for ' + key);
 if (config.publicSiteUrl && !/^https:\/\/[\w.-]+\.github\.io\//.test(config.publicSiteUrl)) throw new Error('Use the GitHub Pages https URL for publicSiteUrl.');
@@ -94,7 +95,15 @@ for (const project of ['admin', 'public']) for (const file of ['Code.gs', 'appss
 await write('build/apps-script/admin/Code.gs', (await read('apps-script/admin/Code.gs')) + '\n' + firestoreBackend + '\n' + firebaseIdentity + '\n' + serviceBackend + '\n' + dutyBackend + '\n' + telegramBackend);
 const approvedFiles = ['.nojekyll', 'config.js', 'index.html', 'public.js', 'styles.css', 'admin.html', 'domain.js', 'workbook.js', 'finance-templates.js', 'finance-workbook.js', 'finance-pdf.js', 'admin.js', 'transport.js', 'i18n.js', 'activity-intro.js', 'xlsx.full.min.js', 'pdf-lib.min.js', 'service-ui.js', 'service-pdf.js', 'service-pdf-templates.json', 'service-pdf-templates.js', 'duty-pdf.js', 'duty-record-ui.js'];
 const publicFiles = await fs.readdir(path.join(root, 'dist'));
+for (const retired of ['member-direct.js', 'member-direct-store.js']) {
+  if (publicFiles.includes(retired)) {
+    await fs.unlink(path.join(root, 'dist', retired));
+    publicFiles.splice(publicFiles.indexOf(retired), 1);
+  }
+}
 approvedFiles.push('promotion.html', 'promotion.js', 'promotion-firebase.js', 'promotion-owner.html', 'promotion-owner.js', 'member-migration.html', 'member-migration.js', 'firebase-admin-auth.js');
+for (const name of ['fast-data-worker.mjs', 'fast-data-store.mjs', 'fast-data-core.mjs', 'fast-data-google.mjs', 'domain.js']) await write('build/fast-data/' + name, await read('src/' + name));
+await write('build/fast-data/wrangler.jsonc', JSON.stringify({ name: 'tccd-fast-data', main: 'fast-data-worker.mjs', compatibility_date: '2026-11-29', vars: { ENABLED: 'false', FIRESTORE_PROJECT_ID: 'tccd-942b9', ALLOWED_ORIGIN: 'https://wsk1234567.github.io' } }, null, 2));
 if (publicFiles.some(name => !approvedFiles.includes(name))) throw new Error('Unexpected file in public dist. Review before publishing.');
 console.log('Built TCCD public+admin site, preview, and Apps Script packages.');
 console.log('GitHub Pages: dist/ | Preview: preview/ | Apps Script: build/apps-script/');

@@ -698,6 +698,7 @@
     hubLivePendingSnapshot = null;
     hubHidePendingBanner();
     render();
+    if (!snapshot.feed && window.KPT_CONFIG?.fastApiUrl) hubLoadNotifications(true);
   }
   async function hubLiveTick(silent) {
     if (!window.KPTTransport || !window.KPTTransport.call) return;

@@ -1,0 +1,239 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const crypto = require('node:crypto');
+const domain = require('../src/domain.js');
+const copy = value => JSON.parse(JSON.stringify(value));
+const hash = async value => crypto.createHash('sha256').update(value).digest('hex');
+
+async function fixture() {
+  const { createFastDataStore } = await import('../src/fast-data-store.mjs');
+  const { createFastDataCore } = await import('../src/fast-data-core.mjs');
+  const sandbox = vm.createContext({});
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../apps-script/admin/FirestoreStore.gs'), 'utf8'), sandbox);
+  const documents = new Map();
+  let clock = 0, serial = 0, email = 'sttjjj1234@gmail.com', beforeCommit;
+  function request(method, name, body) {
+    if (method === 'get') return copy(documents.get(name) || null);
+    if (name.endsWith(':batchGet')) return body.documents.map(name => documents.has(name) ? { found: copy(documents.get(name)) } : { missing: name });
+    if (beforeCommit) { const run = beforeCommit; beforeCommit = null; run(); }
+    for (const write of body.writes) {
+      const name = write.update?.name || write.delete || write.verify;
+      const current = documents.get(name);
+      if (write.currentDocument?.exists === false && current) throw new Error('Conflict');
+      if (write.currentDocument?.updateTime && write.currentDocument.updateTime !== current?.updateTime) throw new Error('Conflict');
+    }
+    for (const write of body.writes) {
+      if (write.delete) documents.delete(write.delete);
+      else if (write.update) documents.set(write.update.name, { ...copy(write.update), updateTime: String(++clock) });
+    }
+    return {};
+  }
+  const backend = sandbox.TCCDFirestoreStore.create({ projectId: 'fake-project', request, hash: value => crypto.createHash('sha256').update(value).digest('hex'), byteLength: value => Buffer.byteLength(value), validate: domain.validateState });
+  const state = domain.empty();
+  state.serviceApplications = [{ id: 'private-application', secret: 'not-for-secretary' }];
+  backend.initialize(state);
+  const config = { schema: 1, enabled: true, backend: 'firestore', owner: 'sttjjj1234@gmail.com', admins: ['secretary@example.test'], treasurers: ['treasurer@example.test'], ocs: [], dutyInCharges: ['duty@example.test'], currentPhase: 2, docFolders: { templates: 'private-folder', submissions: 'private-folder-2' } };
+  backend.configure(config);
+  const store = createFastDataStore({ projectId: 'fake-project', request, hash, byteLength: value => Buffer.byteLength(value), validate: domain.validateState });
+  const core = createFastDataCore({ domain, store, hash, now: () => '2026-11-29T00:00:00.000Z', uuid: () => 'fictional-' + ++serial, verify: async token => { if (token !== 'fake-verified-token') throw new Error('Sign-in required.'); return { email }; } });
+  const execute = input => core.execute(input, 'fake-verified-token');
+  return { store, backend, documents, config, request, execute, as: value => { email = value; }, intercept: value => { beforeCommit = value; } };
+}
+const memberRequest = revision => ({ action: 'save', table: 'Members', revision, year: 2026, row: { name: 'Fictional Student', ic: '000000-00-0001', sjamId: 'FAKE-001', form: 'Form 1', status: 'Active' } });
+
+test('fast member save preserves ID, annual records and private tables; public data is atomic and whitelisted', async () => {
+  const f = await fixture();
+  f.as('secretary@example.test');
+  const before = await f.execute({ action: 'bootstrap' });
+  assert.equal(before.user.admin, true);
+  assert.equal(before.user.dutyInCharge, true);
+  assert.doesNotMatch(JSON.stringify(before), /not-for-secretary|private-folder/);
+  const saved = await f.execute(memberRequest(before.state.revision));
+  assert.equal(saved.state.Members.length, 1);
+  assert.equal(saved.state.Enrolments.length, 1);
+  assert.equal(saved.sync.ok, true);
+  const canonical = f.backend.load();
+  assert.equal(canonical.serviceApplications[0].secret, 'not-for-secretary');
+  assert.equal(canonical.Members[0].id, saved.state.Members[0].id);
+  const directory = JSON.parse(f.documents.get('projects/fake-project/databases/(default)/documents/tccdPublic/directory').fields.json.stringValue);
+  assert.equal(directory.revision, saved.state.revision);
+  assert.doesNotMatch(JSON.stringify(directory), /000000-00-0001|not-for-secretary|private-folder/);
+  const updated = await f.execute({ ...memberRequest(saved.state.revision), row: { ...saved.state.Members[0], name: 'Fictional Updated' } });
+  assert.equal(updated.state.Members[0].id, saved.state.Members[0].id);
+  assert.equal(updated.state.Enrolments.length, 1);
+});
+
+test('fast core preserves role isolation and refuses arbitrary workflow, finance and file actions', async () => {
+  const f = await fixture();
+  for (const email of ['treasurer@example.test', 'duty@example.test']) {
+    f.as(email);
+    const response = await f.execute({ action: 'bootstrap' });
+    assert.equal(response.state.Members.length, 0);
+    assert.doesNotMatch(JSON.stringify(response), /not-for-secretary|private-folder/);
+    await assert.rejects(f.execute(memberRequest(0)), /Administrator/);
+  }
+  f.as('secretary@example.test');
+  for (const action of ['docDownload', 'serviceTransition', 'saveFinanceBook', 'deleteRecord']) await assert.rejects(f.execute({ action }), /Unsupported/);
+  await assert.rejects(f.execute({ action: 'save', table: 'FinBooks' }), /Unsupported/);
+  f.as('outsider@example.test');
+  await assert.rejects(f.execute({ action: 'bootstrap' }), /Access denied/);
+});
+
+test('concurrent backend writes and role revocations reject fast writes atomically', async () => {
+  const f = await fixture();
+  const baseline = await f.store.load();
+  const access = await f.store.access();
+  const proposed = domain.mutate(baseline.state, memberRequest(baseline.state.revision), { actor: 'secretary@example.test', now: '2026-11-29T00:00:00.000Z', uuid: () => 'fake' });
+  const other = f.backend.load();
+  other.revision += 1;
+  f.backend.save(other);
+  await assert.rejects(f.store.save(baseline, proposed, domain.projectPublic(proposed), access), /Conflict/);
+  assert.equal(f.backend.load().Members.length, 0);
+  const fresh = await f.store.load();
+  const next = domain.mutate(fresh.state, memberRequest(fresh.state.revision), { actor: 'secretary@example.test', now: '2026-11-29T00:00:00.000Z', uuid: () => 'fake-2' });
+  f.intercept(() => f.backend.configure({ ...f.config, admins: [] }));
+  await assert.rejects(f.store.save(fresh, next, domain.projectPublic(next), access), /Conflict/);
+  assert.equal(f.backend.load().Members.length, 0);
+  f.as('secretary@example.test');
+  await assert.rejects(f.execute({ action: 'bootstrap' }), /Access denied/);
+});
+
+test('stale form revisions, duplicates and paused service never silently use Sheets', async () => {
+  const f = await fixture();
+  const before = await f.execute({ action: 'bootstrap' });
+  assert.equal(before.sync.ok, false);
+  const saved = await f.execute(memberRequest(before.state.revision));
+  await assert.rejects(f.execute(memberRequest(before.state.revision)), /Conflict/);
+  await assert.rejects(f.execute(memberRequest(saved.state.revision)), /already exists/);
+  f.backend.configure({ ...f.config, enabled: false });
+  await assert.rejects(f.execute({ action: 'bootstrap' }), /paused/);
+});
+
+test('an older Apps Script save cannot overwrite a fast save', async () => {
+  const f = await fixture();
+  const older = f.backend.load();
+  const before = await f.execute({ action: 'bootstrap' });
+  const saved = await f.execute(memberRequest(before.state.revision));
+  older.revision += 1;
+  await assert.rejects(Promise.resolve().then(() => f.backend.save(older)), /Conflict/);
+  assert.equal(f.backend.load().Members[0].id, saved.state.Members[0].id);
+});
+
+test('worker validates origin, method, rollout switch and identity before returning data', async () => {
+  const f = await fixture();
+  const { createWorker } = await import('../src/fast-data-worker.mjs');
+  const worker = createWorker({ services: {
+    verifyIdToken: async token => { if (token !== 'fake-verified-token') throw new Error('Sign-in required.'); return { email: 'secretary@example.test' }; },
+    request: (config, method, name, body) => f.request(method, name, body)
+  } });
+  const env = { ENABLED: 'true', FIRESTORE_PROJECT_ID: 'fake-project' };
+  const call = (overrides = {}, settings = env) => worker.fetch(new Request('https://example.test/api', { method: 'POST', headers: { Origin: 'https://wsk1234567.github.io', Authorization: 'Bearer fake-verified-token', ...overrides.headers }, body: JSON.stringify({ action: 'bootstrap' }), ...Object.fromEntries(Object.entries(overrides).filter(([key]) => key !== 'headers')) }), settings);
+  assert.equal((await call({ headers: { Origin: 'https://evil.example.test' } })).status, 403);
+  assert.equal((await call({ headers: { Authorization: '' } })).status, 403);
+  assert.equal((await call({}, { ...env, ENABLED: 'false' })).status, 400);
+  const response = await call();
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('Cache-Control'), 'no-store');
+  assert.equal(response.headers.get('Access-Control-Allow-Origin'), 'https://wsk1234567.github.io');
+  assert.doesNotMatch(JSON.stringify(await response.json()), /not-for-secretary|private-folder/);
+});
+
+test('production transport and worker integrate without Apps Script for ordinary member saves', async () => {
+  const f = await fixture();
+  const { createWorker } = await import('../src/fast-data-worker.mjs');
+  const worker = createWorker({ services: {
+    verifyIdToken: async () => ({ email: 'secretary@example.test' }),
+    request: (config, method, name, body) => f.request(method, name, body)
+  } });
+  const urls = [];
+  const storage = new Map();
+  const sandbox = vm.createContext({
+    sessionStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) },
+    KPT_CONFIG: { fastApiUrl: 'https://fake.example.test/api', firebaseAuthEnabled: true, adminUrl: 'https://script.google.com/macros/s/fake/exec' },
+    KPTFirebaseAuth: { token: async () => 'fake-id-token' },
+    fetch: async (url, options) => {
+      urls.push(url);
+      return worker.fetch(new Request(url, { ...options, headers: { ...options.headers, Origin: 'https://wsk1234567.github.io' } }), { ENABLED: 'true', FIRESTORE_PROJECT_ID: 'fake-project' });
+    }
+  });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/transport.js'), 'utf8'), sandbox);
+  const transport = sandbox.KPTTransport;
+  const before = await transport.call({ action: 'bootstrap' });
+  const saved = await transport.call(memberRequest(before.state.revision));
+  assert.equal(saved.state.Members[0].name, 'Fictional Student');
+  assert.equal(saved.state.Enrolments.length, 1);
+  assert.ok(urls.every(url => url === 'https://fake.example.test/api'));
+  assert.equal((await transport.call({ action: 'liveSnapshot' })).state.revision, saved.state.revision);
+  assert.equal((await transport.call({ action: 'liveProbe' })).changeKey, (await transport.call({ action: 'bootstrap' })).changeKey);
+});
+
+test('fast worker outputs and browser build keep server credentials separate from public files', () => {
+  const build = fs.readFileSync(path.join(__dirname, '../scripts/build.mjs'), 'utf8');
+  assert.match(build, /build\/fast-data\//);
+  assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '../config.public.json'), 'utf8'), /fastApiUrl|GOOGLE_SERVICE_ACCOUNT|private_key/);
+  assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '../src/promotion.firestore.rules'), 'utf8'), /match \/tccdPrivate/);
+});
+
+test('turning off fast data pauses mirrored access even after a backend switch', () => {
+  const writes = [];
+  const properties = new Map([['FAST_DATA_ENABLED', 'true'], ['DATA_BACKEND', 'firestore']]);
+  const sandbox = vm.createContext({ console: { log() {} }, Utilities: { getUuid: () => 'fake-generation' } });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../apps-script/admin/Code.gs'), 'utf8'), sandbox);
+  sandbox.properties_ = () => ({ getProperty: key => properties.get(key), setProperty: (key, value) => properties.set(key, value) });
+  sandbox.configuration_ = () => ({ owner: 'sttjjj1234@gmail.com', admins: ['secretary@example.test'], treasurers: [], ocs: [], dutyInCharges: [] });
+  sandbox.firestoreEnabled_ = () => properties.get('DATA_BACKEND') === 'firestore';
+  sandbox.identity_ = () => ({ owner: true });
+  sandbox.TCCDFirestoreStore = { configure: value => writes.push(copy(value)) };
+  sandbox.configureFastDataService();
+  assert.equal(writes.at(-1).enabled, true);
+  assert.equal(properties.get('FAST_DATA_CONFIGURED'), 'true');
+  properties.set('FAST_DATA_ENABLED', 'false');
+  properties.set('DATA_BACKEND', 'sheets');
+  sandbox.configureFastDataService();
+  assert.equal(writes.at(-1).enabled, false);
+  sandbox.syncFastAccess_();
+  assert.equal(writes.at(-1).enabled, false);
+  assert.equal(writes.at(-1).backend, 'sheets');
+});
+
+test('revoke after disabling the flag cannot leave the previous worker grant enabled', () => {
+  const writes = [];
+  const properties = new Map([['FAST_DATA_CONFIGURED', 'true'], ['FAST_DATA_ENABLED', 'false'], ['ADMINS', JSON.stringify(['secretary@example.test'])]]);
+  const sandbox = vm.createContext({ Utilities: { getUuid: () => 'fake-generation' }, DriveApp: { getFileById: () => ({ removeEditor() {}, addEditor() {} }), getFolderById: () => ({ removeEditor() {}, addEditor() {} }) } });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../apps-script/admin/Code.gs'), 'utf8'), sandbox);
+  sandbox.properties_ = () => ({ getProperty: key => properties.get(key), setProperty: (key, value) => properties.set(key, value) });
+  sandbox.configuration_ = () => ({ owner: 'sttjjj1234@gmail.com', admins: JSON.parse(properties.get('ADMINS') || '[]'), treasurers: [], ocs: [], dutyInCharges: [] });
+  sandbox.firestoreEnabled_ = () => true;
+  sandbox.identity_ = () => ({ owner: true, email: 'sttjjj1234@gmail.com', config: sandbox.configuration_() });
+  sandbox.withLock_ = operation => operation();
+  sandbox.loadState_ = () => domain.empty();
+  sandbox.TCCDFirestoreStore = { configure: value => writes.push(copy(value)) };
+  const response = sandbox.rpcInternal_({ action: 'setAccess', admins: [], treasurers: [], ocs: [], dutyInCharges: [] });
+  assert.equal(response.ok, true, response.error);
+  assert.equal(writes.length, 2);
+  assert.ok(writes.every(value => value.enabled === false));
+  assert.deepEqual(writes.at(-1).admins, []);
+});
+
+test('worker cancels a chunked oversized body before verification or Firestore access', async () => {
+  const { createWorker } = await import('../src/fast-data-worker.mjs');
+  let cancelled = false;
+  const worker = createWorker({ services: { verifyIdToken: async () => { throw new Error('Must not verify oversized input.'); } } });
+  const body = new ReadableStream({
+    start(controller) { controller.enqueue(new Uint8Array(1000001)); controller.enqueue(new Uint8Array(1000001)); },
+    cancel() { cancelled = true; }
+  });
+  const response = await worker.fetch(new Request('https://fake.example.test/api', { method: 'POST', duplex: 'half', headers: { Origin: 'https://wsk1234567.github.io', Authorization: 'Bearer fake-token' }, body }), { ENABLED: 'true' });
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /too large/);
+  assert.equal(cancelled, true);
+});
+
+test('fast live snapshots preserve notification read-map handling via the original authorized endpoint', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/admin.js'), 'utf8');
+  assert.match(source, /if \(!snapshot.feed && window.KPT_CONFIG\?\.fastApiUrl\) hubLoadNotifications\(true\)/);
+  assert.match(source, /action: 'getHubNotifications'/);
+});

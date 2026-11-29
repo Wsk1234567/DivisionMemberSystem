@@ -13,14 +13,14 @@ function fixture() {
     if (method === 'get') return documents.get(name) || null;
     if (name.endsWith(':batchGet')) return body.documents.map(key => documents.has(key) ? { found: documents.get(key) } : { missing: key });
     for (const write of body.writes) {
-      const previous = documents.get(write.update?.name || write.delete);
+      const previous = documents.get(write.update?.name || write.delete || write.verify);
       if (write.currentDocument?.exists === false && previous) throw new Error('Conflict');
       if (write.currentDocument?.updateTime && write.currentDocument.updateTime !== previous?.updateTime) throw new Error('Conflict');
     }
     commits.push(body.writes);
     for (const write of body.writes) {
       if (write.delete) documents.delete(write.delete);
-      else documents.set(write.update.name, { ...write.update, updateTime: String(++clock) });
+      else if (write.update) documents.set(write.update.name, { ...write.update, updateTime: String(++clock) });
     }
     return {};
   }
@@ -69,4 +69,14 @@ test('removed records are deleted in the same commit as the manifest', () => {
   const state = store.load(); state.Members = []; store.save(state);
   assert.equal(f.commits[1].filter(write => write.delete).length, 1);
   assert.equal(store.load().Members.length, 0);
+});
+
+test('public synchronization refuses an older private revision', () => {
+  const f = fixture(), store = f.make();
+  store.initialize(sample());
+  store.publish({ revision: 0, members: [] });
+  assert.ok(f.commits.at(-1).some(write => write.verify));
+  const state = store.load(); state.revision = 1; store.save(state);
+  assert.throws(() => store.publish({ revision: 0, members: [] }), /Conflict/);
+  store.publish({ revision: 1, members: [] });
 });

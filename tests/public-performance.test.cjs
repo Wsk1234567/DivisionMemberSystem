@@ -5,6 +5,23 @@ const vm = require('node:vm');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+
+test('scheduled public sync detects Firestore writes even without SYNC_PENDING', () => {
+  const values = new Map([['PUBLISHED_REVISION', '1']]);
+  const sandbox = vm.createContext({ console: { warn() {} } });
+  vm.runInContext(read('apps-script/admin/Code.gs'), sandbox);
+  sandbox.properties_ = () => ({ getProperty: key => values.has(key) ? values.get(key) : null });
+  sandbox.firestoreEnabled_ = () => true;
+  sandbox.TCCDFirestoreStore = { revision: () => 3 };
+  sandbox.withLock_ = operation => operation();
+  sandbox.loadState_ = () => ({ revision: 3 });
+  let calls = 0;
+  sandbox.sync_ = state => { calls += 1; values.set('PUBLISHED_REVISION', String(state.revision)); return { ok: true }; };
+  sandbox.syncPendingPublicDirectory_();
+  assert.equal(calls, 1);
+  sandbox.syncPendingPublicDirectory_();
+  assert.equal(calls, 1);
+});
 test('public cache reduces Sheet reads but checks the current marker on every query', () => {
   const cache = new Map();
   let reads = 0, revision = 1;

@@ -1,0 +1,72 @@
+TCCD 快速日常读写：待发布本地交付
+
+代码可按 Owner 指示提交/push；部署、启用快速接口和迁移线上 51 人资料须另行确认。
+网页按钮不存在可靠的“零耗时”承诺。此实现去掉日常数据操作的 Apps Script 路径，
+不是把尚未提交的保存假装成功，也不是保证真实网络速度已经通过验收。
+
+架构和范围
+GitHub Pages 网页 -> 轻量 Worker -> Firestore。Google Firebase 登录验证身份。
+Worker 负责验证权限、调用原 domain.js 校验，再原子提交数据和公开目录。
+会员、活动、考试、年度 Duty、奖项、年度资料、Catalogue 与出席走快速数据接口。
+登录、bootstrap、liveProbe、liveSnapshot 也不经过 Apps Script。
+这替换了先前仅 Owner 可用的浏览器整库试验；私人 Firestore 客户端规则仍拒绝全部访问。
+秘书只收到 projectForActor 的原权限投影，不会收到全库、私人申请、其他财务或文件夹配置。
+Owner/秘书/财务/OC/Duty/活动被指派人员按原角色处理；写普通记录只允许 Owner/秘书。
+每次请求重新读取权限，不把授权名单缓存到浏览器。保存也用配置 updateTime 前置条件，
+因此授权被撤回、暂停或切换代际与保存撞车时，整批拒绝，而不是继续写入。
+
+保留原样的功能
+Stripe/Star、SSS 的申请审批、模板、PDF、签名、合并和 ZIP；Duty Record PDF；
+Drive 上传下载、财务及文档工作流、Excel 导入、删除/恢复、每日备份及恢复。
+这些仍由原后台校验和处理。其底层必须与 Worker 使用同一 Firestore，不能各写各的。
+PDF 生成逻辑和模板文件未改。文件生成、网络上传、ZIP 下载仍可能需要等待。
+
+构建
+npm test
+npm run build
+git diff --check
+build/fast-data/ 是独立 Worker 代码，不放入 GitHub Pages 的 dist/。
+build/apps-script/admin/ 是配套后台；dist/ 是网页；preview/ 永远不能发布。
+无需 npm install，不携带学生 Excel、真实 IC、任何访问令牌、服务账户私钥。
+已有完整 preview 浏览器脚本：设置本机 Playwright 环境后 npm run test:browser。
+新增 Worker 身份、数据、权限、并发和 transport 测试均使用假资料/模拟服务，不会访问云端。
+
+上线前必须手动完成（本轮不执行）
+1. 备份旧系统；核对 51 人名单和当前权限。其他测试资料不得迁移，保留 id/version。
+2. 完成 Firebase Google 登录、现有后端 FIREBASE_AUTH_ENABLED 配置及真实各角色验收。
+3. 通过原 migration 工具准备同一 Firestore，再核对所有资料；明确切换 DATA_BACKEND。
+   未迁移/未初始化时 Worker 拒绝启动，不静默写回 Sheets。
+4. Worker 配置 FIRESTORE_PROJECT_ID、ALLOWED_ORIGIN，先保持 ENABLED=false。
+   使用独立最小权限的服务账户（该项目 Datastore User，不授予 Owner/Editor）。
+   只在 Worker Secrets 设置 GOOGLE_SERVICE_ACCOUNT（服务账户 JSON）和 FIREBASE_WEB_API_KEY。
+   私钥不得放 config.public.json、前端、仓库或聊天；不要复用 Firebase Admin SDK 高权限账户。
+5. 配套 Apps Script 部署后，Owner 将 FAST_DATA_ENABLED=true，并在编辑器运行
+   configureFastDataService。它只把当前授权/工作区配置写入私人 fastAccess，不改变会员资料。
+   该操作要求 DATA_BACKEND=firestore。Worker 私有配置 enabled/backend 是第二道上线闸门。
+6. 上传 Worker，实际验证 Origin、Google 登录、角色、网络失败、并发、公开目录白名单。
+   此步骤不能仅凭本地单元测试替代。先 ENABLED=true 测试，未发网页前可再次关掉。
+7. 网页 config.public.json 同时设置 firebaseAuthEnabled=true、firebasePublicEnabled=true、
+   fastApiUrl=https://对应的Worker域名/api。构建会拒绝未开启匹配登录/公共同步的配置。
+8. 正式发布前再测所有角色，普通保存、PDF/ZIP、上传、Excel、备份恢复全部跑一次。
+   量真实查询/保存/登录耗时；当前不能给出云端提速比例。
+
+同步、备份与并发
+快速保存使用同一清单 updateTime CAS，会员和年度 Enrolment、审计、通知与公开目录
+同一 Firestore commit；失败整批不落地，跨后台并发不覆盖较新的结果，不自动重放保存。
+旧后台的公开同步增加清单版本校验，不能把较旧的公开投影覆盖较新资料。
+原定时同步会比较 Firestore revision，即使没有 SYNC_PENDING 属性也能发现待同步版本。
+每日 Drive 备份继续读取同一 Firestore；原 30 份保留策略不变。
+权限变更会先暂停快速接口，再更新名单，再重建授权；失败保持暂停，避免旧名单继续有效。
+
+暂停与回退
+需要暂停时，Worker ENABLED=false；Owner 也可 FAST_DATA_ENABLED=false 后运行
+configureFastDataService，写入服务端暂停闸门。等待进行中的保存结束，核对最后一次结果。
+网页移除 fastApiUrl 后仍可通过 Apps Script 读写同一 Firestore，不需要倒回旧 Sheets。
+若已有新写入，绝不能只把 DATA_BACKEND 改回 sheets，否则新资料会消失。
+要回 Sheets 必须先停写、备份当前 Firestore、核对差异并由 Owner 批准迁回。
+
+边界
+当前存储兼容阶段仍在可信服务端读取完整状态再做业务校验；并不是无限规模/逐表分页方案。
+每次提交最多 450 个写入/校验操作；单个 JSON 文档 850000 字节上限。
+免费计划仍有额度和限流，未绑定计费账户；不承诺免费服务永不变更。
+云端 IAM、真实各角色和实际延迟，必须等 Owner 同意发布后才能最终验收。

@@ -474,7 +474,7 @@ function sync_(state) {
     const projection = KPT.projectPublic(state);
     const target = firestoreEnabled_() ? 'firestore:' + properties_().getProperty('FIRESTORE_PROJECT_ID') : 'sheets:' + configuration_().publicId;
     const fingerprint = typeof Utilities.computeDigest === 'function' ? liveHash_(target + ':public-v1:' + JSON.stringify(projection.members)) : null;
-    if (fingerprint && properties_().getProperty('PUBLIC_DATA_FINGERPRINT') === fingerprint) {
+    if (fingerprint && !firestoreEnabled_() && properties_().getProperty('PUBLIC_DATA_FINGERPRINT') === fingerprint) {
       properties_().setProperty('PUBLISHED_REVISION', String(state.revision));
       properties_().deleteProperty('SYNC_PENDING');
       return { ok: true, revision: state.revision, unchanged: true };
@@ -511,13 +511,35 @@ function installPublicDirectorySync() {
   syncPendingPublicDirectory_();
 }
 function syncPendingPublicDirectory_() {
-  if (properties_().getProperty('SYNC_PENDING') === null) return;
+  const needsSync = () => properties_().getProperty('SYNC_PENDING') !== null || (firestoreEnabled_() && TCCDFirestoreStore.revision() > Number(properties_().getProperty('PUBLISHED_REVISION') || -1));
+  if (!needsSync()) return;
   withLock_(function () {
     // A save or another worker may have published while we waited for the lock.
-    if (properties_().getProperty('SYNC_PENDING') === null) return;
+    if (!needsSync()) return;
     const result = sync_(loadState_());
     if (!result.ok) console.warn('Public directory sync failed; pending update will be retried.');
   });
+}
+function syncFastAccess_(enabled) {
+  const props = properties_();
+  const requested = enabled == null ? props.getProperty('FAST_DATA_ENABLED') === 'true' : enabled === true;
+  if (!requested && props.getProperty('FAST_DATA_CONFIGURED') !== 'true' && enabled !== false) return;
+  const config = configuration_();
+  TCCDFirestoreStore.configure({
+    schema: 1, enabled: requested && firestoreEnabled_(), backend: firestoreEnabled_() ? 'firestore' : 'sheets',
+    generation: Utilities.getUuid(), owner: config.owner, admins: config.admins, treasurers: config.treasurers,
+    ocs: config.ocs, dutyInCharges: config.dutyInCharges,
+    currentPhase: Number(properties_().getProperty('CURRENT_PHASE') || 1),
+    docFolders: { templates: config.templatesId || '', submissions: config.submissionsId || '' }
+  });
+  props.setProperty('FAST_DATA_CONFIGURED', 'true');
+}
+function configureFastDataService() {
+  identity_(true, true);
+  const enabled = properties_().getProperty('FAST_DATA_ENABLED') === 'true';
+  if (enabled && !firestoreEnabled_()) throw new Error('Move and verify the shared Firestore backend before enabling fast data.');
+  syncFastAccess_(enabled);
+  console.log('Fast data access configuration updated. No member records were changed.');
 }
 function context_(actor) { return { actor, now: new Date().toISOString(), uuid: () => Utilities.getUuid() }; }
 function docMime_(fileName) {
@@ -688,6 +710,7 @@ function bootstrap_(actor) {
   const markAfter = liveMarkRead_();
   return {
     state: KPT.projectForActor(state, actor),
+    memberDataBackend: firestoreEnabled_() ? 'firestore' : 'sheets',
     user: {
       email: actor.email,
       owner: actor.owner,
@@ -698,7 +721,7 @@ function bootstrap_(actor) {
       roles: [actor.owner ? 'owner' : null, actor.admin ? 'admin' : null, actor.treasurer ? 'treasurer' : null, actor.oc ? 'oc' : null].filter(Boolean)
     },
     changeKey: liveChangeKey_(actor, state.revision, markAfter.seq),
-    sync: { ok: properties_().getProperty('SYNC_PENDING') === null, revision: Number(properties_().getProperty('PUBLISHED_REVISION') || -1) },
+    sync: { ok: properties_().getProperty('SYNC_PENDING') === null && (!firestoreEnabled_() || Number(properties_().getProperty('PUBLISHED_REVISION') || -1) >= state.revision), revision: Number(properties_().getProperty('PUBLISHED_REVISION') || -1) },
     admins: actor.owner ? actor.config.admins : [],
     treasurers: actor.owner ? actor.config.treasurers : [],
     ocs: actor.owner ? actor.config.ocs : [],
@@ -769,6 +792,7 @@ function rpcInternal_(request, apiEmail) {
     if (request.action === 'liveProbe') {
       const actor = identity_(false, true, apiEmail);
       const mark = liveMarkRead_();
+      if (firestoreEnabled_()) mark.revision = TCCDFirestoreStore.revision();
       return {
         ok: true,
         data: {
@@ -991,6 +1015,7 @@ function rpcInternal_(request, apiEmail) {
         return { ok: true, data: { state: restored, sync: sync_(restored) } };
       }
       if (request.action === 'setAdmins' || request.action === 'setAccess') {
+        if (properties_().getProperty('FAST_DATA_ENABLED') === 'true' || properties_().getProperty('FAST_DATA_CONFIGURED') === 'true') syncFastAccess_(false);
         const normalizeList = (list, max) => {
           const values = [...new Set((list || []).map(value => String(value).trim().toLowerCase()))].filter(value => value && value !== actor.config.owner && /^[^\s@]+@gmail\.com$/.test(value));
           if (values.length > max) throw new Error('Use at most ' + max + ' Gmail accounts for this list.');
@@ -1022,6 +1047,7 @@ function rpcInternal_(request, apiEmail) {
         properties_().setProperty('OC_EMAILS', JSON.stringify(ocs));
         // Duty In Charge is list-only: no Drive editors, so their minimal duty projection cannot widen to raw sheets.
         properties_().setProperty('DUTY_IN_CHARGE_EMAILS', JSON.stringify(dutyInCharges));
+        syncFastAccess_();
         return { ok: true, data: { admins, treasurers, ocs, dutyInCharges } };
       }
       if (request.action === 'initDocFolders') {
@@ -1036,12 +1062,14 @@ function rpcInternal_(request, apiEmail) {
         props.setProperty('DOC_SUBMISSIONS_FOLDER_ID', submissions.getId());
         const editors = new Set([actor.config.owner, ...actor.config.admins, ...actor.config.ocs]);
         editors.forEach(email => { templates.addEditor(email); submissions.addEditor(email); });
+        syncFastAccess_();
         return { ok: true, data: { templates: templates.getId(), submissions: submissions.getId() } };
       }
       if (request.action === 'setCurrentPhase') {
         const phase = Number(request.phase);
         if (!Number.isInteger(phase) || phase < 1 || phase > 6) throw new Error('Choose a phase from 1 to 6.');
         properties_().setProperty('CURRENT_PHASE', String(phase));
+        syncFastAccess_();
         return { ok: true, data: { currentPhase: phase } };
       }
       if (request.action === 'installBackup') { installDailyBackup_(); return { ok: true, data: { message: 'Daily backup scheduled in Asia/Kuala_Lumpur.' } }; }
