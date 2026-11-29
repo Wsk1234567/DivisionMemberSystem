@@ -23,7 +23,7 @@ test('identity requires remote validation and matching Google identity', async (
     calls++;
     assert.equal(url, 'https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=local-key');
     assert.equal(JSON.parse(options.body).idToken, idToken(claims()));
-    assert.equal(options.redirect, 'error');
+    assert.equal(options.redirect, 'manual');
     return reply({ users: [user()] });
   } });
   assert.deepEqual(await services.verifyIdToken(idToken(claims()), { projectId, apiKey: 'local-key' }), claims());
@@ -51,6 +51,19 @@ test('identity diagnostics expose only allowlisted failure codes, never token or
   await assert.rejects(services.verifyIdToken(idToken({ ...claims(), exp: 1 }), { projectId, apiKey: 'local-key' }), /\[TOKEN_EXPIRED\]/);
   const unknown = createGoogleServices({ now: () => timestamp, fetchImpl: async () => reply({ error: { message: 'private-token-do-not-show', details: [{ reason: 'private-key-do-not-show' }] } }, 403) });
   await assert.rejects(unknown.verifyIdToken(idToken(claims()), { projectId, apiKey: 'local-key' }), { message: 'Identity verification failed.' });
+});
+
+test('Google requests use Worker-compatible manual redirects and never forward credentials to a redirect', async () => {
+  const { createGoogleServices } = await modulePromise;
+  let requests = 0;
+  const services = createGoogleServices({ now: () => timestamp, fetchImpl: async (url, options) => {
+    requests += 1;
+    if (options.redirect === 'error') throw new TypeError('Unsupported redirect mode');
+    assert.equal(options.redirect, 'manual');
+    return new Response(null, { status: 302, headers: { Location: 'https://untrusted.example.invalid' } });
+  } });
+  await assert.rejects(services.verifyIdToken(idToken(claims()), { projectId, apiKey: 'local-key' }), { message: 'Identity verification failed.' });
+  assert.equal(requests, 1);
 });
 
 test('OAuth signs an ephemeral RS256 assertion and caches only before expiry', async () => {

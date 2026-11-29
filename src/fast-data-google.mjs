@@ -10,7 +10,9 @@ export function createGoogleServices({ fetchImpl = fetch, cryptoImpl = crypto, n
   const tokens = new Map();
   async function send(url, options, failure) {
     try {
-      return await fetchImpl(url, { ...options, redirect: 'error' });
+      const response = await fetchImpl(url, { ...options, redirect: 'manual' });
+      if (response.status >= 300 && response.status < 400) throw new Error(failure);
+      return response;
     } catch {
       throw new Error(failure);
     }
