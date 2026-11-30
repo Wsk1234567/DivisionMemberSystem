@@ -278,7 +278,7 @@
     }
   };
   function isFastRequest(request) {
-    return ['bootstrap', 'liveProbe', 'liveSnapshot', 'attendance'].includes(request.action)
+    return ['bootstrap', 'liveProbe', 'liveSnapshot', 'attendance', 'serviceList', 'serviceSummary'].includes(request.action)
       || (request.action === 'save' && ['Members', 'Activities', 'Exams', 'Duty', 'Awards', 'Enrolments', 'Catalog'].includes(request.table));
   }
   async function fastRequest(request, idToken) {

@@ -74,12 +74,29 @@ test('fast core preserves role isolation and refuses arbitrary workflow, finance
     assert.equal(response.state.Members.length, 0);
     assert.doesNotMatch(JSON.stringify(response), /not-for-secretary|private-folder/);
     await assert.rejects(f.execute(memberRequest(0)), /Administrator/);
+    await assert.rejects(f.execute({ action: 'serviceList' }), /Administrator/);
+    await assert.rejects(f.execute({ action: 'serviceSummary' }), /Administrator/);
   }
   f.as('secretary@example.test');
   for (const action of ['docDownload', 'serviceTransition', 'saveFinanceBook', 'deleteRecord']) await assert.rejects(f.execute({ action }), /Unsupported/);
   await assert.rejects(f.execute({ action: 'save', table: 'FinBooks' }), /Unsupported/);
   f.as('outsider@example.test');
   await assert.rejects(f.execute({ action: 'bootstrap' }), /Access denied/);
+});
+
+test('fast service reads match the original projections for Owner and Secretary without writes', async () => {
+  const f = await fixture();
+  const canonical = f.backend.load();
+  const expected = domain.serviceListProjection(canonical);
+  const before = JSON.stringify([...f.documents]);
+  for (const email of ['sttjjj1234@gmail.com', 'secretary@example.test']) {
+    f.as(email);
+    const result = await f.execute({ action: 'serviceList' });
+    assert.deepEqual(result.applications, expected.applications);
+    assert.deepEqual(result.batches, expected.batches);
+    assert.equal((await f.execute({ action: 'serviceSummary' })).unreadCount, domain.serviceSummary(canonical).unreadCount);
+  }
+  assert.equal(JSON.stringify([...f.documents]), before);
 });
 
 test('concurrent backend writes and role revocations reject fast writes atomically', async () => {

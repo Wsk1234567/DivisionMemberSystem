@@ -705,10 +705,11 @@
       }
     }
     function load() {
-      return Promise.resolve(call({ action: 'serviceList' })).then(data => {
+      notice(tr('正在读取申请…', 'Loading applications…'), false);
+      return Promise.resolve().then(() => call({ action: 'serviceList' })).then(data => {
         applyResponse(data);
         render();
-      }).catch(error => notice(error && error.message ? error.message : '加载失败。', true));
+      }).catch(error => notice(tr('读取失败，按「重新载入」再试。', 'Loading failed. Press Reload to try again.') + ' ' + (error && error.message ? error.message : ''), true));
     }
     function saveApplication(app, section = '4') {
       return operate(section, tr('保存中…', 'Saving…'), async () => {
@@ -1547,6 +1548,7 @@
       }
     }
 
+    render();
     load();
     return {
       isDirty: () => state.dirty,

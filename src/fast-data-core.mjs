@@ -1,6 +1,6 @@
 const ordinaryTables = new Set(['Members', 'Activities', 'Exams', 'Duty', 'Awards', 'Enrolments', 'Catalog']);
 export function isFastDataAction(request) {
-  return ['bootstrap', 'portalLogin', 'liveProbe', 'liveSnapshot', 'attendance'].includes(request.action)
+  return ['bootstrap', 'portalLogin', 'liveProbe', 'liveSnapshot', 'attendance', 'serviceList', 'serviceSummary'].includes(request.action)
     || (request.action === 'save' && ordinaryTables.has(request.table));
 }
 export function createFastDataCore({ domain, store, verify, hash, now, uuid }) {
@@ -31,8 +31,14 @@ export function createFastDataCore({ domain, store, verify, hash, now, uuid }) {
     const changeKey = async revision => 'fast.' + await hash(JSON.stringify([email, revision, config]));
     if (request.action === 'portalLogin') return { user };
     if (request.action === 'liveProbe') return { changeKey: await changeKey(await store.revision()), serverTime: now() };
+    if (['serviceList', 'serviceSummary'].includes(request.action) && !actor.admin) throw new Error('Access denied. Administrator access is required.');
     baseline = baseline || await store.load();
     const state = baseline.state;
+    if (request.action === 'serviceList') {
+      const services = domain.serviceListProjection(state);
+      return { ...services, unreadCount: services.applications.filter(app => ['PendingSecretary', 'NeedsInfo'].includes(app.status)).length };
+    }
+    if (request.action === 'serviceSummary') return { ...domain.serviceSummary(state), changeKey: 'fast-services.' + state.revision };
     const projection = domain.projectForActor(state, actor);
     if (request.action === 'bootstrap' || request.action === 'liveSnapshot') {
       const publishedRevision = await store.publicRevision();

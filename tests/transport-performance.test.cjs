@@ -85,8 +85,11 @@ test('fast route handles ordinary data while PDF, ZIP and Drive retain the origi
   await transport.call({ action: 'save', table: 'Members', row: { name: 'Fictional' } });
   assert.equal(calls[0].url, 'https://fake.example.test/api');
   assert.equal(calls[0].options.headers.Authorization, 'Bearer fake-id-token');
+  await transport.call({ action: 'serviceList' });
+  await transport.call({ action: 'serviceSummary' });
+  assert.ok(calls.slice(0, 3).every(call => call.url === 'https://fake.example.test/api'));
   for (const action of ['serviceGetTemplates', 'serviceAttachGenerated', 'serviceDownload', 'serviceBatchBundle', 'dutyReportBundle', 'backup', 'restore', 'commitImport']) await transport.call({ action });
-  assert.ok(calls.slice(1).every(call => call.url.startsWith('https://script.google.com/')));
+  assert.ok(calls.slice(3).every(call => call.url.startsWith('https://script.google.com/')));
 });
 
 test('fast save failure is not replayed or silently sent to the old backend', async () => {
