@@ -491,7 +491,11 @@
       const el = byId('service-host');
       if (view !== servicePage || !el || !window.KPTServiceUI || !window.KPTServiceUI.renderAdminPanel) return;
       servicePanel = window.KPTServiceUI.renderAdminPanel(el, {
-        call: request => window.KPTTransport.call(request)
+        call: async request => {
+          const data = await window.KPTTransport.call(request);
+          if (data && data.summary) { Object.assign(serviceSummary, data.summary); serviceRefreshBadge(); }
+          return data;
+        }
       }, { owner: !!user.owner, admin: !!user.admin, members: state.Members || [], awardType });
     }, 0);
     return host;
@@ -591,6 +595,7 @@
     }
   }
   function hubStartPolling() {
+    if (window.KPT_CONFIG?.fastApiUrl) return;
     if (hubNotifyTimer) return;
     hubNotifyTimer = setInterval(() => {
       if (document.hidden) return;
@@ -749,6 +754,10 @@
     } catch (error) {
       if (generation !== hubLiveGeneration || requestId !== hubLiveRequestId || !user || user.email !== email) return;
       hubLiveErrors = Math.min(hubLiveErrors + 1, 6);
+      if (/rate limit|quota|额度|限流/i.test(String(error.message || error))) {
+        if (!silent) notice(error.message, true);
+        return;
+      }
       const delay = Math.min(HUB_LIVE_MS * Math.pow(2, hubLiveErrors - 1), HUB_LIVE_MAX_BACKOFF);
       if (!silent) notice(error.message, true);
       if (hubLiveBackoffTimer) clearTimeout(hubLiveBackoffTimer);
@@ -2822,6 +2831,8 @@
       return;
     }
     notice(message, true);
-    byId('content').innerHTML = '<div class="card empty"><strong>Records could not be loaded</strong>Check administrator authorisation, then use Reload data.</div>';
+    byId('content').innerHTML = /rate limit|quota|额度|限流/i.test(message)
+      ? '<div class="card empty"><strong>读取额度或频率受限</strong>先不要连续刷新。请等额度恢复后再按 Reload data；这不是账号权限错误。</div>'
+      : '<div class="card empty"><strong>Records could not be loaded</strong>Check administrator authorisation, then use Reload data.</div>';
   });
 })();

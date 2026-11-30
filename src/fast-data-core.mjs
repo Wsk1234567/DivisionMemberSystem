@@ -36,7 +36,7 @@ export function createFastDataCore({ domain, store, verify, hash, now, uuid }) {
     const state = baseline.state;
     if (request.action === 'serviceList') {
       const services = domain.serviceListProjection(state);
-      return { ...services, unreadCount: services.applications.filter(app => ['PendingSecretary', 'NeedsInfo'].includes(app.status)).length };
+      return { ...services, summary: domain.serviceSummary(state), unreadCount: services.applications.filter(app => ['PendingSecretary', 'NeedsInfo'].includes(app.status)).length };
     }
     if (request.action === 'serviceSummary') return { ...domain.serviceSummary(state), changeKey: 'fast-services.' + state.revision };
     const projection = domain.projectForActor(state, actor);

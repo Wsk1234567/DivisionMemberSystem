@@ -31,6 +31,8 @@ async function readLimitedBody(request, limit) {
   return new TextDecoder('utf-8', { fatal: true }).decode(body);
 }
 export function createWorker({ services = googleServices } = {}) {
+  const snapshotCache = {};
+  let cacheProject;
   return {
     async fetch(request, env) {
       const allowedOrigin = env.ALLOWED_ORIGIN || 'https://wsk1234567.github.io';
@@ -50,15 +52,17 @@ export function createWorker({ services = googleServices } = {}) {
         const payload = await readLimitedBody(request, 2000000);
         const input = JSON.parse(payload);
         const projectId = env.FIRESTORE_PROJECT_ID;
+        if (cacheProject !== projectId) { snapshotCache.current = null; cacheProject = projectId; }
         const store = createFastDataStore({
-          projectId, hash, byteLength: value => encoder.encode(value).length, validate: globalThis.KPT.validateState,
+          projectId, hash, snapshotCache, byteLength: value => encoder.encode(value).length, validate: globalThis.KPT.validateState,
           request: (method, resource, body) => services.request({ projectId, serviceAccount: env.GOOGLE_SERVICE_ACCOUNT }, method, resource, body)
         });
         const core = createFastDataCore({ domain: globalThis.KPT, store, hash, now: () => new Date().toISOString(), uuid: () => crypto.randomUUID(), verify: value => services.verifyIdToken(value, { projectId, apiKey: env.FIREBASE_WEB_API_KEY }) });
         return response({ ok: true, data: await core.execute(input, token) });
       } catch (error) {
         const message = String(error.message || error);
-        const status = /Access denied|Sign-in|sign-in|Owner|token|Identity verification|authentication/i.test(message) ? 403 : /Conflict/.test(message) ? 409 : 400;
+        const status = /rate limit|quota/i.test(message) ? 429 : /Access denied|Sign-in|sign-in|Owner|token|Identity verification|authentication/i.test(message) ? 403 : /Conflict/.test(message) ? 409 : 400;
+        if (status === 429) headers['Retry-After'] = '60';
         return response({ ok: false, error: message.slice(0, 300) }, status);
       }
     }

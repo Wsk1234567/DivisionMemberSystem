@@ -1,4 +1,4 @@
-export function createFastDataStore({ projectId, request, hash, byteLength, validate }) {
+export function createFastDataStore({ projectId, request, hash, byteLength, validate, snapshotCache = {} }) {
   if (!/^[-a-z0-9]+$/.test(projectId || '')) throw new Error('Invalid Firestore project.');
   const base = 'projects/' + projectId + '/databases/(default)/documents';
   const manifestName = base + '/tccdPrivate/state';
@@ -35,6 +35,7 @@ export function createFastDataStore({ projectId, request, hash, byteLength, vali
       if (!manifest) throw new Error('Firestore is not initialized. No Sheets fallback was used.');
       const storage = decode(manifest);
       if (storage.schema !== 1 || !storage.meta || !storage.groups) throw new Error('Unsupported Firestore schema.');
+      if (snapshotCache.current?.updateTime === manifest.updateTime) return JSON.parse(JSON.stringify(snapshotCache.current));
       const names = Object.values(storage.groups).flat();
       if (names.some(name => typeof name !== 'string' || !name.startsWith(manifestName + '/rows/'))) throw new Error('Invalid record reference.');
       const records = new Map();
@@ -51,7 +52,8 @@ export function createFastDataStore({ projectId, request, hash, byteLength, vali
         return records.get(name);
       });
       validate(state);
-      return { state, updateTime: manifest.updateTime };
+      snapshotCache.current = { state, updateTime: manifest.updateTime };
+      return JSON.parse(JSON.stringify(snapshotCache.current));
     }
     throw new Error('Conflict: data kept changing. Reload before retrying.');
   }
@@ -84,6 +86,7 @@ export function createFastDataStore({ projectId, request, hash, byteLength, vali
     writes.push({ verify: accessName, currentDocument: { updateTime: accessSnapshot.updateTime } });
     if (writes.length > 450) throw new Error('Save is too large. No records were written.');
     await request('post', base + ':commit', { writes });
+    snapshotCache.current = null;
   }
   return { access, revision, publicRevision, load, save };
 }

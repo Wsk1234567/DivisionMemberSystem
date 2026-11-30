@@ -514,6 +514,7 @@
     summaryLastKey = null;
     summaryInFlight = false;
     if (!summaryDeps || typeof summaryDeps.call !== 'function') return;
+    if (root.KPT_CONFIG && root.KPT_CONFIG.fastApiUrl) return;
     summaryTimer = setInterval(summaryTick, 5000);
     summaryTick();
   }

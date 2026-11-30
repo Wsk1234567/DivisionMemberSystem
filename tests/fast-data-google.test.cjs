@@ -131,3 +131,21 @@ test('Firestore errors and authentication failures never expose response or thro
   const invalidKey = createGoogleServices({ cryptoImpl: webcrypto, fetchImpl: async () => assert.fail('Unexpected network access') });
   await assert.rejects(invalidKey.request({ projectId, serviceAccount: { ...account, private_key: 'secret' } }, 'get', resource), { message: 'Google authentication failed.' });
 });
+
+test('Firestore quota exhaustion pauses outgoing retries for one minute', async () => {
+  const { createGoogleServices } = await modulePromise;
+  const { account } = await accountPromise;
+  let clock = timestamp, reads = 0;
+  const services = createGoogleServices({ cryptoImpl: webcrypto, now: () => clock, fetchImpl: async url => {
+    if (url.includes('oauth2')) return reply({ access_token: 'mock-only', token_type: 'Bearer', expires_in: 3600 });
+    reads += 1;
+    return reply({ error: { status: 'RESOURCE_EXHAUSTED' } }, 429);
+  } });
+  const options = { projectId, serviceAccount: account };
+  await assert.rejects(services.request(options, 'get', resource), /rate limit/);
+  await assert.rejects(services.request(options, 'get', resource), /rate limit/);
+  assert.equal(reads, 1);
+  clock += 60001;
+  await assert.rejects(services.request(options, 'get', resource), /rate limit/);
+  assert.equal(reads, 2);
+});

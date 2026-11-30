@@ -8,6 +8,7 @@ function base64url(value) {
 
 export function createGoogleServices({ fetchImpl = fetch, cryptoImpl = crypto, now = Date.now } = {}) {
   const tokens = new Map();
+  const blockedUntil = new Map();
   async function send(url, options, failure) {
     try {
       const response = await fetchImpl(url, { ...options, redirect: 'manual' });
@@ -111,6 +112,7 @@ export function createGoogleServices({ fetchImpl = fetch, cryptoImpl = crypto, n
         /[%?#\\\s]/.test(resource) || resource.split('/').some(segment => segment === '.' || segment === '..' || !segment)) throw new Error('Invalid Firestore resource.');
     if (typeof method !== 'string' || !['GET', 'POST', 'PATCH', 'DELETE'].includes(method.toUpperCase())) throw new Error('Invalid Firestore method.');
     method = method.toUpperCase();
+    if ((blockedUntil.get(projectId) || 0) > now()) throw new Error('Firestore rate limit.');
     const token = await accessToken(account);
     let serialized;
     try {
@@ -121,7 +123,10 @@ export function createGoogleServices({ fetchImpl = fetch, cryptoImpl = crypto, n
     const response = await send('https://firestore.googleapis.com/v1/' + resource, { method, headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: serialized }, 'Firestore request failed.');
     if (response.status === 404 && method === 'GET') return null;
     if (response.status === 409 || response.status === 412) throw new Error('Conflict');
-    if (response.status === 429) throw new Error('Firestore rate limit.');
+    if (response.status === 429) {
+      blockedUntil.set(projectId, now() + 60000);
+      throw new Error('Firestore rate limit.');
+    }
     if (!response.ok) throw new Error('Firestore request failed.');
     if (response.status === 204) return null;
     return json(response, 'Invalid Firestore response.');

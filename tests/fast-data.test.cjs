@@ -15,9 +15,13 @@ async function fixture() {
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../apps-script/admin/FirestoreStore.gs'), 'utf8'), sandbox);
   const documents = new Map();
   let clock = 0, serial = 0, email = 'sttjjj1234@gmail.com', beforeCommit;
+  const reads = { documents: 0 };
   function request(method, name, body) {
-    if (method === 'get') return copy(documents.get(name) || null);
-    if (name.endsWith(':batchGet')) return body.documents.map(name => documents.has(name) ? { found: copy(documents.get(name)) } : { missing: name });
+    if (method === 'get') { reads.documents += 1; return copy(documents.get(name) || null); }
+    if (name.endsWith(':batchGet')) {
+      reads.documents += body.documents.length;
+      return body.documents.map(name => documents.has(name) ? { found: copy(documents.get(name)) } : { missing: name });
+    }
     if (beforeCommit) { const run = beforeCommit; beforeCommit = null; run(); }
     for (const write of body.writes) {
       const name = write.update?.name || write.delete || write.verify;
@@ -40,7 +44,7 @@ async function fixture() {
   const store = createFastDataStore({ projectId: 'fake-project', request, hash, byteLength: value => Buffer.byteLength(value), validate: domain.validateState });
   const core = createFastDataCore({ domain, store, hash, now: () => '2026-11-29T00:00:00.000Z', uuid: () => 'fictional-' + ++serial, verify: async token => { if (token !== 'fake-verified-token') throw new Error('Sign-in required.'); return { email }; } });
   const execute = input => core.execute(input, 'fake-verified-token');
-  return { store, backend, documents, config, request, execute, as: value => { email = value; }, intercept: value => { beforeCommit = value; } };
+  return { store, backend, documents, config, request, execute, reads, as: value => { email = value; }, intercept: value => { beforeCommit = value; } };
 }
 const memberRequest = revision => ({ action: 'save', table: 'Members', revision, year: 2026, row: { name: 'Fictional Student', ic: '000000-00-0001', sjamId: 'FAKE-001', form: 'Form 1', status: 'Active' } });
 
@@ -97,6 +101,30 @@ test('fast service reads match the original projections for Owner and Secretary 
     assert.equal((await f.execute({ action: 'serviceSummary' })).unreadCount, domain.serviceSummary(canonical).unreadCount);
   }
   assert.equal(JSON.stringify([...f.documents]), before);
+});
+
+test('unchanged canonical revisions reuse a private snapshot without re-reading every row', async () => {
+  const f = await fixture();
+  const first = await f.store.load();
+  const afterFirst = f.reads.documents;
+  first.state.Catalog[0].name = 'Must not mutate the cached source';
+  const second = await f.store.load();
+  assert.equal(f.reads.documents - afterFirst, 1);
+  assert.notEqual(second.state.Catalog[0].name, first.state.Catalog[0].name);
+  const changed = f.backend.load();
+  changed.revision += 1;
+  changed.Catalog[0].name = 'Fictional change from the legacy backend';
+  f.backend.save(changed);
+  assert.equal((await f.store.load()).state.Catalog[0].name, changed.Catalog[0].name);
+});
+
+test('fast mode does not start idle five-second service or hub poll loops', () => {
+  const service = fs.readFileSync(path.join(__dirname, '../src/service-ui.js'), 'utf8');
+  const start = service.slice(service.indexOf('function startSummaryPolling'), service.indexOf('function stopSummaryPolling'));
+  assert.ok(start.indexOf('root.KPT_CONFIG.fastApiUrl') < start.indexOf('setInterval'));
+  const admin = fs.readFileSync(path.join(__dirname, '../src/admin.js'), 'utf8');
+  const hub = admin.slice(admin.indexOf('function hubStartPolling'), admin.indexOf('function hubStopPolling'));
+  assert.ok(hub.indexOf('fastApiUrl') < hub.indexOf('setInterval'));
 });
 
 test('concurrent backend writes and role revocations reject fast writes atomically', async () => {

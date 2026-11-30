@@ -291,6 +291,7 @@
     });
     let payload;
     try { payload = await response.json(); } catch (error) { throw new Error('Fast data service returned an unexpected response. Nothing was retried.'); }
+    if (response.status === 429) throw new Error('Firestore 读取额度或频率受限。请稍后再试，不要连续刷新；系统没有自动重试保存。');
     if (!response.ok || !payload || payload.ok !== true) throw new Error(payload?.error || 'Fast data request failed. Reload before retrying a save.');
     return payload.data;
   }
