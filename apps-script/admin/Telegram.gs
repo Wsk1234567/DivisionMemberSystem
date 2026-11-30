@@ -1106,8 +1106,18 @@ var TCCDTelegram = (function () {
 
     // Phase 2: reconcile from business state (read-only). Single save.
     var state = null;
+    var reconcileKey = '';
     try {
-      state = loadState_();
+      if (typeof TCCDFirestoreStore !== 'undefined' && TCCDFirestoreStore.enabled()) {
+        var revision = TCCDFirestoreStore.revision();
+        var bindings = loadStore_().bindings;
+        reconcileKey = sha256Hex_(JSON.stringify([revision, bindings, configuration_()]));
+        var lastKey = properties_().getProperty('TELEGRAM_RECONCILE_KEY');
+        var lastAt = Number(properties_().getProperty('TELEGRAM_RECONCILE_AT') || 0);
+        if (reconcileKey !== lastKey || nowMs_() - lastAt >= 1800000) state = loadState_();
+      } else {
+        state = loadState_();
+      }
     } catch (error) {
       summary.errors.push('Business state unavailable.');
       state = null;
@@ -1118,6 +1128,10 @@ var TCCDTelegram = (function () {
         var before = JSON.stringify(store);
         reconcile_(store, state, summary);
         if (JSON.stringify(store) !== before) saveStore_(store);
+        if (reconcileKey) {
+          properties_().setProperty('TELEGRAM_RECONCILE_KEY', reconcileKey);
+          properties_().setProperty('TELEGRAM_RECONCILE_AT', String(nowMs_()));
+        }
       });
     }
 

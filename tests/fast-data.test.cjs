@@ -33,7 +33,7 @@ async function fixture() {
       if (write.delete) documents.delete(write.delete);
       else if (write.update) documents.set(write.update.name, { ...copy(write.update), updateTime: String(++clock) });
     }
-    return {};
+    return { writeResults: body.writes.map(write => ({ updateTime: documents.get(write.update?.name || write.verify)?.updateTime })) };
   }
   const backend = sandbox.TCCDFirestoreStore.create({ projectId: 'fake-project', request, hash: value => crypto.createHash('sha256').update(value).digest('hex'), byteLength: value => Buffer.byteLength(value), validate: domain.validateState });
   const state = domain.empty();
@@ -118,6 +118,24 @@ test('unchanged canonical revisions reuse a private snapshot without re-reading 
   assert.equal((await f.store.load()).state.Catalog[0].name, changed.Catalog[0].name);
 });
 
+test('successful saves reuse their committed snapshot but still detect external changes', async () => {
+  const f = await fixture();
+  const baseline = await f.store.load();
+  const access = await f.store.access();
+  const next = copy(baseline.state);
+  next.revision += 1;
+  await f.store.save(baseline, next, domain.projectPublic(next), access);
+  next.Catalog[0].name = 'Caller mutation';
+  const before = f.reads.documents;
+  const loaded = await f.store.load();
+  assert.equal(f.reads.documents - before, 1);
+  assert.notEqual(loaded.state.Catalog[0].name, 'Caller mutation');
+  const external = f.backend.load();
+  external.revision += 1;
+  f.backend.save(external);
+  assert.equal((await f.store.load()).state.revision, external.revision);
+});
+
 test('fast mode does not start idle five-second service or hub poll loops', () => {
   const service = fs.readFileSync(path.join(__dirname, '../src/service-ui.js'), 'utf8');
   const start = service.slice(service.indexOf('function startSummaryPolling'), service.indexOf('function stopSummaryPolling'));
@@ -125,6 +143,42 @@ test('fast mode does not start idle five-second service or hub poll loops', () =
   const admin = fs.readFileSync(path.join(__dirname, '../src/admin.js'), 'utf8');
   const hub = admin.slice(admin.indexOf('function hubStartPolling'), admin.indexOf('function hubStopPolling'));
   assert.ok(hub.indexOf('fastApiUrl') < hub.indexOf('setInterval'));
+});
+
+test('Duty changes reject stale attendance and survive the secretary saving a fresh revision', async () => {
+  const f = await fixture();
+  f.as('secretary@example.test');
+  const memberSave = await f.execute(memberRequest(0));
+  const memberId = memberSave.state.Members[0].id;
+  const activitySave = await f.execute({ action: 'save', table: 'Activities', revision: memberSave.state.revision, row: { name: 'Fictional joint activity', date: '2026-11-30', tags: ['DIM'], archived: false } });
+  const activityId = activitySave.state.Activities[0].id;
+  const attendance = { action: 'attendance', revision: activitySave.state.revision, activityId, rosterIds: [memberId], presentIds: [memberId] };
+  const duty = domain.dutyRecordSave(f.backend.load(), { memberId, activityId, date: '2026-11-30', hours: 3, note: 'Fictional concurrent duty entry' }, { actor: 'duty@example.test', now: '2026-11-30T00:00:00.000Z', uuid: () => 'fake-duty-record' });
+  f.backend.save(duty.state);
+  await assert.rejects(f.execute(attendance), /Conflict/);
+  assert.equal(f.backend.load().Attendance.length, 0);
+  assert.equal(attendance.presentIds[0], memberId);
+  const fresh = await f.execute({ action: 'bootstrap' });
+  const saved = await f.execute({ ...attendance, revision: fresh.state.revision });
+  assert.equal(saved.state.Attendance[0].present, true);
+  const canonical = f.backend.load();
+  assert.equal(canonical.DutyRecords[0].hours, 3);
+  assert.equal(canonical.Attendance[0].present, true);
+  const before = f.reads.documents;
+  const probe = await f.execute({ action: 'liveProbe' });
+  assert.equal(probe.changeKey, saved.changeKey);
+  assert.equal(f.reads.documents - before, 2);
+});
+
+test('record saves render returned state and preserve form inputs on failure without a bootstrap reload', () => {
+  const admin = fs.readFileSync(path.join(__dirname, '../src/admin.js'), 'utf8');
+  const apply = admin.slice(admin.indexOf('function applySave(response)'), admin.indexOf('function options('));
+  assert.match(apply, /state = response.state/);
+  assert.match(apply, /hubLiveChangeKey = response.changeKey/);
+  assert.doesNotMatch(apply, /bootstrap|refresh\(/);
+  assert.match(admin, /const response = await call\(\{ action: 'attendance'[\s\S]*?byId\('editor'\)\.close\(\); applySave\(response\)/);
+  assert.match(admin, /now - lastFocusProbeAt < 300000/);
+  assert.match(admin, /completed && request.action !== 'bootstrap' && user && !ordinaryRecordChange/);
 });
 
 test('concurrent backend writes and role revocations reject fast writes atomically', async () => {

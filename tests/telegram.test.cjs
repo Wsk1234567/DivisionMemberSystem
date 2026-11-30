@@ -377,6 +377,28 @@ function bindingFor(userId, overrides) {
   }, overrides || {});
 }
 
+test('Firestore Telegram reconciliation skips unchanged snapshots and rechecks changes', () => {
+  const env = makeEnv({ properties: baseProps(), store: storeWith() });
+  let reads = 0;
+  let revision = 1;
+  env.context.TCCDFirestoreStore = { enabled: () => true, revision: () => revision };
+  env.context.loadState_ = () => { reads += 1; return env.KPT.empty(); };
+  env.TCCDTelegram.process();
+  env.TCCDTelegram.process();
+  assert.equal(reads, 1);
+  revision += 1;
+  env.TCCDTelegram.process();
+  assert.equal(reads, 2);
+  env.props.delete('TELEGRAM_RECONCILE_AT');
+  env.TCCDTelegram.process();
+  assert.equal(reads, 3);
+  const changed = env.getStore();
+  changed.bindings['oc@gmail.com'] = bindingFor('555');
+  env.setStore(changed);
+  env.TCCDTelegram.process();
+  assert.equal(reads, 4);
+});
+
 function storeWith(bindings, deliveries) {
   return {
     schema: 1,

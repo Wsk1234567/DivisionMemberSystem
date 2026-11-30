@@ -85,8 +85,9 @@ export function createFastDataStore({ projectId, request, hash, byteLength, vali
     writes.push({ update: document(base + '/tccdPublic/directory', projection) });
     writes.push({ verify: accessName, currentDocument: { updateTime: accessSnapshot.updateTime } });
     if (writes.length > 450) throw new Error('Save is too large. No records were written.');
-    await request('post', base + ':commit', { writes });
-    snapshotCache.current = null;
+    const result = await request('post', base + ':commit', { writes });
+    const updateTime = result?.writeResults?.[writes.length - 3]?.updateTime;
+    snapshotCache.current = updateTime ? { state: JSON.parse(JSON.stringify(state)), updateTime } : null;
   }
   return { access, revision, publicRevision, load, save };
 }

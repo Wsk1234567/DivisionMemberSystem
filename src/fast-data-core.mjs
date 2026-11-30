@@ -56,7 +56,7 @@ export function createFastDataCore({ domain, store, verify, hash, now, uuid }) {
     const next = domain.mutate(state, request, context);
     domain.appendHubEvents(state, next, request, email, { owner: config.owner, admins: config.admins, treasurers: config.treasurers }, context);
     await store.save(baseline, next, domain.projectPublic(next), access);
-    return { state: domain.projectForActor(next, actor), sync: { ok: true, revision: next.revision } };
+    return { state: domain.projectForActor(next, actor), changeKey: await changeKey(next.revision), sync: { ok: true, revision: next.revision } };
   }
   return { execute };
 }

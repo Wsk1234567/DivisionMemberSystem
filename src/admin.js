@@ -1587,11 +1587,13 @@
   const busyLabels = { bootstrap: 'Loading records…', save: 'Saving records…', attendance: 'Saving attendance…', saveFinanceBook: 'Saving finance records…', previewImport: 'Checking Excel file…', commitImport: 'Importing Excel changes…', applySetupDefaults: 'Applying system setup…', deleteRecord: 'Moving to Recycle Bin…', deleteAllMembers: 'Moving students to Recycle Bin…', restoreTrash: 'Restoring from Recycle Bin…', purgeTrash: 'Deleting permanently…', retrySync: 'Updating public directory…', backup: 'Creating private backup…', listBackups: 'Loading backups…', restore: 'Restoring backup…', setAdmins: 'Saving administrator access…', setAccess: 'Saving access lists…', setCurrentPhase: 'Updating phase…', installBackup: 'Installing daily backup…', createDocPackage: 'Creating package…', docItemUpload: 'Uploading file…', docItemSubmit: 'Submitting to OC…', docItemCheck: 'OC checking…', docItemForward: 'Forwarding…', docItemReview: 'Reviewing document…', docItemReopen: 'Reopening document…', saveDocTemplate: 'Saving template…', docPackageArchive: 'Updating package…', initDocFolders: 'Creating folders…', submitFinBook: 'Submitting finance to OC…', checkFinBook: 'OC finance check…', forwardFinBook: 'Forwarding finance…', reviewFinBook: 'Reviewing finance…', reopenFinBook: 'Reopening finance…', dutyImportPreview: 'Checking duty Excel…', dutyImportCommit: 'Importing duty rows…', dutyRecordSave: 'Saving duty record…', dutyRecordRemove: 'Removing duty record…', dutyPreviousSave: 'Saving Previous balance…', dutyPreviousRemove: 'Removing Previous entry…', dutyProofUpload: 'Uploading private proof…', dutyReportBundle: 'Preparing duty report…', dutyBootstrap: 'Loading duty workspace…' };
   async function call(request, label) {
     if (busy) throw new Error('Please wait for the current operation.');
+    let completed = false;
     busy = true;
     document.body.setAttribute('aria-busy', 'true');
     busyNotice(label || busyLabels[request.action] || 'Working…');
     try {
       const result = await window.KPTTransport.call(request);
+      completed = true;
       if (request.action === 'bootstrap') notice('Records loaded.');
       return result;
     } catch (error) {
@@ -1600,7 +1602,9 @@
     } finally {
       busy = false;
       document.body.removeAttribute('aria-busy');
-      if (request.action !== 'bootstrap' && user) hubLoadNotifications(true);
+      const ordinaryRecordChange = request.action === 'attendance'
+        || (request.action === 'save' && ['Members', 'Activities', 'Exams', 'Duty', 'Awards', 'Enrolments', 'Catalog'].includes(request.table));
+      if (completed && request.action !== 'bootstrap' && user && !ordinaryRecordChange) hubLoadNotifications(true);
     }
   }
   async function refresh() {
@@ -1674,6 +1678,7 @@
   }
   function applySave(response) {
     state = response.state;
+    if (response.changeKey) hubLiveChangeKey = response.changeKey;
     sync = response.sync || sync;
     if (state && Number.isFinite(Number(state.revision))) hubLiveAppliedRevision = Number(state.revision);
     // Local save is newest — drop any staged older snapshot and keep last applied key until probe catches up.
@@ -2815,13 +2820,21 @@
     }
   });
   byId('editor').addEventListener('close', () => { telegramBinding = null; });
+  let lastFocusProbeAt = 0;
+  function hubFocusProbe() {
+    if (!user || document.hidden) return;
+    const now = Date.now();
+    if (window.KPT_CONFIG?.fastApiUrl && now - lastFocusProbeAt < 300000) return;
+    lastFocusProbeAt = now;
+    hubLiveTick(true);
+  }
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return;
-    if (isOcOnly() || hubHas('os') || hubHas('ot') || hubHas('oc')) hubLiveTick(true);
+    if (isOcOnly() || hubHas('os') || hubHas('ot') || hubHas('oc')) hubFocusProbe();
   });
   window.addEventListener('focus', () => {
     // Focus only runs the lightweight live probe — never bootstrap, never overwrite dirty drafts.
-    if (user && !document.hidden) hubLiveTick(true);
+    hubFocusProbe();
   });
   refresh().catch(error => {
     const message = String(error.message || error);
