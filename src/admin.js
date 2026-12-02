@@ -9,7 +9,7 @@
   const nav = {
     treasurer: [['Overview', 'Dashboard'], ['Finance', 'Organizing Treasurer'], ['Settings', 'Settings']],
     admin: [['Overview', 'Overview'], ['Phase', 'Phase'], ['Members', 'Members'], ['Activities', 'Activities'], ['Exams', 'Exams'], ['Duty', 'Duty'], ['DutyRecord', 'Duty Record'], ['Awards', 'Awards'], ['Documents', 'Documents'], ['Data', 'Data'], ['Setup', 'Setup'], ['Import', 'Import'], ['Service', 'Service'], ['SpecialServiceShield', 'SpecialServiceShield'], ['Trash', 'Trash'], ['Settings', 'Settings']],
-    owner: [['Owner', 'Owner'], ['Service', 'Service'], ['SpecialServiceShield', 'SpecialServiceShield'], ['Settings', 'Settings']],
+    owner: [['Owner', 'Owner'], ['Promotion', 'Promotion'], ['Service', 'Service'], ['SpecialServiceShield', 'SpecialServiceShield'], ['Settings', 'Settings']],
     portal: [['Portal', 'Portal']],
     oc: []
   };
@@ -1486,6 +1486,10 @@
     if (!user.owner) return '<div class="card"><p class="muted">Only the Owner can manage access.</p></div>';
     return '<section class="card"><h2>迁移前备份权限</h2><p>下载旧系统当前保存的负责人名单，只读导出，不修改权限。文件包含私人邮箱，请勿上传 GitHub。</p>' + button('下载当前权限名单', 'migrationAccess') + '</section>' + '<p class="page-intro">Set who works as Secretary (Admin Work), Organizing Treasurer (Treasurer Work), Organizing Chairman / OC (Annual Activity due dates &amp; checklist) and Duty In Charge (manage the Duty Record workspace). You always have full access.</p><section class="card"><form id="access-form"><div class="form-grid"><div class="field full"><label for="admin-emails">Secretary / Admin Work · Gmail list</label><textarea id="admin-emails" rows="4">' + escape(admins.join('\n')) + '</textarea><p class="hint">These accounts manage members, activities, exams, duty and awards — and can approve documents.</p></div><div class="field full"><label for="treasurer-emails">Organizing Treasurer · Gmail list</label><textarea id="treasurer-emails" rows="4">' + escape(treasurers.join('\n')) + '</textarea><p class="hint">These accounts manage event finance books only.</p></div><div class="field full"><label for="oc-emails">Organizing Chairman (OC) · Gmail list</label><textarea id="oc-emails" rows="3">' + escape(ocs.join('\n')) + '</textarea><p class="hint">Once approved here, OC opens Annual Activity and selects an assigned activity there. OC can edit due dates, upload and submit, but cannot approve.</p></div><div class="field full"><label for="duty-emails">Duty In Charge · Gmail list</label><textarea id="duty-emails" rows="3">' + escape(dutyInCharges.join('\n')) + '</textarea><p class="hint">These accounts manage the Duty Record workspace: duty occurrences, Previous balances, private proofs and the personal Duty Record PDF.</p></div></div><button class="button primary" type="submit">Save access lists</button></form></section>';
   }
+  function promotionView() {
+    if (!user.owner) return '<div class="card"><p class="muted">Only the Owner can manage NCO Promotion applications.</p></div>';
+    return '<section class="embedded-workspace"><iframe title="NCO Promotion Owner workspace" src="promotion-owner.html?embedded=1"></iframe></section>';
+  }
   function render() {
     if (!state) return;
     const useHub = workspaceMode !== 'duty' && (workspaceMode === 'oc' || isOcOnly() || (user && !user.owner && !user.admin && !user.treasurer && ocPackages().length > 0));
@@ -1537,6 +1541,7 @@
       SpecialServiceShield: () => serviceView('SpecialServiceShield', 'SpecialServiceShield'),
       Trash: trashView,
       Owner: ownerAccessView,
+      Promotion: promotionView,
       Settings: settingsView,
       Portal: portalView
     };

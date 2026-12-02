@@ -106,3 +106,17 @@ test('Promotion rendering never inserts submitted HTML', () => {
     assert.match(read(name), /textContent/);
   }
 });
+
+test('Promotion is integrated into the public portal and Owner workspace', () => {
+  const publicPage = read('src/public.html');
+  const publicCode = read('src/public.js');
+  const adminCode = read('src/admin.js');
+  const i18n = read('src/i18n.js');
+  assert.match(publicPage, /href="#promotion-apply">NCO Promotion/);
+  assert.match(publicPage, /id="promotion-frame"[^>]+promotion\.html\?embedded=1/);
+  assert.match(publicCode, /openPromotionForm/);
+  assert.match(publicCode, /tccd-promotion-height/);
+  assert.match(adminCode, /\['Promotion', 'Promotion'\]/);
+  assert.match(adminCode, /promotion-owner\.html\?embedded=1/);
+  assert.match(i18n, /'nav\.Promotion': 'NCO Promotion'/);
+});

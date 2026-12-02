@@ -100,12 +100,13 @@
   function renderNavbar(session) {
     const find = '<a href="#member-search">Find Member</a>';
     const service = '<a href="#service-apply" id="nav-service">Service award</a>';
+    const promotion = '<a href="#promotion-apply" id="nav-promotion">NCO Promotion</a>';
     if (!session) {
-      nav.innerHTML = find + service + '<a id="login-link" class="button primary portal-login" target="_top" href="' + escape(loginHref()) + '">Login</a>';
+      nav.innerHTML = find + service + promotion + '<a id="login-link" class="button primary portal-login" target="_top" href="' + escape(loginHref()) + '">Login</a>';
       bindTopLinks();
       return;
     }
-    const parts = [find, service];
+    const parts = [find, service, promotion];
     if (session.treasurer) parts.push('<a class="portal-link treasurer" href="' + escape(workspaceHref('treasurer')) + '">Treasurer Work</a>');
     if (session.admin || session.owner) parts.push('<a class="portal-link admin" href="' + escape(workspaceHref('admin')) + '">Admin Work</a>');
     (session.packages || []).forEach(pkg => {
@@ -218,4 +219,27 @@
   window.addEventListener('hashchange', openServiceFromHash);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', openServiceFromHash, { once: true });
   else openServiceFromHash();
+
+  // ---- NCO Promotion application (public, anonymous) ----
+  const promotionHost = byId('promotion-apply');
+  const promotionTeaser = byId('promotion-teaser');
+  const promotionFrame = byId('promotion-frame');
+  function openPromotionForm() {
+    if (promotionTeaser) promotionTeaser.hidden = true;
+    if (promotionHost) promotionHost.hidden = false;
+    if (promotionHost) promotionHost.scrollIntoView({ block: 'start' });
+  }
+  const promotionOpen = byId('promotion-open');
+  if (promotionOpen) promotionOpen.addEventListener('click', () => {
+    if (location.hash !== '#promotion-apply') location.hash = 'promotion-apply';
+    else openPromotionForm();
+  });
+  window.addEventListener('hashchange', () => {
+    if (location.hash === '#promotion-apply') openPromotionForm();
+  });
+  window.addEventListener('message', event => {
+    if (event.origin !== location.origin || !event.data || event.data.type !== 'tccd-promotion-height') return;
+    if (promotionFrame) promotionFrame.style.height = Math.max(700, Number(event.data.height) || 0) + 'px';
+  });
+  if (location.hash === '#promotion-apply') openPromotionForm();
 })();

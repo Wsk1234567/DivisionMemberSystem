@@ -331,3 +331,4 @@ body[data-mode="oc"] .nav .doc-package-link.active{background:var(--soft);color:
   .admin-shell .sidebar > .nav { min-height: 0; overflow-y: auto; }
   .admin-shell .sidebar > .sidebar-bottom { flex-shrink: 0; }
 }
+.promotion-apply-host{margin-top:24px;scroll-margin-top:24px}.promotion-apply-host iframe,.embedded-workspace iframe{display:block;width:100%;border:0;background:transparent}.promotion-apply-host iframe{min-height:900px}.embedded-workspace{min-height:760px}.embedded-workspace iframe{min-height:900px}

@@ -9,6 +9,7 @@
   <nav class="portal-nav" id="portal-nav" aria-label="Primary">
     <a href="#member-search">Find Member</a>
     <a href="#service-apply">Service award</a>
+    <a href="#promotion-apply">NCO Promotion</a>
     <a id="login-link" class="button primary portal-login" href="#">Login</a>
   </nav>
 </header>
@@ -48,6 +49,17 @@
   </div>
 </section>
 <section id="service-apply" class="service-apply-host" hidden aria-live="polite"></section>
+<section class="card service-teaser" id="promotion-teaser" aria-labelledby="promotion-teaser-title">
+  <div class="section-heading" style="margin-top:0"><div>
+    <div class="eyebrow">NCO Promotion</div>
+    <h2 id="promotion-teaser-title" style="margin:0">Apply for promotion</h2>
+  </div></div>
+  <p>Submit your details, choose an available Online Interview session, and let the Officers review your preparation privately.</p>
+  <button class="button primary" type="button" id="promotion-open">Open NCO Promotion application</button>
+</section>
+<section id="promotion-apply" class="promotion-apply-host" hidden aria-live="polite">
+  <iframe id="promotion-frame" title="NCO Promotion application" src="promotion.html?embedded=1" loading="lazy"></iframe>
+</section>
 <footer class="public-footer"><span id="region">Kawasan Pahang Tengah</span><span>Member &amp; award directory · TCCD</span></footer>
 </main>
 <script src="config.js"></script><script src="public.js"></script>
