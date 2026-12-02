@@ -863,7 +863,7 @@
     };
     const groups = [
       ['会员资料', 'Member records', ['Members', 'Activities', 'Exams', 'Duty', 'DutyRecord']],
-      ['活动与奖励', 'Activities & awards', ['Documents', 'Service', 'SpecialServiceShield', 'Awards']],
+      ['活动与奖励', 'Activities & awards', ['Documents', 'Promotion', 'Service', 'SpecialServiceShield', 'Awards']],
       ['财政', 'Finance', ['Finance']],
       ['资料与设置', 'Data & settings', ['Owner', 'Data', 'Import', 'Phase', 'Setup', 'Trash', 'Settings']]
     ];
@@ -1670,7 +1670,7 @@
     const linkedView = new URLSearchParams(location.search).get('view');
     if (workspaceMode === 'admin' && linkedView && workspaceNav('admin').some(([key]) => key === linkedView) && view !== linkedView) {
       view = linkedView;
-      const group = { Members: 'Members', Activities: 'Members', Exams: 'Members', Duty: 'Members', Documents: 'Documents', Service: 'Documents', SpecialServiceShield: 'Documents', Awards: 'Documents', Data: 'Owner', Import: 'Owner', Phase: 'Owner', Setup: 'Owner', Trash: 'Owner', Settings: 'Owner' }[view];
+      const group = { Members: 'Members', Activities: 'Members', Exams: 'Members', Duty: 'Members', Documents: 'Documents', Promotion: 'Documents', Service: 'Documents', SpecialServiceShield: 'Documents', Awards: 'Documents', Data: 'Owner', Import: 'Owner', Phase: 'Owner', Setup: 'Owner', Trash: 'Owner', Settings: 'Owner' }[view];
       if (group) navGroups['nav-section-' + group] = true;
     }
     byId('account').textContent = user.email;

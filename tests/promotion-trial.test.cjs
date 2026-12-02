@@ -117,6 +117,7 @@ test('Promotion is integrated into the public portal and Owner workspace', () =>
   assert.match(publicCode, /openPromotionForm/);
   assert.match(publicCode, /tccd-promotion-height/);
   assert.match(adminCode, /\['Promotion', 'Promotion'\]/);
+  assert.match(adminCode, /\['Documents', 'Promotion', 'Service', 'SpecialServiceShield', 'Awards'\]/);
   assert.match(adminCode, /promotion-owner\.html\?embedded=1/);
   assert.match(i18n, /'nav\.Promotion': 'NCO Promotion'/);
 });
