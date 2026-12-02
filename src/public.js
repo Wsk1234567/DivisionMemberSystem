@@ -1,6 +1,7 @@
 (function () {
   'use strict';
   const config = window.KPT_CONFIG || {};
+  const assetVersion = (() => { try { return new URL(document.currentScript.src, location.href).searchParams.get('v') || ''; } catch (error) { return ''; } })();
   const escape = value => String(value == null ? '' : value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
   const byId = id => document.getElementById(id);
   const approvedUrl = value => /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(value || '');
@@ -225,6 +226,9 @@
   const promotionTeaser = byId('promotion-teaser');
   const promotionFrame = byId('promotion-frame');
   function openPromotionForm() {
+    if (promotionFrame && !promotionFrame.getAttribute('src')) {
+      promotionFrame.src = promotionFrame.dataset.src + (assetVersion ? '&v=' + encodeURIComponent(assetVersion) : '');
+    }
     if (promotionTeaser) promotionTeaser.hidden = true;
     if (promotionHost) promotionHost.hidden = false;
     if (promotionHost) promotionHost.scrollIntoView({ block: 'start' });

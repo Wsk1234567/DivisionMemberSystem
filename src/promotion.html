@@ -51,6 +51,6 @@ input:disabled,select:disabled,textarea:disabled{background:#f1f1f3!important;co
 <footer>Private NCO Promotion application<span class="zh">NCO Promotion 私人申请</span></footer>
 </main>
 <p id="firebase-message" role="status"></p>
-<script type="module" src="promotion.js"></script>
+<script type="module">{const v=new URLSearchParams(location.search).get('v');import('./promotion.js'+(v?'?v='+encodeURIComponent(v):''))}</script>
 <script>if(document.documentElement.classList.contains('embedded')){const sendHeight=()=>parent.postMessage({type:'tccd-promotion-height',height:document.documentElement.scrollHeight},location.origin);addEventListener('load',sendHeight);new ResizeObserver(sendHeight).observe(document.body)}</script>
 </html>

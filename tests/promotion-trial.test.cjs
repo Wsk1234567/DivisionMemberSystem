@@ -119,11 +119,13 @@ test('Promotion is integrated into the public portal and Owner workspace', () =>
   const adminCode = read('src/admin.js');
   const i18n = read('src/i18n.js');
   assert.match(publicPage, /href="#promotion-apply">NCO Promotion/);
-  assert.match(publicPage, /id="promotion-frame"[^>]+promotion\.html\?embedded=1/);
+  assert.match(publicPage, /id="promotion-frame"[^>]+data-src="promotion\.html\?embedded=1"/);
   assert.match(publicCode, /openPromotionForm/);
+  assert.match(publicCode, /promotionFrame\.dataset\.src/);
   assert.match(publicCode, /tccd-promotion-height/);
   assert.match(adminCode, /\['Promotion', 'Promotion'\]/);
   assert.match(adminCode, /\['Documents', 'Promotion', 'Service', 'SpecialServiceShield', 'Awards'\]/);
   assert.match(adminCode, /promotion-owner\.html\?embedded=1/);
+  assert.match(adminCode, /document\.currentScript\.src/);
   assert.match(i18n, /'nav\.Promotion': 'NCO Promotion'/);
 });

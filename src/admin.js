@@ -1,6 +1,7 @@
 (function () {
   'use strict';
   const byId = id => document.getElementById(id);
+  const assetVersion = (() => { try { return new URL(document.currentScript.src, location.href).searchParams.get('v') || ''; } catch (error) { return ''; } })();
   const t = (key) => {
     if (window.KPTI18n && window.KPTI18n.t) return window.KPTI18n.t(key);
     return key;
@@ -1488,7 +1489,7 @@
   }
   function promotionView() {
     if (!user.owner) return '<div class="card"><p class="muted">Only the Owner can manage NCO Promotion applications.</p></div>';
-    return '<section class="embedded-workspace"><iframe title="NCO Promotion Owner workspace" src="promotion-owner.html?embedded=1"></iframe></section>';
+    return '<section class="embedded-workspace"><iframe title="NCO Promotion Owner workspace" src="promotion-owner.html?embedded=1' + (assetVersion ? '&amp;v=' + encodeURIComponent(assetVersion) : '') + '"></iframe></section>';
   }
   function render() {
     if (!state) return;
