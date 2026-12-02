@@ -26,13 +26,14 @@ function malaysiaDate() {
 
 function slotLabel(data) {
   const remaining = Math.max(0, Number(data.capacity || 0) - Number(data.bookedCount || 0));
-  return data.date + ' · ' + data.startTime + ' · ' + remaining + ' place' + (remaining === 1 ? '' : 's') + ' left / 剩余 ' + remaining + ' 位';
+  return data.date + ' · ' + data.startTime + '–' + data.endTime + ' · ' + remaining + ' place' + (remaining === 1 ? '' : 's') + ' left / 剩余 ' + remaining + ' 位';
 }
 
 function availableSlot(record) {
   const data = record.data();
   return data.isOpen === true && Number.isInteger(data.capacity) && Number.isInteger(data.bookedCount)
-    && data.capacity > data.bookedCount && typeof data.date === 'string' && data.date >= malaysiaDate();
+    && data.capacity > data.bookedCount && typeof data.date === 'string' && data.date >= malaysiaDate()
+    && typeof data.startTime === 'string' && typeof data.endTime === 'string' && data.endTime > data.startTime;
 }
 
 async function loadSlots() {
@@ -124,7 +125,7 @@ send.onclick = async () => {
       const slotSnapshot = await transaction.get(slotRef);
       if (!slotSnapshot.exists()) throw new Error('slot-unavailable');
       const slot = slotSnapshot.data();
-      if (!slot.isOpen || slot.date < malaysiaDate() || slot.bookedCount >= slot.capacity) throw new Error('slot-unavailable');
+      if (!slot.isOpen || slot.date < malaysiaDate() || typeof slot.endTime !== 'string' || slot.endTime <= slot.startTime || slot.bookedCount >= slot.capacity) throw new Error('slot-unavailable');
       transaction.set(applicationRef, { ...payload, createdAt: serverTimestamp() });
       transaction.update(slotRef, {
         bookedCount: slot.bookedCount + 1,

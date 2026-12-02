@@ -47,6 +47,8 @@ test('Public page loads only open available slots and submits application plus c
   assert.match(publicCode, /getDocsFromServer\(collection\(db, 'promotionInterviewSlots'\)\)/);
   assert.match(publicCode, /data\.isOpen === true/);
   assert.match(publicCode, /data\.capacity > data\.bookedCount/);
+  assert.match(publicCode, /data\.endTime > data\.startTime/);
+  assert.match(publicCode, /data\.startTime \+ '–' \+ data\.endTime/);
   assert.match(publicCode, /runTransaction\(db/);
   assert.match(publicCode, /transaction\.set\(applicationRef/);
   assert.match(publicCode, /bookedCount: slot\.bookedCount \+ 1/);
@@ -60,10 +62,13 @@ test('Owner can create, edit, close and remove empty Interview slots', () => {
   const ownerCode = read('src/promotion-owner.js');
   assert.match(page, /建立 Interview 场次/);
   assert.match(page, /name="capacity"/);
+  assert.match(page, /name="startTime"/);
+  assert.match(page, /name="endTime"/);
   assert.match(ownerCode, /promotionInterviewSlots/);
   assert.match(ownerCode, /bookedCount: 0/);
   assert.match(ownerCode, /isOpen: true/);
   assert.match(ownerCode, /nextCapacity < data\.bookedCount/);
+  assert.match(ownerCode, /endTime\.input\.value <= startTime\.input\.value/);
   assert.match(ownerCode, /data\.bookedCount > 0 && timeChanged/);
   assert.match(ownerCode, /remove\.disabled = data\.bookedCount > 0/);
 });
@@ -80,6 +85,7 @@ test('Owner moves an application between slots in one transaction', () => {
 test('Firestore rules pair every public application with one capacity increment', () => {
   const rules = read('src/promotion.firestore.rules');
   assert.match(rules, /match \/promotionInterviewSlots\/\{slotId\}/);
+  assert.match(rules, /'date', 'startTime', 'endTime', 'capacity'/);
   assert.match(rules, /allow read: if true/);
   assert.match(rules, /function slotIncremented\(slotId, applicationId\)/);
   assert.match(rules, /bookedCount[\s\S]+bookedCount \+ 1/);

@@ -40,12 +40,16 @@ function field(label, type, value) {
 
 function slotLabel(data) {
   const remaining = Math.max(0, Number(data.capacity || 0) - Number(data.bookedCount || 0));
-  return data.date + ' · ' + data.startTime + ' · 剩余 ' + remaining + ' 位';
+  return data.date + ' · ' + data.startTime + '–' + (data.endTime || '待补') + ' · 剩余 ' + remaining + ' 位';
+}
+
+function validTimeRange(data) {
+  return typeof data.startTime === 'string' && typeof data.endTime === 'string' && data.endTime > data.startTime;
 }
 
 function usableForMove(record, currentId) {
   const data = record.data;
-  return record.id === currentId || (data.isOpen && data.date >= malaysiaDate() && data.bookedCount < data.capacity);
+  return record.id === currentId || (data.isOpen && validTimeRange(data) && data.date >= malaysiaDate() && data.bookedCount < data.capacity);
 }
 
 function renderSlots() {
@@ -63,18 +67,19 @@ function renderSlots() {
     const card = document.createElement('article');
     card.className = 'slot-card';
     const heading = document.createElement('h3');
-    heading.textContent = data.date + ' · ' + data.startTime;
+    heading.textContent = data.date + ' · ' + data.startTime + '–' + (data.endTime || '结束时间待补');
     const meta = document.createElement('p');
     meta.className = 'slot-meta';
     meta.textContent = data.bookedCount + ' / ' + data.capacity + ' 人已选择 · ' + (data.isOpen ? 'Open' : 'Closed');
     const fields = document.createElement('div');
     fields.className = 'slot-fields';
     const date = field('日期', 'date', data.date);
-    const time = field('开始时间', 'time', data.startTime);
+    const startTime = field('开始时间', 'time', data.startTime);
+    const endTime = field('结束时间', 'time', data.endTime || '');
     const capacity = field('人数上限', 'number', String(data.capacity));
     capacity.input.min = '1';
     capacity.input.step = '1';
-    fields.append(date.wrapper, time.wrapper, capacity.wrapper);
+    fields.append(date.wrapper, startTime.wrapper, endTime.wrapper, capacity.wrapper);
     const openLabel = document.createElement('label');
     openLabel.className = 'inline-check';
     const open = document.createElement('input');
@@ -94,21 +99,22 @@ function renderSlots() {
     feedback.setAttribute('role', 'status');
     save.onclick = async () => {
       const nextCapacity = Number(capacity.input.value);
-      if (!date.input.value || !time.input.value || !Number.isInteger(nextCapacity) || nextCapacity < 1) {
-        feedback.textContent = '请填写有效的日期、时间和人数上限。';
+      if (!date.input.value || !startTime.input.value || !endTime.input.value || endTime.input.value <= startTime.input.value || !Number.isInteger(nextCapacity) || nextCapacity < 1) {
+        feedback.textContent = '请填写有效的日期、开始时间、结束时间和人数上限；结束时间必须晚于开始时间。';
         return;
       }
       if (nextCapacity < data.bookedCount) {
         feedback.textContent = '人数上限不能少于已经选择此场次的人数。';
         return;
       }
-      const timeChanged = date.input.value !== data.date || time.input.value !== data.startTime;
+      const timeChanged = date.input.value !== data.date || startTime.input.value !== data.startTime || endTime.input.value !== data.endTime;
       if (data.bookedCount > 0 && timeChanged && !confirm('这个场次已有 ' + data.bookedCount + ' 位申请者。保存后请私下通知他们新的日期或时间。继续保存吗？')) return;
       save.disabled = true;
       try {
         await updateDoc(doc(db, 'promotionInterviewSlots', record.id), {
           date: date.input.value,
-          startTime: time.input.value,
+          startTime: startTime.input.value,
+          endTime: endTime.input.value,
           capacity: nextCapacity,
           isOpen: open.checked,
           updatedAt: serverTimestamp()
@@ -154,7 +160,7 @@ async function moveApplication(record, nextSlotId, feedback, button) {
       const nextSlotSnapshot = await transaction.get(nextSlotRef);
       if (!nextSlotSnapshot.exists()) throw new Error('新场次已经不存在。');
       const nextSlot = nextSlotSnapshot.data();
-      if (!nextSlot.isOpen || nextSlot.bookedCount >= nextSlot.capacity) throw new Error('新场次已经关闭或满额。');
+      if (!nextSlot.isOpen || !validTimeRange(nextSlot) || nextSlot.bookedCount >= nextSlot.capacity) throw new Error('新场次已经关闭、时间不完整或满额。');
       let currentSlotSnapshot = null;
       let currentSlotRef = null;
       if (currentSlotId && currentSlotId !== nextSlotId) {
@@ -254,9 +260,10 @@ slotForm.addEventListener('submit', async event => {
   const data = new FormData(slotForm);
   const date = String(data.get('date') || '');
   const startTime = String(data.get('startTime') || '');
+  const endTime = String(data.get('endTime') || '');
   const capacity = Number(data.get('capacity'));
-  if (!date || !startTime || !Number.isInteger(capacity) || capacity < 1) {
-    slotFormFeedback.textContent = '请填写有效的日期、时间和人数上限。';
+  if (!date || !startTime || !endTime || endTime <= startTime || !Number.isInteger(capacity) || capacity < 1) {
+    slotFormFeedback.textContent = '请填写有效的日期、开始时间、结束时间和人数上限；结束时间必须晚于开始时间。';
     return;
   }
   const button = slotForm.querySelector('button[type="submit"]');
@@ -266,6 +273,7 @@ slotForm.addEventListener('submit', async event => {
     await setDoc(slotRef, {
       date,
       startTime,
+      endTime,
       capacity,
       bookedCount: 0,
       isOpen: true,

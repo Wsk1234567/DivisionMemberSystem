@@ -15,16 +15,18 @@ service cloud.firestore {
     }
     function validSlot(data) {
       return data.keys().hasAll([
-          'date', 'startTime', 'capacity', 'bookedCount', 'isOpen',
+          'date', 'startTime', 'endTime', 'capacity', 'bookedCount', 'isOpen',
           'lastApplicationId', 'createdAt', 'updatedAt'
         ]) && data.keys().hasOnly([
-          'date', 'startTime', 'capacity', 'bookedCount', 'isOpen',
+          'date', 'startTime', 'endTime', 'capacity', 'bookedCount', 'isOpen',
           'lastApplicationId', 'createdAt', 'updatedAt'
         ])
         && data.date is string
         && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
         && data.startTime is string
         && data.startTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
+        && data.endTime is string
+        && data.endTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
         && data.capacity is int
         && data.capacity >= 1
         && data.bookedCount is int
