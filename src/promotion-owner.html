@@ -1,9 +1,21 @@
 <!doctype html>
 <html lang="zh-Hans"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>TCCD · Promotion Owner</title><link rel="stylesheet" href="styles.css">
-<body><main class="container" style="padding-top:32px;padding-bottom:40px">
-<a href="promotion.html">返回会员申请页</a><h1 style="font-size:32px;margin-top:20px">NCO Promotion · Owner</h1>
-<p>独立试用版，只用虚构资料。不修改原有会员记录。</p>
-<div class="toolbar"><button class="button primary" id="login">Google 登录</button><button class="button" id="logout" hidden>退出</button><button class="button" id="reload" hidden>载入最新申请</button></div>
-<p id="identity"></p><p id="notice" role="status"></p><section id="applications"></section>
+<style>
+.promotion-owner{padding-top:32px;padding-bottom:56px;max-width:1120px}.owner-head{display:flex;justify-content:space-between;gap:20px;align-items:start;flex-wrap:wrap}.owner-head h1{font-size:32px;margin:18px 0 6px}.owner-section{margin-top:28px}.slot-form{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:14px;align-items:end}.slot-grid,.application-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}.slot-card,.application-card{border:1px solid #d9d9df;border-radius:10px;padding:18px;background:white}.slot-card h3,.application-card h2{margin:0 0 10px}.slot-fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}.slot-meta{color:#63636c}.inline-check{display:flex;align-items:center;gap:8px;margin:12px 0}.slot-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.danger{background:#fff!important;color:#8a1f36!important;border:1px solid #c99aa5!important}.application-card .field{margin-top:12px}.application-card select{width:100%}.notice{min-height:24px}.empty{color:#63636c;padding:16px 0}@media(max-width:820px){.slot-form{grid-template-columns:1fr 1fr}.slot-grid,.application-grid{grid-template-columns:1fr}}@media(max-width:520px){.slot-form,.slot-fields{grid-template-columns:1fr}}
+</style>
+<body><main class="container promotion-owner">
+<a href="promotion.html">返回会员申请页</a>
+<div class="owner-head"><div><h1>NCO Promotion · Owner</h1><p>先建立 Online Interview 场次，再开放会员申请。场次时间均为马来西亚时间。</p></div><div class="toolbar"><button class="button primary" id="login">Google 登录</button><button class="button" id="logout" hidden>退出</button><button class="button" id="reload" hidden>载入最新资料</button></div></div>
+<p id="identity"></p><p id="notice" class="notice" role="status"></p>
+<div id="owner-workspace" hidden>
+<section class="card owner-section" aria-labelledby="create-slot-title"><h2 id="create-slot-title">建立 Interview 场次</h2><p class="muted">Public 表单只会显示仍开放、有名额及日期未过的场次。</p><form id="slot-form" class="slot-form">
+<label class="field">日期<input name="date" type="date" required></label>
+<label class="field">开始时间<input name="startTime" type="time" required></label>
+<label class="field">人数上限<input name="capacity" type="number" min="1" step="1" required value="1"></label>
+<button class="button primary" type="submit">建立场次</button>
+</form><p id="slot-form-feedback" role="status"></p></section>
+<section class="owner-section" aria-labelledby="sessions-title"><h2 id="sessions-title">Interview 场次</h2><div id="slots" class="slot-grid"></div></section>
+<section class="owner-section" aria-labelledby="applications-title"><h2 id="applications-title">会员申请</h2><p class="muted">申请者不能自行换场；需要调整时由 Owner 在这里更改。</p><div id="applications" class="application-grid"></div></section>
+</div>
 <script type="module" src="promotion-owner.js"></script></main></body></html>

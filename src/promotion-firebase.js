@@ -9,8 +9,8 @@ export const app = initializeApp({
 export const db = getFirestore(app);
 export const ownerEmail = 'sttjjj1234@gmail.com';
 export function errorText(error) {
-  if (error.code === 'permission-denied') return '没有权限。请检查 Firestore 的 Promotion 规则是否已经发布。';
-  if (error.code === 'auth/unauthorized-domain') return '当前域名还没获准登录。请在 Firebase Authentication 的 Authorized domains 加入此网站域名。';
-  if (error.code === 'auth/popup-blocked') return '登录窗口被挡住了，请允许弹出窗口后重试。';
-  return '操作没有完成，请检查网络或 Firebase 设置。错误：' + (error.code || 'unknown');
+  if (error.code === 'permission-denied') return 'Permission denied. Check that the Promotion rules are published. / 没有权限，请检查 Promotion Rules 是否已发布。';
+  if (error.code === 'auth/unauthorized-domain') return 'This domain is not authorised for Firebase login. / 当前域名尚未获准 Firebase 登录。';
+  if (error.code === 'auth/popup-blocked') return 'Allow the sign-in popup and try again. / 请允许登录弹出窗口后重试。';
+  return 'The operation did not finish. Check the network or Firebase setup. / 操作没有完成，请检查网络或 Firebase 设置。错误：' + (error.code || 'unknown');
 }
