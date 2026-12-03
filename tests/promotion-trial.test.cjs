@@ -70,7 +70,8 @@ test('Owner can create, edit, close and remove empty Interview slots', () => {
   assert.match(ownerCode, /nextCapacity < data\.bookedCount/);
   assert.match(ownerCode, /endTime\.input\.value <= startTime\.input\.value/);
   assert.match(ownerCode, /data\.bookedCount > 0 && timeChanged/);
-  assert.match(ownerCode, /remove\.disabled = data\.bookedCount > 0/);
+  assert.match(ownerCode, /申请资料会保留/);
+  assert.doesNotMatch(ownerCode, /remove\.disabled = data\.bookedCount > 0/);
 });
 
 test('Owner moves an application between slots in one transaction', () => {
@@ -92,7 +93,8 @@ test('Firestore rules pair every public application with one capacity increment'
   assert.match(rules, /existsAfter\(\/databases\/\$\(database\)\/documents\/promotionApplications/);
   assert.match(rules, /lastApplicationId == applicationId/);
   assert.match(rules, /slotIncremented\(request\.resource\.data\.interviewSlotId, applicationId\)/);
-  assert.match(rules, /allow delete: if owner\(\) && resource\.data\.bookedCount == 0/);
+  assert.match(rules, /allow delete: if owner\(\)/);
+  assert.match(rules, /!exists\(\/databases\/\$\(database\)\/documents\/promotionInterviewSlots\/\$\(resource\.data\.interviewSlotId\)\)/);
 });
 
 test('Promotion applications stay Owner-only and applicant content is immutable', () => {

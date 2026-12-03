@@ -79,7 +79,7 @@ service cloud.firestore {
           && existsAfter(/databases/$(database)/documents/promotionApplications/$(request.resource.data.lastApplicationId))
           && getAfter(/databases/$(database)/documents/promotionApplications/$(request.resource.data.lastApplicationId)).data.createdAt == request.time
           && getAfter(/databases/$(database)/documents/promotionApplications/$(request.resource.data.lastApplicationId)).data.interviewSlotId == slotId);
-      allow delete: if owner() && resource.data.bookedCount == 0;
+      allow delete: if owner();
     }
     match /promotionApplications/{applicationId} {
       allow read: if owner();
@@ -111,7 +111,8 @@ service cloud.firestore {
         && slotIncremented(request.resource.data.interviewSlotId, applicationId)
         && (!resource.data.keys().hasAny(['interviewSlotId'])
           || (resource.data.interviewSlotId != request.resource.data.interviewSlotId
-            && slotDecremented(resource.data.interviewSlotId)));
+            && (!exists(/databases/$(database)/documents/promotionInterviewSlots/$(resource.data.interviewSlotId))
+              || slotDecremented(resource.data.interviewSlotId))));
       allow delete: if false;
     }
     match /migrationTrials/members-20261129 {

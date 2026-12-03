@@ -93,8 +93,7 @@ function renderSlots() {
     save.textContent = '保存场次';
     const remove = document.createElement('button');
     remove.className = 'button danger';
-    remove.textContent = '删除空场次';
-    remove.disabled = data.bookedCount > 0;
+    remove.textContent = '删除场次';
     const feedback = document.createElement('p');
     feedback.setAttribute('role', 'status');
     save.onclick = async () => {
@@ -128,7 +127,10 @@ function renderSlots() {
       }
     };
     remove.onclick = async () => {
-      if (data.bookedCount > 0 || !confirm('确定删除这个空场次吗？')) return;
+      const warning = data.bookedCount > 0
+        ? '这个场次已有 ' + data.bookedCount + ' 位申请者。删除后申请资料会保留，但他们会显示为需要重新分配场次。确定删除吗？'
+        : '确定删除这个场次吗？';
+      if (!confirm(warning)) return;
       remove.disabled = true;
       try {
         await deleteDoc(doc(db, 'promotionInterviewSlots', record.id));
@@ -210,7 +212,7 @@ function renderApplications() {
     detail(card, '提交时间', data.createdAt?.toDate?.().toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' }));
     const currentSlot = slots.get(data.interviewSlotId);
     const legacyTime = data.interviewDate ? data.interviewDate + ' · ' + (data.interviewTime || '未填时间') : '';
-    detail(card, 'Online Interview', currentSlot ? slotLabel(currentSlot.data) : (legacyTime || '尚未分配场次'));
+    detail(card, 'Online Interview', currentSlot ? slotLabel(currentSlot.data) : (legacyTime || (data.interviewSlotId ? '原场次已删除，请重新分配' : '尚未分配场次')));
     const moveLabel = document.createElement('label');
     moveLabel.className = 'field';
     moveLabel.append(document.createTextNode('更换 Interview 场次'));
