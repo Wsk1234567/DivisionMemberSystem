@@ -22,6 +22,13 @@
 
   // 1/2=Stripe, 3=Star, 4=Stripe+Star, 5=Star. NULL = unsure.
   const YEAR_MAP = { 1: ['Stripe'], 2: ['Stripe'], 3: ['Star'], 4: ['Stripe', 'Star'], 5: ['Star'] };
+  const YEAR_AWARD_LABELS = {
+    1: { zh: '1 条 Service Stripe', en: '1 Service Stripe' },
+    2: { zh: '2 条 Service Stripe', en: '2 Service Stripes' },
+    3: { zh: '1 颗 Service Star', en: '1 Service Star' },
+    4: { zh: '1 颗 Service Star + 1 条 Service Stripe', en: '1 Service Star + 1 Service Stripe' },
+    5: { zh: '2 颗 Service Star', en: '2 Service Stars' }
+  };
 
   let lang = 'zh';
   const DICT = {
@@ -318,7 +325,7 @@
   function yearAwardText(year) {
     const key = year == null ? null : Number(year);
     if (!key || !YEAR_MAP[key]) return t('notSure') + (lang === 'zh' ? ' —— 秘书会帮你确认。' : ' — a Secretary will confirm.');
-    return YEAR_MAP[key].join(' + ');
+    return YEAR_AWARD_LABELS[key][lang];
   }
   function yearChoices(selected) {
     const opts = [['', t('notSure')]];
@@ -1120,15 +1127,21 @@
     }
     function documentGuide() {
       const yearGroups = [[1, 2], [3, 5], [4]];
+      const ordinal = year => year + (year === 1 ? 'st' : year === 2 ? 'nd' : year === 3 ? 'rd' : 'th');
+      const awardGuide = '<div><h3>' + escape(tr('Efficient 年数与奖励', 'Award by Efficient year')) + '</h3>'
+        + '<p>' + escape(tr('Efficient year 是已经确认达到 Efficient 标准的累计年数，不是 Form、入队年份或申请年度。', 'Efficient year means the total number of years confirmed as Efficient. It is not the school Form, years since joining, or application year.')) + '</p>'
+        + '<dl>' + [1, 2, 3, 4, 5].map(year => '<div><dt>' + ordinal(year) + ' Efficient year</dt><dd>' + escape(YEAR_AWARD_LABELS[year][lang]) + '</dd></div>').join('') + '</dl></div>';
+      const requiredDocuments = '<div><h3>' + escape(tr('必交文件', 'Required documents')) + '</h3>'
+        + '<p>' + escape(tr('每位学员都要交 Duty Record，再按 Efficient year 准备以下申请表。奖励组合与申请表是两件事：例如 2nd year 最终是两条 Stripe，但仍使用 SS-02。', 'Every applicant needs a Duty Record and the application form(s) for their Efficient year. The badge combination and required forms are separate: for example, the 2nd year results in two Stripes but still uses SS-02.')) + '</p>'
+        + '<dl>' + yearGroups.map(years => '<div><dt>' + years.map(ordinal).join(' / ') + ' Efficient year</dt>'
+          + '<dd>' + YEAR_MAP[years[0]].map(formName).join(' + ') + '</dd></div>').join('') + '</dl>'
+        + '<h3 style="margin-top:1rem">' + escape(tr('选交文件', 'Optional documents')) + '</h3><p><strong>Supporting document</strong></p>'
+        + '<p>' + escape(tr('有额外的证明文件时才附上。', 'Attach any additional supporting documents if available.')) + '</p></div>';
       return '<section class="svc-step svc-document-guide" aria-labelledby="svc-document-guide-title">'
-        + '<h2 id="svc-document-guide-title" class="svc-step-heading">' + escape(tr('申请需要哪些文件？', 'What documents do I need?')) + '</h2>'
-        + '<div class="svc-document-guide-grid"><div><h3>' + escape(tr('必交文件', 'Required documents')) + '</h3>'
-        + (isSSS ? '<p>' + escape(tr('每批准备一份 SSS-01 Checklist；每位申请者准备一份 SSS-02 和 Duty Record。Covering letter 可选。', 'Prepare one SSS-01 checklist per batch and one SSS-02 and Duty Record per applicant. The covering letter is optional.')) + '</p>' :
-          '<p>' + escape(tr('每位学员都要交 Duty Record，再按 Efficient year 准备以下申请表。', 'Every applicant needs a Duty Record and the application form(s) for their Efficient year.')) + '</p>'
-        + '<dl>' + yearGroups.map(years => '<div><dt>' + years.map(year => year + (year === 1 ? 'st' : year === 2 ? 'nd' : year === 3 ? 'rd' : 'th')).join(' / ') + ' Efficient year</dt>'
-          + '<dd>' + YEAR_MAP[years[0]].map(formName).join(' + ') + '</dd></div>').join('') + '</dl>') + '</div>'
-        + '<div><h3>' + escape(tr('选交文件', 'Optional documents')) + '</h3><p><strong>Supporting document</strong></p>'
-        + '<p>' + escape(tr('有额外的证明文件时才附上。', 'Attach any additional supporting documents if available.')) + '</p></div></div></section>';
+        + '<h2 id="svc-document-guide-title" class="svc-step-heading">' + escape(isSSS ? tr('申请需要哪些文件？', 'What documents do I need?') : tr('Service Stripe & Star 指南', 'Service Stripe & Star guide')) + '</h2>'
+        + '<div class="svc-document-guide-grid">' + (isSSS
+          ? '<div><h3>' + escape(tr('必交文件', 'Required documents')) + '</h3><p>' + escape(tr('每批准备一份 SSS-01 Checklist；每位申请者准备一份 SSS-02 和 Duty Record。Covering letter 可选。', 'Prepare one SSS-01 checklist per batch and one SSS-02 and Duty Record per applicant. The covering letter is optional.')) + '</p></div><div><h3>' + escape(tr('选交文件', 'Optional documents')) + '</h3><p><strong>Supporting document</strong></p><p>' + escape(tr('有额外的证明文件时才附上。', 'Attach any additional supporting documents if available.')) + '</p></div>'
+          : awardGuide + requiredDocuments) + '</div></section>';
     }
     function render() {
       const filter = (state.filter || '').toLowerCase();
