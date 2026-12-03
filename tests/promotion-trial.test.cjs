@@ -74,6 +74,18 @@ test('Owner can create, edit, close and remove empty Interview slots', () => {
   assert.doesNotMatch(ownerCode, /remove\.disabled = data\.bookedCount > 0/);
 });
 
+test('Owner can batch-create the weekend hourly schedule without duplicates', () => {
+  const ownerHtml = read('src/promotion-owner.html');
+  const ownerCode = read('src/promotion-owner.js');
+  assert.match(ownerHtml, /建立 15 个场次/);
+  assert.match(ownerCode, /\['2026-12-05', '09:00', '10:00'\]/);
+  assert.match(ownerCode, /\['2026-12-05', '21:00', '22:00'\]/);
+  assert.match(ownerCode, /\['2026-12-06', '17:00', '18:00'\]/);
+  assert.match(ownerCode, /capacity: 3/);
+  assert.match(ownerCode, /const missing = weekendSlots\.filter/);
+  assert.match(ownerCode, /writeBatch\(db\)/);
+});
+
 test('Owner moves an application between slots in one transaction', () => {
   const ownerCode = read('src/promotion-owner.js');
   assert.match(ownerCode, /async function moveApplication/);

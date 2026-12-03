@@ -1,6 +1,6 @@
 import { app, db, ownerEmail, errorText } from './promotion-firebase.js';
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged, setPersistence, browserSessionPersistence } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
-import { collection, deleteDoc, doc, getDocsFromServer, limit, orderBy, query, runTransaction, serverTimestamp, setDoc, updateDoc } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
+import { collection, deleteDoc, doc, getDocsFromServer, limit, orderBy, query, runTransaction, serverTimestamp, setDoc, updateDoc, writeBatch } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
 
 const auth = getAuth(app);
 const notice = document.querySelector('#notice');
@@ -9,9 +9,29 @@ const slotHost = document.querySelector('#slots');
 const applicationHost = document.querySelector('#applications');
 const slotForm = document.querySelector('#slot-form');
 const slotFormFeedback = document.querySelector('#slot-form-feedback');
+const batchButton = document.querySelector('#create-weekend-slots');
+const batchFeedback = document.querySelector('#batch-feedback');
 const isOwner = user => user?.emailVerified && user.email === ownerEmail;
 let slots = new Map();
 let applications = [];
+
+const weekendSlots = [
+  ['2026-12-05', '09:00', '10:00'],
+  ['2026-12-05', '10:00', '11:00'],
+  ['2026-12-05', '11:00', '12:00'],
+  ['2026-12-05', '14:00', '15:00'],
+  ['2026-12-05', '15:00', '16:00'],
+  ['2026-12-05', '16:00', '17:00'],
+  ['2026-12-05', '17:00', '18:00'],
+  ['2026-12-05', '21:00', '22:00'],
+  ['2026-12-06', '09:00', '10:00'],
+  ['2026-12-06', '10:00', '11:00'],
+  ['2026-12-06', '11:00', '12:00'],
+  ['2026-12-06', '14:00', '15:00'],
+  ['2026-12-06', '15:00', '16:00'],
+  ['2026-12-06', '16:00', '17:00'],
+  ['2026-12-06', '17:00', '18:00']
+];
 
 function malaysiaDate() {
   const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kuala_Lumpur', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
@@ -291,6 +311,47 @@ slotForm.addEventListener('submit', async event => {
     slotFormFeedback.textContent = errorText(error);
   } finally {
     button.disabled = false;
+  }
+});
+
+batchButton.addEventListener('click', async () => {
+  if (!isOwner(auth.currentUser)) return;
+  batchButton.disabled = true;
+  batchFeedback.textContent = '正在检查并建立本周末场次……';
+  try {
+    const snapshot = await getDocsFromServer(collection(db, 'promotionInterviewSlots'));
+    const existing = new Set(snapshot.docs.map(record => {
+      const data = record.data();
+      return [data.date, data.startTime, data.endTime].join('|');
+    }));
+    const missing = weekendSlots.filter(slot => !existing.has(slot.join('|')));
+    if (!missing.length) {
+      batchFeedback.textContent = '本周末 15 个场次都已经存在，没有重复建立。';
+      await load();
+      return;
+    }
+    const batch = writeBatch(db);
+    for (const [date, startTime, endTime] of missing) {
+      batch.set(doc(collection(db, 'promotionInterviewSlots')), {
+        date,
+        startTime,
+        endTime,
+        capacity: 3,
+        bookedCount: 0,
+        isOpen: true,
+        lastApplicationId: '',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+    }
+    await batch.commit();
+    const skipped = weekendSlots.length - missing.length;
+    batchFeedback.textContent = '已建立 ' + missing.length + ' 个场次' + (skipped ? '，并跳过 ' + skipped + ' 个已存在场次。' : '。');
+    await load();
+  } catch (error) {
+    batchFeedback.textContent = errorText(error);
+  } finally {
+    batchButton.disabled = false;
   }
 });
 
