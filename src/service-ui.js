@@ -325,7 +325,7 @@
   function yearAwardText(year) {
     const key = year == null ? null : Number(year);
     if (!key || !YEAR_MAP[key]) return t('notSure') + (lang === 'zh' ? ' —— 秘书会帮你确认。' : ' — a Secretary will confirm.');
-    return YEAR_AWARD_LABELS[key][lang];
+    return YEAR_MAP[key].join(' + ');
   }
   function yearChoices(selected) {
     const opts = [['', t('notSure')]];
