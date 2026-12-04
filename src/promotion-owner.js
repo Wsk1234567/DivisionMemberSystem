@@ -47,6 +47,158 @@ function detail(parent, label, value) {
   parent.append(row);
 }
 
+const printCss = `
+  @page { size: A4 portrait; margin: 14mm; }
+  * { box-sizing: border-box; }
+  html { background: #ece8e5; }
+  body { margin: 0; color: #191719; background: #ece8e5; font-family: Arial, "Noto Sans CJK SC", "Microsoft YaHei", sans-serif; }
+  .print-toolbar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: center; gap: 16px; padding: 12px; color: #fff; background: #221f20; }
+  .print-toolbar button { border: 0; border-radius: 7px; padding: 10px 18px; color: #fff; background: #922b43; font: 700 14px Arial, sans-serif; cursor: pointer; }
+  .sheet { width: 210mm; min-height: 297mm; margin: 18px auto; padding: 15mm 16mm 14mm; background: #fff; box-shadow: 0 8px 30px rgba(42, 28, 33, .16); }
+  .masthead { display: flex; justify-content: space-between; gap: 20px; padding-bottom: 12px; border-bottom: 3px solid #8f2941; }
+  .eyebrow { margin: 0 0 5px; color: #8f2941; font-size: 10px; font-weight: 800; letter-spacing: .15em; text-transform: uppercase; }
+  h1 { margin: 0; font-size: 25px; line-height: 1.12; }
+  .private { align-self: flex-start; padding: 6px 9px; border: 1px solid #d7c5ca; border-radius: 999px; color: #6f2134; font-size: 9px; font-weight: 700; letter-spacing: .08em; }
+  .candidate { margin: 18px 0 14px; }
+  .candidate h2 { margin: 0 0 4px; font-size: 21px; }
+  .candidate p { margin: 0; color: #686167; font-size: 12px; }
+  .interview { margin: 0 0 18px; padding: 14px 16px; border-radius: 10px; color: #fff; background: #861f39; }
+  .interview-label { margin: 0 0 8px; font-size: 9px; font-weight: 800; letter-spacing: .15em; text-transform: uppercase; opacity: .9; }
+  .interview-date { margin: 0 0 5px; font-size: 19px; font-weight: 800; line-height: 1.2; }
+  .interview-time { margin: 0; font-size: 17px; font-weight: 800; }
+  .section { margin-top: 17px; break-inside: avoid; }
+  .section-title { margin: 0 0 9px; padding-bottom: 5px; border-bottom: 1px solid #d8d1d4; color: #6f2134; font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 18px; }
+  .item { min-width: 0; padding: 7px 0; border-bottom: 1px solid #eee9eb; }
+  .item.wide { grid-column: 1 / -1; }
+  .label { display: block; margin-bottom: 3px; color: #756e72; font-size: 9px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+  .value { margin: 0; font-size: 11.5px; line-height: 1.48; overflow-wrap: anywhere; white-space: pre-wrap; }
+  .narrative { margin-bottom: 9px; padding: 10px 12px; border-left: 3px solid #c7a1ab; background: #faf7f8; break-inside: avoid; }
+  .narrative .value { min-height: 20px; }
+  .footer { display: flex; justify-content: space-between; gap: 12px; margin-top: 20px; padding-top: 8px; border-top: 1px solid #bfb7ba; color: #777075; font-size: 8.5px; }
+  @media print {
+    html, body { background: #fff; }
+    .print-toolbar { display: none !important; }
+    .sheet { width: auto; min-height: 0; margin: 0; padding: 0; box-shadow: none; }
+  }
+`;
+
+function addTextElement(doc, parent, tag, text, className) {
+  const element = doc.createElement(tag);
+  if (className) element.className = className;
+  element.textContent = text == null || text === '' ? '—' : String(text);
+  parent.append(element);
+  return element;
+}
+
+function addPrintItem(doc, parent, label, value, wide = false) {
+  const item = doc.createElement('div');
+  item.className = 'item' + (wide ? ' wide' : '');
+  addTextElement(doc, item, 'span', label, 'label');
+  addTextElement(doc, item, 'p', value, 'value');
+  parent.append(item);
+}
+
+function addNarrative(doc, parent, label, value) {
+  const block = doc.createElement('div');
+  block.className = 'narrative';
+  addTextElement(doc, block, 'span', label, 'label');
+  addTextElement(doc, block, 'p', value, 'value');
+  parent.append(block);
+}
+
+function formatInterviewDate(date) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) return date || 'Session requires reassignment / 场次需要重新安排';
+  const [year, month, day] = date.split('-').map(Number);
+  const readable = new Intl.DateTimeFormat('en-MY', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(year, month - 1, day)));
+  return date + ' · ' + readable;
+}
+
+function openApplicationPdf(record, currentSlot) {
+  const data = record.data;
+  const popup = window.open('', '_blank');
+  if (!popup) throw new Error('浏览器阻止了打印视窗。请允许此网站开启 pop-up 后再试。');
+  const doc = popup.document;
+  doc.documentElement.lang = 'zh-Hans';
+  doc.title = 'NCO-Promotion-' + String(data.name || 'Application').replace(/[^A-Za-z0-9_-]+/g, '-');
+  doc.head.replaceChildren();
+  doc.body.replaceChildren();
+  const meta = doc.createElement('meta');
+  meta.name = 'viewport';
+  meta.content = 'width=device-width,initial-scale=1';
+  const title = doc.createElement('title');
+  title.textContent = doc.title;
+  const style = doc.createElement('style');
+  style.textContent = printCss;
+  doc.head.append(meta, title, style);
+
+  const toolbar = doc.createElement('div');
+  toolbar.className = 'print-toolbar';
+  addTextElement(doc, toolbar, 'span', '在打印视窗选择 Save as PDF / 另存为 PDF');
+  const printButton = doc.createElement('button');
+  printButton.type = 'button';
+  printButton.textContent = 'Save as PDF / 保存 PDF';
+  printButton.onclick = () => popup.print();
+  toolbar.append(printButton);
+
+  const sheet = doc.createElement('main');
+  sheet.className = 'sheet';
+  const masthead = doc.createElement('header');
+  masthead.className = 'masthead';
+  const heading = doc.createElement('div');
+  addTextElement(doc, heading, 'p', 'TCCD · MEMBER DATA SYSTEM', 'eyebrow');
+  addTextElement(doc, heading, 'h1', 'NCO Promotion Application');
+  addTextElement(doc, masthead, 'span', 'PRIVATE · OWNER COPY', 'private');
+  masthead.prepend(heading);
+  sheet.append(masthead);
+
+  const candidate = doc.createElement('section');
+  candidate.className = 'candidate';
+  addTextElement(doc, candidate, 'h2', data.name || 'Unnamed applicant');
+  addTextElement(doc, candidate, 'p', 'Applying for / 申请军阶：' + (data.rank || '—'));
+  sheet.append(candidate);
+
+  const slot = currentSlot?.data;
+  const interview = doc.createElement('section');
+  interview.className = 'interview';
+  addTextElement(doc, interview, 'p', 'ONLINE INTERVIEW / 线上面试', 'interview-label');
+  addTextElement(doc, interview, 'p', formatInterviewDate(slot?.date || data.interviewDate), 'interview-date');
+  const interviewTime = slot ? slot.startTime + ' - ' + slot.endTime : (data.interviewTime || 'Time requires confirmation / 时间待确认');
+  addTextElement(doc, interview, 'p', interviewTime + ' · Malaysia Time', 'interview-time');
+  sheet.append(interview);
+
+  const details = doc.createElement('section');
+  details.className = 'section';
+  addTextElement(doc, details, 'h3', 'Applicant Details / 申请人资料', 'section-title');
+  const grid = doc.createElement('div');
+  grid.className = 'grid';
+  for (const [label, value] of [
+    ['Name / 姓名', data.name], ['IC', data.ic], ['SJAM ID', data.sjam],
+    ['Form (2027) / 年级', data.form], ['Current Rank / 目前军阶', data.current],
+    ['Rank Applied For / 申请军阶', data.rank], ['Phone / 电话', data.phone], ['Email', data.email]
+  ]) addPrintItem(doc, grid, label, value);
+  details.append(grid);
+  sheet.append(details);
+
+  const preparation = doc.createElement('section');
+  preparation.className = 'section';
+  addTextElement(doc, preparation, 'h3', 'Preparation / 申请准备', 'section-title');
+  addNarrative(doc, preparation, 'Reason for Applying / 申请原因', data.reason);
+  addNarrative(doc, preparation, 'Experience / 工作经验', data.experience);
+  addNarrative(doc, preparation, 'Remarks / 备注', data.note);
+  sheet.append(preparation);
+
+  const submitted = data.createdAt?.toDate?.().toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur', dateStyle: 'long', timeStyle: 'medium' }) || '—';
+  const footer = doc.createElement('footer');
+  footer.className = 'footer';
+  addTextElement(doc, footer, 'span', 'Submitted / 提交：' + submitted);
+  addTextElement(doc, footer, 'span', 'Generated by TCCD Member System');
+  sheet.append(footer);
+  doc.body.append(toolbar, sheet);
+  popup.focus();
+  popup.setTimeout(() => popup.print(), 250);
+}
+
 function field(label, type, value) {
   const wrapper = document.createElement('label');
   const input = document.createElement('input');
@@ -233,6 +385,20 @@ function renderApplications() {
     const currentSlot = slots.get(data.interviewSlotId);
     const legacyTime = data.interviewDate ? data.interviewDate + ' · ' + (data.interviewTime || '未填时间') : '';
     detail(card, 'Online Interview', currentSlot ? slotLabel(currentSlot.data) : (legacyTime || (data.interviewSlotId ? '原场次已删除，请重新分配' : '尚未分配场次')));
+    const pdf = document.createElement('button');
+    pdf.className = 'button';
+    pdf.type = 'button';
+    pdf.textContent = 'Save as PDF / 保存 PDF';
+    const pdfFeedback = document.createElement('p');
+    pdfFeedback.setAttribute('role', 'status');
+    pdf.onclick = () => {
+      pdfFeedback.textContent = '';
+      try {
+        openApplicationPdf(record, currentSlot);
+      } catch (error) {
+        pdfFeedback.textContent = error.message;
+      }
+    };
     const moveLabel = document.createElement('label');
     moveLabel.className = 'field';
     moveLabel.append(document.createTextNode('更换 Interview 场次'));
@@ -251,7 +417,7 @@ function renderApplications() {
     const feedback = document.createElement('p');
     feedback.setAttribute('role', 'status');
     move.onclick = () => moveApplication(record, select.value, feedback, move);
-    card.append(moveLabel, move, feedback);
+    card.append(pdf, pdfFeedback, moveLabel, move, feedback);
     applicationHost.append(card);
   }
 }

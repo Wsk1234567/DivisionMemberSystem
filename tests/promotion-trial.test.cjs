@@ -95,6 +95,23 @@ test('Owner moves an application between slots in one transaction', () => {
   assert.match(ownerCode, /transaction\.update\(applicationRef, \{ interviewSlotId: nextSlotId \}\)/);
 });
 
+test('Owner can save each NCO application as a polished A4 PDF through the print dialog', () => {
+  const ownerCode = read('src/promotion-owner.js');
+  assert.match(ownerCode, /Save as PDF \/ 保存 PDF/);
+  assert.match(ownerCode, /@page \{ size: A4 portrait/);
+  assert.match(ownerCode, /function openApplicationPdf\(record, currentSlot\)/);
+  assert.match(ownerCode, /popup\.print\(\)/);
+  assert.match(ownerCode, /ONLINE INTERVIEW \/ 线上面试/);
+  assert.match(ownerCode, /interview-date/);
+  assert.match(ownerCode, /interview-time/);
+  assert.match(ownerCode, /font-size: 19px; font-weight: 800/);
+  assert.match(ownerCode, /font-size: 17px; font-weight: 800/);
+  for (const field of ['Applicant Details', 'Reason for Applying', 'Experience', 'Remarks', 'Submitted']) {
+    assert.match(ownerCode, new RegExp(field));
+  }
+  assert.doesNotMatch(ownerCode, /doc\.write|innerHTML|insertAdjacentHTML/);
+});
+
 test('Firestore rules pair every public application with one capacity increment', () => {
   const rules = read('src/promotion.firestore.rules');
   assert.match(rules, /match \/promotionInterviewSlots\/\{slotId\}/);
