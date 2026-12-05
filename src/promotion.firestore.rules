@@ -194,13 +194,21 @@ service cloud.firestore {
           && resource.data.status == 'published');
       allow create: if quizTrainer()
         && request.resource.data.keys().hasOnly([
-          'id', 'chapter', 'title', 'remark', 'driveUrl', 'fileType', 'uploaderUid', 'uploaderName',
+          'id', 'chapter', 'chapterOrder', 'itemOrder', 'title', 'remark', 'driveUrl', 'fileType', 'uploaderUid', 'uploaderName',
           'uploaderTeam', 'status', 'createdAt', 'updatedAt'
         ])
         && request.resource.data.id == noteId
         && request.resource.data.uploaderUid == request.auth.uid
         && request.resource.data.status == 'pending'
         && text(request.resource.data.chapter, 1, 200)
+        && (!request.resource.data.keys().hasAny(['chapterOrder'])
+          || (request.resource.data.chapterOrder is int
+            && request.resource.data.chapterOrder >= 1
+            && request.resource.data.chapterOrder <= 9999))
+        && (!request.resource.data.keys().hasAny(['itemOrder'])
+          || (request.resource.data.itemOrder is int
+            && request.resource.data.itemOrder >= 1
+            && request.resource.data.itemOrder <= 9999))
         && text(request.resource.data.title, 1, 200)
         && text(request.resource.data.remark, 0, 2000)
         && text(request.resource.data.driveUrl, 20, 2000)
@@ -218,10 +226,18 @@ service cloud.firestore {
           && request.resource.data.driveUrl == resource.data.driveUrl
           && request.resource.data.createdAt == resource.data.createdAt
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'chapter', 'title', 'status', 'publishedAt', 'updatedAt'
+            'chapter', 'chapterOrder', 'itemOrder', 'title', 'status', 'publishedAt', 'updatedAt'
           ])
           && request.resource.data.status in ['pending', 'published', 'hidden']
           && text(request.resource.data.chapter, 1, 200)
+          && (!request.resource.data.keys().hasAny(['chapterOrder'])
+            || (request.resource.data.chapterOrder is int
+              && request.resource.data.chapterOrder >= 1
+              && request.resource.data.chapterOrder <= 9999))
+          && (!request.resource.data.keys().hasAny(['itemOrder'])
+            || (request.resource.data.itemOrder is int
+              && request.resource.data.itemOrder >= 1
+              && request.resource.data.itemOrder <= 9999))
           && text(request.resource.data.title, 1, 200)
           && request.resource.data.updatedAt is int
           && (!request.resource.data.keys().hasAny(['publishedAt'])
