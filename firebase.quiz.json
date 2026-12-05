@@ -1,0 +1,5 @@
+{
+  "firestore": {
+    "rules": "src/promotion.firestore.rules"
+  }
+}

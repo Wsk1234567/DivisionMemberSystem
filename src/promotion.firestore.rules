@@ -130,6 +130,120 @@ service cloud.firestore {
       allow get: if true;
       allow list, write: if false;
     }
+    function quizSignedIn() {
+      return request.auth != null;
+    }
+    function quizTrainer() {
+      return quizSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email in [
+          'sttjjj1234@gmail.com',
+          'wskang1230@gmail.com'
+        ];
+    }
+    match /users/{userId} {
+      allow create: if quizSignedIn()
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly([
+          'uid', 'email', 'name', 'picture', 'role', 'className', 'createdAt'
+        ])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.email == request.auth.token.email
+        && text(request.resource.data.name, 1, 150)
+        && text(request.resource.data.picture, 0, 2000)
+        && text(request.resource.data.className, 0, 100)
+        && request.resource.data.createdAt is int
+        && (request.resource.data.role == 'student'
+          || (request.resource.data.role == 'trainer' && quizTrainer()));
+      allow read: if quizSignedIn() && (request.auth.uid == userId || quizTrainer());
+      allow update: if quizSignedIn()
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly([
+          'uid', 'email', 'name', 'picture', 'role', 'className', 'createdAt'
+        ])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'email', 'name', 'picture', 'className'
+        ])
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.email == request.auth.token.email
+        && text(request.resource.data.name, 1, 150)
+        && text(request.resource.data.picture, 0, 2000)
+        && text(request.resource.data.className, 0, 100);
+      allow delete: if false;
+    }
+    match /questions/{questionId} {
+      allow read: if quizSignedIn();
+      allow write: if quizTrainer();
+    }
+    match /quizzes/{quizId} {
+      allow read: if quizSignedIn();
+      allow write: if quizTrainer();
+    }
+    match /scores/{scoreId} {
+      allow read: if quizSignedIn();
+      allow create: if quizSignedIn()
+        && request.resource.data.studentId == request.auth.uid
+        && request.resource.data.id == scoreId;
+      allow update, delete: if quizTrainer();
+    }
+    match /notes/{noteId} {
+      allow read: if quizTrainer()
+        || (quizSignedIn()
+          && (resource.data.status == 'published'
+            || resource.data.uploaderUid == request.auth.uid));
+      allow create: if quizSignedIn()
+        && request.resource.data.keys().hasOnly([
+          'id', 'title', 'remark', 'fileName', 'fileUrl', 'fileSize', 'fileType',
+          'storagePath', 'uploaderUid', 'uploaderName', 'uploaderTeam', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.id == noteId
+        && request.resource.data.uploaderUid == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && text(request.resource.data.title, 1, 200)
+        && text(request.resource.data.remark, 0, 2000)
+        && text(request.resource.data.fileName, 1, 300)
+        && request.resource.data.fileUrl == ''
+        && request.resource.data.fileSize is int
+        && request.resource.data.fileSize > 0
+        && request.resource.data.fileSize <= 20 * 1024 * 1024
+        && text(request.resource.data.fileType, 0, 200)
+        && request.resource.data.storagePath.matches(
+          '^notes/' + request.auth.uid + '/' + noteId + '/[^/]+$'
+        )
+        && text(request.resource.data.uploaderName, 1, 150)
+        && text(request.resource.data.uploaderTeam, 0, 100)
+        && request.resource.data.createdAt is int
+        && request.resource.data.updatedAt is int;
+      allow update: if (quizTrainer()
+          && request.resource.data.id == resource.data.id
+          && request.resource.data.uploaderUid == resource.data.uploaderUid
+          && request.resource.data.storagePath == resource.data.storagePath
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'title', 'status', 'publishedAt', 'updatedAt'
+          ])
+          && request.resource.data.status in ['pending', 'published', 'hidden']
+          && text(request.resource.data.title, 1, 200)
+          && request.resource.data.updatedAt is int
+          && (!request.resource.data.keys().hasAny(['publishedAt'])
+            || request.resource.data.publishedAt is int))
+        || (quizSignedIn()
+          && resource.data.uploaderUid == request.auth.uid
+          && resource.data.status == 'pending'
+          && request.resource.data.status == 'pending'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'fileUrl', 'updatedAt'
+          ])
+          && text(request.resource.data.fileUrl, 1, 2000)
+          && request.resource.data.updatedAt is int);
+      allow delete: if quizTrainer()
+        || (quizSignedIn()
+          && resource.data.uploaderUid == request.auth.uid
+          && resource.data.status == 'pending');
+    }
     match /{document=**} {
       allow read, write: if false;
     }
