@@ -194,7 +194,7 @@ service cloud.firestore {
           && resource.data.status == 'published');
       allow create: if quizTrainer()
         && request.resource.data.keys().hasOnly([
-          'id', 'chapter', 'title', 'remark', 'driveUrl', 'uploaderUid', 'uploaderName',
+          'id', 'chapter', 'title', 'remark', 'driveUrl', 'fileType', 'uploaderUid', 'uploaderName',
           'uploaderTeam', 'status', 'createdAt', 'updatedAt'
         ])
         && request.resource.data.id == noteId
@@ -204,6 +204,7 @@ service cloud.firestore {
         && text(request.resource.data.title, 1, 200)
         && text(request.resource.data.remark, 0, 2000)
         && text(request.resource.data.driveUrl, 20, 2000)
+        && request.resource.data.fileType in ['PDF', 'PPT']
         && request.resource.data.driveUrl.matches(
           '^https://(drive|docs)[.]google[.]com/.*$'
         )
