@@ -191,27 +191,20 @@ service cloud.firestore {
     match /notes/{noteId} {
       allow read: if quizTrainer()
         || (quizSignedIn()
-          && (resource.data.status == 'published'
-            || resource.data.uploaderUid == request.auth.uid));
-      allow create: if quizSignedIn()
+          && resource.data.status == 'published');
+      allow create: if quizTrainer()
         && request.resource.data.keys().hasOnly([
-          'id', 'title', 'remark', 'fileName', 'fileUrl', 'fileSize', 'fileType',
-          'storagePath', 'uploaderUid', 'uploaderName', 'uploaderTeam', 'status',
-          'createdAt', 'updatedAt'
+          'id', 'title', 'remark', 'driveUrl', 'uploaderUid', 'uploaderName',
+          'uploaderTeam', 'status', 'createdAt', 'updatedAt'
         ])
         && request.resource.data.id == noteId
         && request.resource.data.uploaderUid == request.auth.uid
         && request.resource.data.status == 'pending'
         && text(request.resource.data.title, 1, 200)
         && text(request.resource.data.remark, 0, 2000)
-        && text(request.resource.data.fileName, 1, 300)
-        && request.resource.data.fileUrl == ''
-        && request.resource.data.fileSize is int
-        && request.resource.data.fileSize > 0
-        && request.resource.data.fileSize <= 20 * 1024 * 1024
-        && text(request.resource.data.fileType, 0, 200)
-        && request.resource.data.storagePath.matches(
-          '^notes/' + request.auth.uid + '/' + noteId + '/[^/]+$'
+        && text(request.resource.data.driveUrl, 20, 2000)
+        && request.resource.data.driveUrl.matches(
+          '^https://(drive|docs)[.]google[.]com/.*$'
         )
         && text(request.resource.data.uploaderName, 1, 150)
         && text(request.resource.data.uploaderTeam, 0, 100)
@@ -220,7 +213,7 @@ service cloud.firestore {
       allow update: if (quizTrainer()
           && request.resource.data.id == resource.data.id
           && request.resource.data.uploaderUid == resource.data.uploaderUid
-          && request.resource.data.storagePath == resource.data.storagePath
+          && request.resource.data.driveUrl == resource.data.driveUrl
           && request.resource.data.createdAt == resource.data.createdAt
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'title', 'status', 'publishedAt', 'updatedAt'
@@ -229,20 +222,8 @@ service cloud.firestore {
           && text(request.resource.data.title, 1, 200)
           && request.resource.data.updatedAt is int
           && (!request.resource.data.keys().hasAny(['publishedAt'])
-            || request.resource.data.publishedAt is int))
-        || (quizSignedIn()
-          && resource.data.uploaderUid == request.auth.uid
-          && resource.data.status == 'pending'
-          && request.resource.data.status == 'pending'
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'fileUrl', 'updatedAt'
-          ])
-          && text(request.resource.data.fileUrl, 1, 2000)
-          && request.resource.data.updatedAt is int);
-      allow delete: if quizTrainer()
-        || (quizSignedIn()
-          && resource.data.uploaderUid == request.auth.uid
-          && resource.data.status == 'pending');
+            || request.resource.data.publishedAt is int));
+      allow delete: if quizTrainer();
     }
     match /{document=**} {
       allow read, write: if false;
