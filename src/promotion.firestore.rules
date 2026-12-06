@@ -173,6 +173,38 @@ service cloud.firestore {
         && text(request.resource.data.className, 0, 100);
       allow delete: if false;
     }
+    match /quizUsers/{userId} {
+      allow create: if quizSignedIn()
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly([
+          'uid', 'email', 'name', 'picture', 'role', 'className', 'createdAt'
+        ])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.email == request.auth.token.email
+        && text(request.resource.data.name, 1, 150)
+        && text(request.resource.data.picture, 0, 2000)
+        && text(request.resource.data.className, 0, 100)
+        && request.resource.data.createdAt is int
+        && (request.resource.data.role == 'student'
+          || (request.resource.data.role == 'trainer' && quizTrainer()));
+      allow read: if quizSignedIn() && (request.auth.uid == userId || quizTrainer());
+      allow update: if quizSignedIn()
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly([
+          'uid', 'email', 'name', 'picture', 'role', 'className', 'createdAt'
+        ])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'email', 'name', 'picture', 'className'
+        ])
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.email == request.auth.token.email
+        && text(request.resource.data.name, 1, 150)
+        && text(request.resource.data.picture, 0, 2000)
+        && text(request.resource.data.className, 0, 100);
+      allow delete: if false;
+    }
     match /questions/{questionId} {
       allow read: if quizSignedIn();
       allow write: if quizTrainer();
