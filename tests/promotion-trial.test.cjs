@@ -128,13 +128,17 @@ test('Firestore rules pair every public application with one capacity increment'
 
 test('Promotion applications stay Owner-only and applicant content is immutable', () => {
   const rules = read('src/promotion.firestore.rules');
+  const promotionApplications = rules.slice(
+    rules.indexOf('match /promotionApplications/{applicationId}'),
+    rules.indexOf('match /migrationTrials/')
+  );
   assert.match(rules, /email_verified == true/);
   assert.match(rules, /sign_in_provider == 'google.com'/);
   assert.match(rules, /sttjjj1234@gmail.com/);
   assert.match(rules, /match \/promotionApplications\/\{applicationId\} \{\s+allow read: if owner\(\)/);
   assert.match(rules, /affectedKeys\(\)\.hasOnly\(\['interviewSlotId'\]\)/);
   assert.match(rules, /allow delete: if false/);
-  assert.doesNotMatch(rules, /request\.resource\.data\.status/);
+  assert.doesNotMatch(promotionApplications, /request\.resource\.data\.status/);
 });
 
 test('Promotion rendering never inserts submitted HTML', () => {

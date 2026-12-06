@@ -129,6 +129,16 @@ test('dutyImportRows in-file duplicate row: 重复 error and atomic null state',
   assert.ok(result.errors.some(error => /重复/.test(error.message)));
 });
 
+test('Duty import stops indefinite loading and prevents an uncertain retry', () => {
+  const ui = fs.readFileSync(path.join(__dirname, '..', 'src', 'duty-record-ui.js'), 'utf8');
+  assert.match(ui, /const IMPORT_WAIT_MS = 60000/);
+  assert.match(ui, /Promise\.race\(\[request, deadline\]\)/);
+  assert.match(ui, /state\.importPending = true/);
+  assert.match(ui, /请不要再次按导入/);
+  assert.match(ui, /服务器稍后完成/);
+  assert.match(ui, /use Reload data after one minute/);
+});
+
 test('cross-year records: 2025 and 2026 lines stay separate with no automatic Previous carry-over', () => {
   const state = seedState();
   const after2025 = KPT.dutyRecordSave(state, { memberId: 'STU-900001', activityId: 'A-1', date: '2025-12-31', hours: 5, note: 'NYE duty' }, ctx()).state;

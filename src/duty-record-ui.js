@@ -6,6 +6,7 @@
   // returns. Default language is Chinese (口语化); a toggle switches to English.
 
   const escape = value => String(value == null ? '' : value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+  const IMPORT_WAIT_MS = 60000;
 
   let lang = 'zh';
   const tr = (zh, en) => lang === 'zh' ? zh : en;
@@ -182,7 +183,7 @@
       editPrev: null, editRec: null, dirty: false,
       report: null, reportMemberId: '', reportYear: String(new Date().getFullYear()),
       tab: 'dashboard', rankingYear: String(new Date().getFullYear()),
-      importMode: 'records', importRows: [], importPreviewOk: false, importGeneralErrors: []
+      importMode: 'records', importRows: [], importPreviewOk: false, importGeneralErrors: [], importPending: false
     };
     let busy = false;
 
@@ -484,12 +485,40 @@
         if (!rows.length) throw new Error(tr('没有可导入的资料。', 'Nothing to import.'));
         if (rows.some(row => row.status !== 'ok')) throw new Error(tr('仍有错误的行，无法导入。', 'There are still rows with errors — fix them before importing.'));
         const count = rows.length;
-        applyProjection(await call({ action: 'dutyImportCommit', mode: state.importMode, rows: importPayloadRows() }));
-        state.importRows = [];
-        state.importPreviewOk = false;
-        state.importGeneralErrors = [];
-        render();
-        notice(tr('已成功导入 ', 'Imported ') + count + tr(' 条。', ' row(s).'), false);
+        let timedOut = false;
+        let timer = null;
+        const request = Promise.resolve(call({ action: 'dutyImportCommit', mode: state.importMode, rows: importPayloadRows() }));
+        const finish = (data, late) => {
+          applyProjection(data);
+          state.importRows = [];
+          state.importPreviewOk = false;
+          state.importGeneralErrors = [];
+          state.importPending = false;
+          render();
+          notice((late ? tr('服务器稍后完成：已成功导入 ', 'Server completed later: imported ') : tr('已成功导入 ', 'Imported ')) + count + tr(' 条。', ' row(s).'), false);
+        };
+        request.then(data => {
+          if (timedOut) finish(data, true);
+        }, error => {
+          if (!timedOut) return;
+          state.importPending = false;
+          render();
+          notice(tr('导入未完成：', 'Import did not complete: ') + (error && error.message ? error.message : tr('服务器没有回覆。', 'The server did not respond.')), true);
+        });
+        const deadline = new Promise((resolve, reject) => {
+          timer = setTimeout(() => {
+            timedOut = true;
+            state.importPending = true;
+            render();
+            reject(new Error(tr('服务器处理超过 60 秒。请不要再次按导入；等页面自动更新，或一分钟后按页面上方 Reload data 核对记录。', 'The server has taken more than 60 seconds. Do not import again. Wait for this page to update, or use Reload data after one minute to check the records.')));
+          }, IMPORT_WAIT_MS);
+        });
+        try {
+          const data = await Promise.race([request, deadline]);
+          finish(data, false);
+        } finally {
+          if (timer) clearTimeout(timer);
+        }
       });
     }
 
@@ -615,8 +644,11 @@
     }
     function importAreaHtml() {
       const general = state.importGeneralErrors.map(message => '<div class="message error">' + escape(message) + '</div>').join('');
+      const pending = state.importPending
+        ? '<div class="message">' + escape(tr('服务器仍在处理上一批导入。请勿重复提交；等页面自动更新，或一分钟后按 Reload data 核对。', 'The server is still processing the previous import. Do not submit it again. Wait for this page to update, or use Reload data after one minute.')) + '</div>'
+        : '';
       if (!state.importRows.length) {
-        return general + '<p class="muted">' + escape(tr('选择 .xlsx 文件后会先显示预览，确认无误再导入。', 'Pick an .xlsx file to see a preview first — import only when everything looks right.')) + '</p>'
+        return general + pending + '<p class="muted">' + escape(tr('选择 .xlsx 文件后会先显示预览，确认无误再导入。', 'Pick an .xlsx file to see a preview first — import only when everything looks right.')) + '</p>'
           + '<div class="toolbar"><button type="button" class="button primary" data-duty-import-commit="1" disabled>' + escape(tr('确认导入', 'Import')) + '</button></div>';
       }
       const rows = state.importRows.map(row => {
@@ -629,8 +661,8 @@
           + '<td data-label="' + escape(tr('内容', 'Values')) + '">' + escape(values) + '</td>'
           + '<td data-label="' + escape(tr('状态', 'Status')) + '">' + escape(statusText) + (row.message ? ' — ' + escape(row.message) : '') + '</td></tr>';
       }).join('');
-      const ready = state.importPreviewOk && state.importRows.every(row => row.status === 'ok');
-      return general + tableWrap([tr('行', 'Row'), tr('内容', 'Values'), tr('状态', 'Status')], rows, '—')
+      const ready = !state.importPending && state.importPreviewOk && state.importRows.every(row => row.status === 'ok');
+      return general + pending + tableWrap([tr('行', 'Row'), tr('内容', 'Values'), tr('状态', 'Status')], rows, '—')
         + '<div class="toolbar">'
         + '<button type="button" class="button primary" data-duty-import-commit="1"' + (ready ? '' : ' disabled') + '>' + escape(tr('确认导入', 'Import')) + '</button>'
         + '<span class="hint">' + escape(tr('状态：✓ 可导入 / 重名 / 重复 / 无效行。有错误的行不能导入。', 'Status: ✓ ready / duplicate name / duplicate row / invalid row. Rows with errors cannot be imported.')) + '</span>'
@@ -684,11 +716,11 @@
         + labelled(tr('导出年度', 'Export year'), '<select id="duty-ranking-year">' + optionList(reportYearOptions().map(value => ({ value, label: value })), state.rankingYear) + '</select>')
         + '<button type="button" class="button" data-duty-export="records">' + escape(tr('导出该年度明细', 'Export duty records')) + '</button>'
         + '</div><p class="hint">' + escape(tr('每位学员每次 Duty 填一行。Activity 直接填活动名称，校外活动也可以。日期另填 Date，例如 2026-03-14。', 'Enter one cadet per duty entry. Type the activity name, including external activities. Enter the date separately, e.g. 2026-03-14.')) + '</p>'
-        + (canAttachService ? labelled(tr('导入类型', 'Import type'), '<select id="duty-import-mode">' + optionList([
+        + (canAttachService ? labelled(tr('导入类型', 'Import type'), '<select id="duty-import-mode"' + (state.importPending ? ' disabled' : '') + '>' + optionList([
           { value: 'records', label: 'Duty Record' }, { value: 'previous', label: 'Previous' }
         ], state.importMode) + '</select>') : '')
         + (state.importMode === 'previous' ? '<p class="hint">Member, Report Year, Hours, Note</p>' : '')
-        + labelled(tr('Excel 文件（.xlsx）', 'Excel file (.xlsx)'), '<input id="duty-import-file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">')
+        + labelled(tr('Excel 文件（.xlsx）', 'Excel file (.xlsx)'), '<input id="duty-import-file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"' + (state.importPending ? ' disabled' : '') + '>')
         + '<div id="duty-import-area">' + importAreaHtml() + '</div></section>';
     }
 
