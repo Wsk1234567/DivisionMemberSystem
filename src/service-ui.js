@@ -775,7 +775,13 @@
           return;
         }
         progress(tr('上传申请表…', 'Uploading application forms…'));
-        applyResponse(await timed('upload', () => call({ action: 'serviceAttachGenerated', applicationId: current.id, version: current.version, files: files.map(({ kind, fileName, bytes }) => ({ kind, fileName, mime: 'application/pdf', base64: bytesToBase64(bytes) })), signingDate })));
+        const templateHashes = {};
+        for (const kind of kinds) {
+          const digest = await root.crypto.subtle.digest('SHA-256', toBytes(cachedTemplates[kind]));
+          templateHashes[kind] = Array.from(new Uint8Array(digest)).map(byte => byte.toString(16).padStart(2, '0')).join('');
+        }
+        const provenance = { applicationVersion: current.version, memberNumber, division: (root.KPT_CONFIG && root.KPT_CONFIG.organization) || '', templateHashes };
+        applyResponse(await timed('upload', () => call({ action: 'serviceAttachGenerated', applicationId: current.id, version: current.version, files: files.map(({ kind, fileName, bytes }) => ({ kind, fileName, mime: 'application/pdf', base64: bytesToBase64(bytes) })), signingDate, provenance })));
         render();
         notice(tr('已生成并附上 ', 'Generated and attached ') + files.length + tr(' 份申请表。', ' application form(s).'), false, '2.1');
       });
@@ -890,7 +896,7 @@
       const locked = ['Submitted', 'Approved', 'Recorded'];
       const removable = target.kind === 'application' && !locked.includes(app.status)
         && !state.batches.some(batch => (batch.applicationIds || []).includes(app.id) && locked.includes(batch.status));
-      const rows = list.map(att => '<li><strong>' + escape(attachKindLabel(att.kind)) + '</strong> · ' + escape(att.fileName || '') + (att.active === false ? ' · ' + escape(tr('已过期', 'Superseded')) : '')
+      const rows = list.map(att => '<li><strong>' + escape(attachKindLabel(att.kind)) + '</strong> · ' + escape(att.fileName || '') + (att.provenance ? ' · ' + escape(tr('已记录生成来源', 'Generation source recorded')) : ' · ' + escape(tr('来源信息未记录', 'Source information not recorded'))) + (att.active === false ? ' · ' + escape(tr('已过期', 'Superseded')) : '')
         + ' <button type="button" class="button small" data-svc-dl="' + escape(att.id) + '">' + escape(t('download')) + '</button>'
         + (removable ? ' <button type="button" class="button small danger" data-svc-remove-file="' + escape(att.id) + '">' + escape(tr('删除', 'Remove')) + '</button>' : '') + '</li>').join('');
       // Each target gets its own kind select + upload input; no shared first-match lookup.
@@ -1412,7 +1418,9 @@
             render();
           }
           progress(tr('上传 Duty Record…', 'Uploading Duty Record…'));
-          applyResponse(await call({ action: 'serviceUpload', applicationId: app.id, kind: 'duty', fileName, mime: 'application/pdf', base64: bytesToBase64(bytes) }));
+          const digest = await root.crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(report)));
+          const reportHash = Array.from(new Uint8Array(digest)).map(byte => byte.toString(16).padStart(2, '0')).join('');
+          applyResponse(await call({ action: 'serviceUpload', applicationId: app.id, kind: 'duty', fileName, mime: 'application/pdf', base64: bytesToBase64(bytes), dutySource: { memberId, year, reportHash } }));
           render();
           notice(tr('Duty Record PDF 已附入。', 'Duty Record PDF attached.'), false, '2.2');
         });

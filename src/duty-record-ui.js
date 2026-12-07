@@ -430,10 +430,12 @@
         if (!report) throw new Error(tr('请先载入报表。', 'Load the report first.'));
         if (!applicationId) throw new Error(tr('请先选择 Service 申请。', 'Choose a Service application first.'));
         const bytes = await buildDutyPdf(report);
+        const digest = await root.crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(report)));
+        const reportHash = Array.from(new Uint8Array(digest)).map(byte => byte.toString(16).padStart(2, '0')).join('');
         const response = await call({
           action: 'serviceUpload', applicationId: applicationId, kind: 'duty',
           fileName: 'Duty-Record-' + report.year + '-' + report.member.name + '.pdf',
-          mime: 'application/pdf', base64: bytesToBase64(bytes)
+          mime: 'application/pdf', base64: bytesToBase64(bytes), dutySource: { memberId: report.member.id, year: report.year, reportHash }
         });
         if (response && Array.isArray(response.applications)) state.services = response.applications;
         render();

@@ -55,8 +55,9 @@ function dutyProofContent_(row) {
 }
 
 function dutyProofUpload_(state, request, context) {
+  const operation = serviceOperation_(state, request, context);
+  if (operation && operation.completed) return dutyWorkspaceData_(state);
   const validated = dutyValidateProof_(request);
-  const previous = (state.DutyProofs || []).find(row => row.activityId === String(request.activityId || '').trim());
   backup_(state, 'Before duty change');
   // Store file first; clean up on failure like serviceUpload.
   let fileId = null;
@@ -64,11 +65,12 @@ function dutyProofUpload_(state, request, context) {
     fileId = serviceStoreFile_(validated.fileName, request.base64);
     const result = KPT.dutyProofSave(state, Object.assign({}, request, { fileName: validated.fileName, mime: validated.mime, bytes: validated.bytes }), context);
     result.proof.fileId = fileId;
+    result.proof.contentHash = serviceDigest_(Utilities.base64Decode(request.base64));
+    serviceRecordOperation_(result.state, operation);
     commit_(result.state);
-    if (previous && previous.fileId) serviceDeleteFile_(previous.fileId);
     return dutyWorkspaceData_(result.state);
   } catch (error) {
-    if (fileId) serviceDeleteFile_(fileId);
+    if (fileId) serviceCleanupUnlinked_([fileId]);
     throw error;
   }
 }

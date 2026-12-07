@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
+const crypto = require('node:crypto');
 const KPT = require('../src/domain.js');
 const { fixture } = require('../src/demo-data.js');
 
@@ -62,6 +63,7 @@ function environment() {
     const file = {
       id, trashed: false,
       getId: () => id, getName: () => name, getMimeType: () => mime,
+      isTrashed: () => file.trashed,
       getDateCreated: () => new Date(2026, 0, serial),
       getBlob: () => ({ getDataAsString: () => content, getBytes: () => Buffer.from(content || '', 'utf8') }),
       getParents: () => iterator([{ getId: () => folderId }]),
@@ -90,11 +92,12 @@ function environment() {
     LockService: { getScriptLock: () => lock },
     SpreadsheetApp: { openById(id) { return id === 'private' ? privateBook : publicBook; }, flush: () => {} },
     Utilities: {
+      DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },
       getUuid: () => 'uuid-' + ++serial,
       base64Decode: value => Buffer.from(String(value || ''), 'base64'),
       base64Encode: value => Buffer.from(value).toString('base64'),
       newBlob: (bytes, mime, name) => ({ getBytes: () => bytes, getMimeType: () => mime, getName: () => name }),
-      computeDigest: (algo, value) => Array.from(Buffer.from(String(value))).slice(0, 8)
+      computeDigest: (algo, value) => Array.from(crypto.createHash('sha256').update(typeof value === 'string' ? value : Buffer.from(value)).digest())
     },
     DriveApp: {
       Access: { PRIVATE: 'private' },
@@ -114,6 +117,7 @@ function environment() {
   vm.createContext(sandbox);
   vm.runInContext(fs.readFileSync(require.resolve('../apps-script/admin/Code.gs'), 'utf8'), sandbox);
   vm.runInContext(fs.readFileSync(require.resolve('../apps-script/admin/ServiceApplications.gs'), 'utf8'), sandbox);
+  vm.runInContext(fs.readFileSync(require.resolve('../apps-script/admin/DutyRecords.gs'), 'utf8'), sandbox);
   const initial = fixture(1, 2026, 2026);
   sandbox.writeSlot_(privateBook, '0', initial);
   sandbox.sync_(initial);
@@ -332,4 +336,180 @@ test('private templates expose only needed bytes to authorized staff', () => {
   assert.equal(sandbox.rpcInternal_(req, 'treasurer@gmail.com').ok, false);
   assert.equal(sandbox.rpcInternal_(req, 'secretary@gmail.com').data.templates.Stripe, PDF_MAGIC);
   assert.deepEqual(Object.keys(sandbox.rpcInternal_(req, 'secretary@gmail.com').data.templates), ['Stripe']);
+});
+
+function integrityFixture() {
+  const env = environment();
+  const state = env.sandbox.loadState_();
+  state.serviceApplications = [{ id: 'qa-app', version: 1, status: 'Preparing', confirmedYear: 1, year: 2026, memberId: state.Members[0].id, reference: 'QA-2026', applicant: { name: 'Fictional Applicant', ic: '000000-00-0000' }, attachments: [] }];
+  env.sandbox.writeSlot_(env.privateBook, '0', state);
+  env.request = { action: 'serviceUpload', applicationId: 'qa-app', kind: 'duty', fileName: 'qa.pdf', mime: 'application/pdf', base64: PDF_MAGIC, operationId: 'qa-operation-001' };
+  env.rpc = (request, actor = 'secretary@gmail.com') => env.sandbox.rpcInternal_(request, actor);
+  return env;
+}
+
+test('upload operation receipt survives lost response; retries do not create files and changed content is rejected', () => {
+  const f = integrityFixture();
+  const commit = f.sandbox.commit_;
+  f.sandbox.commit_ = state => { commit(state); throw new Error('Lost response after commit'); };
+  assert.equal(f.rpc(f.request).ok, false);
+  const saved = f.sandbox.loadState_();
+  const attachment = saved.serviceApplications[0].attachments[0];
+  assert.equal(f.files.get(attachment.fileId).trashed, false);
+  f.sandbox.commit_ = commit;
+  const creates = f.env.createCalls;
+  assert.equal(f.rpc(f.request).ok, true);
+  assert.equal(f.env.createCalls, creates);
+  assert.equal(f.sandbox.loadState_().serviceApplications[0].attachments.length, 1);
+  assert.match(f.rpc({ ...f.request, fileName: 'changed.pdf' }).error, /content changed/);
+  f.properties.setProperty('ADMINS', '[]');
+  f.properties.setProperty('ADMIN_EMAILS', '[]');
+  assert.equal(f.rpc(f.request).ok, false);
+});
+
+test('failed commit cleans only unlinked new files; unavailable reconciliation conservatively keeps files', () => {
+  for (const unavailable of [false, true]) {
+    const f = integrityFixture();
+    f.sandbox.commit_ = () => {
+      if (unavailable) f.sandbox.loadState_ = () => { throw new Error('Database unavailable'); };
+      throw new Error('Commit failed');
+    };
+    assert.equal(f.rpc(f.request).ok, false);
+    const created = [...f.files.values()].filter(file => file.getName() === 'qa.pdf');
+    assert.equal(created.length, 1);
+    assert.equal(created[0].trashed, !unavailable);
+  }
+});
+
+test('Owner approval checks legacy Drive files, corruption and trash without changing state; Secretary cannot approve', () => {
+  for (const failure of ['missing', 'trashed', 'unreadable', 'changed', 'none']) {
+    const f = integrityFixture();
+    assert.equal(f.rpc(f.request).ok, true);
+    assert.equal(f.rpc({ ...f.request, kind: 'signedStripe', operationId: 'qa-operation-002' }).ok, true);
+    let state = f.sandbox.loadState_();
+    const app = state.serviceApplications[0];
+    const attachment = app.attachments[0];
+    const file = f.files.get(attachment.fileId);
+    if (failure === 'missing') f.files.delete(attachment.fileId);
+    if (failure === 'trashed') file.trashed = true;
+    if (failure === 'unreadable') file.getBlob = () => { throw new Error('Drive unavailable'); };
+    if (failure === 'changed') file.getBlob = () => ({ getBytes: () => Buffer.from('%PDF-changed') });
+    if (failure === 'none') {
+      delete attachment.contentHash;
+      f.sandbox.writeSlot_(f.privateBook, f.properties.getProperty('CURRENT_SLOT'), state);
+    }
+    const transition = { action: 'serviceTransition', applicationId: app.id, version: app.version, status: 'Ready' };
+    assert.match(f.rpc(transition).error, /Only the Owner/);
+    const result = f.rpc(transition, 'owner@gmail.com');
+    assert.equal(result.ok, failure === 'none', result.error);
+    state = f.sandbox.loadState_();
+    assert.equal(state.serviceApplications[0].status, failure === 'none' ? 'Ready' : 'Preparing');
+  }
+});
+
+test('Duty proof late commit failure keeps linked file and operation receipt prevents duplicate replacement', () => {
+  const f = integrityFixture();
+  const state = f.sandbox.loadState_();
+  const request = { action: 'dutyProofUpload', activityId: state.Activities[0].id, fileName: 'proof.pdf', mime: 'application/pdf', base64: PDF_MAGIC, operationId: 'qa-proof-operation' };
+  const commit = f.sandbox.commit_;
+  f.sandbox.commit_ = next => { commit(next); throw new Error('Late failure'); };
+  assert.throws(() => f.sandbox.dutyProofUpload_(state, request, { actor: 'owner@gmail.com', now: '2026-11-30T00:00:00Z', uuid: () => 'qa-proof-id' }), /Late failure/);
+  const saved = f.sandbox.loadState_();
+  assert.equal(f.files.get(saved.DutyProofs[0].fileId).trashed, false);
+  f.sandbox.commit_ = commit;
+  const count = f.env.createCalls;
+  f.sandbox.dutyProofUpload_(saved, request, { actor: 'owner@gmail.com' });
+  assert.equal(f.env.createCalls, count);
+});
+
+test('generated provenance verifies template and member snapshot and keeps private source out of public projection', () => {
+  const f = integrityFixture();
+  const template = f.makeFile('template.pdf', Buffer.from(PDF_MAGIC, 'base64'), 'application/pdf');
+  f.properties.setProperty('SERVICE_STRIPE_TEMPLATE_ID', template.id);
+  const source = f.sandbox.loadState_();
+  const member = source.Members[0];
+  const request = { action: 'serviceAttachGenerated', applicationId: 'qa-app', version: 1, signingDate: '2026-11-30', operationId: 'qa-generated-operation', files: [{ kind: 'signedStripe', fileName: 'generated.pdf', mime: 'application/pdf', base64: PDF_MAGIC }], provenance: { applicationVersion: 1, memberNumber: member.sjamId || '', division: 'QA Division', templateHashes: { Stripe: f.sandbox.serviceDigest_(Buffer.from(PDF_MAGIC, 'base64')) } } };
+  const mismatch = JSON.parse(JSON.stringify(request));
+  mismatch.provenance.templateHashes.Stripe = 'changed';
+  assert.match(f.rpc(mismatch).error, /template changed/);
+  assert.equal(f.rpc(request).ok, true);
+  const saved = f.sandbox.loadState_();
+  const attachment = saved.serviceApplications[0].attachments[0];
+  assert.equal(attachment.provenance.applicationVersion, 1);
+  assert.equal(attachment.provenance.applicant.name, 'Fictional Applicant');
+  assert.equal(attachment.contentHash, f.sandbox.serviceDigest_(Buffer.from(PDF_MAGIC, 'base64')));
+  assert.doesNotMatch(JSON.stringify(KPT.projectPublic(saved)), /templateHashes|fileOperations|Fictional Applicant/);
+  assert.equal(f.rpc(request).ok, true);
+});
+
+test('batch submission rechecks combined files after Owner approval and fails closed on Drive outages', () => {
+  const f = integrityFixture();
+  let state = f.sandbox.loadState_();
+  state.serviceBatches = [{ id: 'qa-batch', version: 1, status: 'Preparing', applicationIds: ['qa-app'], attachments: [] }];
+  f.sandbox.writeSlot_(f.privateBook, '0', state);
+  for (const kind of ['combinedDuty', 'combinedSignedStripe']) {
+    assert.equal(f.rpc({ ...f.request, applicationId: undefined, batchId: 'qa-batch', kind, operationId: 'qa-operation-' + kind }).ok, true);
+  }
+  state = f.sandbox.loadState_();
+  assert.equal(f.rpc({ action: 'serviceTransition', batchId: 'qa-batch', version: state.serviceBatches[0].version, status: 'Ready' }, 'owner@gmail.com').ok, true);
+  state = f.sandbox.loadState_();
+  f.files.get(state.serviceBatches[0].attachments[0].fileId).getBlob = () => { throw new Error('Temporary Drive outage'); };
+  const result = f.rpc({ action: 'serviceTransition', batchId: 'qa-batch', version: state.serviceBatches[0].version, status: 'Submitted' });
+  assert.match(result.error, /Attachment unavailable/);
+  assert.equal(f.sandbox.loadState_().serviceBatches[0].status, 'Ready');
+});
+
+test('Duty PDF source hashes reject concurrently edited records and store the exact confirmed report', () => {
+  const f = integrityFixture();
+  const state = f.sandbox.loadState_();
+  const memberId = state.Members[0].id;
+  const context = { actor: 'owner@gmail.com', now: '2026-11-30T00:00:00Z', uuid: () => 'qa-previous' };
+  const next = KPT.dutyPreviousSave(state, { memberId, year: 2026, hours: 0, note: '' }, context).state;
+  f.sandbox.writeSlot_(f.privateBook, '0', next);
+  const report = KPT.dutyReportBundle(next, { memberId, year: 2026 });
+  const request = { ...f.request, dutySource: { memberId, year: 2026, reportHash: f.sandbox.serviceDigest_(JSON.stringify(report)) } };
+  assert.match(f.rpc({ ...request, dutySource: { ...request.dutySource, reportHash: 'stale' } }).error, /records changed/);
+  assert.equal(f.rpc(request).ok, true);
+  assert.equal(f.sandbox.loadState_().serviceApplications[0].attachments[0].provenance.report.cumulative, report.cumulative);
+});
+
+test('Firestore CAS failure clears only unlinked uploads, while commit-then-error keeps committed files', () => {
+  for (const late of [false, true]) {
+    const f = integrityFixture();
+    const initial = f.sandbox.loadState_();
+    vm.runInContext(fs.readFileSync(require.resolve('../apps-script/admin/FirestoreStore.gs'), 'utf8'), f.sandbox);
+    const documents = new Map();
+    let sequence = 0;
+    let fail = false;
+    const copy = value => JSON.parse(JSON.stringify(value));
+    const request = (method, name, body) => {
+      if (method === 'get') return copy(documents.get(name) || null);
+      if (name.endsWith(':batchGet')) return body.documents.map(key => ({ found: copy(documents.get(key)) }));
+      if (fail && !late) throw new Error('Conflict before commit');
+      for (const write of body.writes) {
+        const current = documents.get(write.update?.name || write.delete);
+        if (write.currentDocument?.updateTime && current?.updateTime !== write.currentDocument.updateTime) throw new Error('Conflict');
+      }
+      for (const write of body.writes) {
+        if (write.update) documents.set(write.update.name, { ...copy(write.update), updateTime: String(++sequence) });
+        if (write.delete) documents.delete(write.delete);
+      }
+      if (fail) throw new Error('Lost Firestore commit response');
+      return {};
+    };
+    const store = f.sandbox.TCCDFirestoreStore.create({ projectId: 'qa-project', request, hash: value => crypto.createHash('sha256').update(value).digest('hex'), byteLength: value => Buffer.byteLength(value), validate: KPT.validateState });
+    store.initialize(initial);
+    f.sandbox.TCCDFirestoreStore = store;
+    f.properties.setProperty('DATA_BACKEND', 'firestore');
+    fail = true;
+    assert.equal(f.rpc(f.request).ok, false);
+    const uploaded = [...f.files.values()].find(file => file.getName() === 'qa.pdf');
+    assert.equal(uploaded.trashed, !late);
+    fail = false;
+    if (late) {
+      const creates = f.env.createCalls;
+      assert.equal(f.rpc(f.request).ok, true);
+      assert.equal(f.env.createCalls, creates);
+    }
+  }
 });

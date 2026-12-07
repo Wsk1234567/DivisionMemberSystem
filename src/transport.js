@@ -22,6 +22,7 @@
   const store = sessionStore();
   const memoryTokens = { sessionToken: '', idToken: '' };
   const sharedReads = new Map();
+  const uploadOperations = new Map();
   const shareableActions = new Set(['getHubNotifications', 'liveProbe']);
   const timings = [];
   let requestGeneration = 0;
@@ -67,6 +68,7 @@
     }
   }
   function clearTokens() {
+    uploadOperations.clear();
     requestGeneration += 1;
     sharedReads.clear();
     memoryTokens.sessionToken = '';
@@ -296,6 +298,12 @@
     return payload.data;
   }
   async function dispatch(request) {
+      if (['serviceUpload', 'serviceAttachGenerated', 'dutyProofUpload'].includes(request.action) && !request.operationId && root.crypto && root.crypto.subtle) {
+        const bytes = new TextEncoder().encode(JSON.stringify(request));
+        const digest = Array.from(new Uint8Array(await root.crypto.subtle.digest('SHA-256', bytes))).map(byte => byte.toString(16).padStart(2, '0')).join('');
+        if (!uploadOperations.has(digest)) uploadOperations.set(digest, root.crypto.randomUUID());
+        request = Object.assign({}, request, { operationId: uploadOperations.get(digest) });
+      }
       if (readConfig().fastApiUrl && isFastRequest(request)) return fastRequest(request);
       if (root.google && root.google.script && root.google.script.run && !apiUrl()) {
         return new Promise((resolve, reject) => {

@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
+const crypto = require('node:crypto');
 
 function fixture(extra = {}) {
   const pending = [];
@@ -19,6 +20,27 @@ function fixture(extra = {}) {
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/transport.js'), 'utf8'), sandbox);
   return { transport: sandbox.KPTTransport, pending };
 }
+
+test('upload retries reuse operation IDs without automatic retries or sharing across sign-outs', async () => {
+  const { transport, pending } = fixture({ crypto: crypto.webcrypto, TextEncoder });
+  const request = { action: 'serviceUpload', applicationId: 'qa-app', base64: 'fictional-private-content' };
+  async function attempt(fail) {
+    const response = transport.call(request);
+    const rejected = fail ? assert.rejects(response, /offline/) : null;
+    const expected = pending.length + 1;
+    while (pending.length < expected) await new Promise(resolve => setTimeout(resolve, 1));
+    const entry = pending.at(-1);
+    entry.success(fail ? { ok: false, error: 'offline' } : { ok: true, data: {} });
+    await (rejected || response);
+    return entry.request.operationId;
+  }
+  const first = await attempt(true);
+  assert.match(first, /^[a-f0-9-]{36}$/);
+  assert.equal(await attempt(false), first);
+  transport.clearTokens();
+  assert.notEqual(await attempt(false), first);
+  assert.doesNotMatch(JSON.stringify(transport.getPerformanceSummary()), /operationId|fictional-private-content/);
+});
 
 test('overlapping background reads share one request, not a persistent cache', async () => {
   const { transport, pending } = fixture();

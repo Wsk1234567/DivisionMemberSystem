@@ -1098,15 +1098,20 @@ function rpcInternal_(request, apiEmail) {
       }
       if (request.action === 'serviceTransition') {
         if (!actor.owner && !actor.admin) throw new Error('Access denied.');
+        if (['Ready', 'Approved'].includes(request.status) && !actor.owner) throw new Error('Only the Owner can approve service documents.');
         const svcContext = Object.assign({}, context, { isOwner: actor.owner });
         const next = KPT.copy(state);
         KPT.serviceTransition(next, request, svcContext);
+        serviceCheckFiles_(state, request);
         commit_(next);
         return { ok: true, data: serviceListResponse_(next) };
       }
       if (request.action === 'serviceUpload') {
         if (!actor.owner && !actor.admin) throw new Error('Access denied.');
+        const operation = serviceOperation_(state, request, context);
+        if (operation && operation.completed) return { ok: true, data: serviceListResponse_(state) };
         const validated = serviceValidateUpload_(request);
+        const dutySource = serviceDutySource_(state, request);
         // Validate target exists before creating Drive file
         const target = request.applicationId
           ? (state.serviceApplications || []).find(a => a.id === request.applicationId)
@@ -1122,11 +1127,17 @@ function rpcInternal_(request, apiEmail) {
           const nextTarget = request.applicationId
             ? next.serviceApplications.find(a => a.id === request.applicationId)
             : next.serviceBatches.find(b => b.id === request.batchId);
-          if (nextTarget && nextTarget.attachments.length) nextTarget.attachments[nextTarget.attachments.length - 1].fileId = fileId;
+          if (nextTarget && nextTarget.attachments.length) {
+            const attachment = nextTarget.attachments[nextTarget.attachments.length - 1];
+            attachment.fileId = fileId;
+            attachment.contentHash = serviceDigest_(Utilities.base64Decode(request.base64));
+            if (dutySource) attachment.provenance = dutySource;
+          }
+          serviceRecordOperation_(next, operation);
           commit_(next);
           return { ok: true, data: serviceListResponse_(next) };
         } catch (error) {
-          if (fileId) serviceDeleteFile_(fileId);
+          if (fileId) serviceCleanupUnlinked_([fileId]);
           throw error;
         }
       }
@@ -1159,6 +1170,8 @@ function rpcInternal_(request, apiEmail) {
       }
       if (request.action === 'serviceAttachGenerated') {
         if (!actor.owner && !actor.admin) throw new Error('Access denied.');
+        const operation = serviceOperation_(state, request, context);
+        if (operation && operation.completed) return { ok: true, data: serviceListResponse_(state) };
         const files = request.files;
         if (!Array.isArray(files) || !files.length || files.length > 2) throw new Error('Files array is required.');
         // Step 1: Validate all files with serviceValidateUpload_ (size, magic, etc.)
@@ -1179,6 +1192,7 @@ function rpcInternal_(request, apiEmail) {
           // Idempotent hit — no new files needed, return existing data
           return { ok: true, data: serviceListResponse_(next) };
         }
+        const provenance = serviceProvenance_(state, state.serviceApplications.find(a => a.id === request.applicationId), request, validated);
         // Step 4: All validations passed, now write to Drive
         const storedIds = [];
         try {
@@ -1189,6 +1203,8 @@ function rpcInternal_(request, apiEmail) {
             const fileId = serviceStoreFile_(att.fileName, src.base64);
             storedIds.push(fileId);
             att.fileId = fileId;
+            att.contentHash = serviceDigest_(Utilities.base64Decode(src.base64));
+            if (provenance) att.provenance = provenance;
           }
           // Verify fileId correspondence
           for (const att of newGenerated) {
@@ -1196,17 +1212,12 @@ function rpcInternal_(request, apiEmail) {
               throw new Error('FileId mismatch for attachment ' + att.id);
             }
           }
+          serviceRecordOperation_(next, operation);
           commit_(next);
           return { ok: true, data: serviceListResponse_(next) };
         } catch (error) {
           // A late failure after the slot flips must not delete committed files.
-          if (storedIds.length) {
-            try {
-              const saved = (loadState_().serviceApplications || []).find(a => a.id === request.applicationId);
-              const retained = new Set((saved && saved.attachments || []).map(a => a.fileId));
-              storedIds.filter(id => !retained.has(id)).forEach(serviceDeleteFile_);
-            } catch (cleanupError) { /* Preserve files if the active slot cannot be checked. */ }
-          }
+          if (storedIds.length) serviceCleanupUnlinked_(storedIds);
           throw error;
         }
       }

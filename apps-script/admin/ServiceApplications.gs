@@ -7,6 +7,106 @@ function serviceListResponse_(state) {
   return { applications: projection.applications, batches: projection.batches, unreadCount };
 }
 
+function serviceDigest_(value) {
+  const bytes = typeof value === 'string'
+    ? Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, value, Utilities.Charset.UTF_8)
+    : Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, value);
+  return bytes.map(byte => ((byte + 256) % 256).toString(16).padStart(2, '0')).join('');
+}
+
+function serviceCleanupUnlinked_(fileIds) {
+  try {
+    const saved = loadState_();
+    const retained = new Set();
+    function visit(value) {
+      if (!value || typeof value !== 'object') return;
+      if (value.fileId) retained.add(String(value.fileId));
+      Object.keys(value).forEach(key => visit(value[key]));
+    }
+    visit(saved);
+    fileIds.filter(id => !retained.has(id)).forEach(serviceDeleteFile_);
+  } catch (error) {}
+}
+
+function serviceOperation_(state, request, context) {
+  if (!request.operationId) return null;
+  if (!/^[A-Za-z0-9_-]{8,100}$/.test(String(request.operationId))) throw new Error('Invalid upload operation ID.');
+  const target = request.applicationId || request.batchId || request.activityId;
+  const key = serviceDigest_(JSON.stringify([context.actor, request.action, target, request.operationId]));
+  const input = Object.assign({}, request);
+  delete input.operationId;
+  const fingerprint = serviceDigest_(JSON.stringify(input));
+  const existing = (state.fileOperations || []).find(row => row.key === key);
+  if (existing && existing.fingerprint !== fingerprint) throw new Error('Upload operation content changed. Start a new upload.');
+  return { key, fingerprint, completed: !!existing, actor: context.actor, action: request.action, target: String(target || ''), at: context.now };
+}
+
+function serviceRecordOperation_(state, operation) {
+  if (!operation) return;
+  if (!Array.isArray(state.fileOperations)) state.fileOperations = [];
+  state.fileOperations.push(operation);
+}
+
+function serviceCheckFiles_(state, request) {
+  if (!['Ready', 'Submitted', 'Approved'].includes(request.status)) return;
+  const batch = request.batchId && (state.serviceBatches || []).find(row => row.id === request.batchId);
+  const apps = batch ? (state.serviceApplications || []).filter(row => (batch.applicationIds || []).includes(row.id))
+    : (state.serviceApplications || []).filter(row => row.id === request.applicationId);
+  const selected = new Map();
+  function choose(attachments, kind) {
+    const candidates = (attachments || []).filter(row => row.active && row.kind === kind);
+    candidates.forEach(row => selected.set(row.id, row));
+    return candidates.length > 0;
+  }
+  for (const app of apps) {
+    const kinds = ['duty'].concat(KPT.serviceRequiredSignedKinds(app.confirmedYear, app.awardType));
+    for (const kind of kinds) {
+      if (!choose(app.attachments, kind) && !(batch && choose(batch.attachments, 'combined' + kind[0].toUpperCase() + kind.slice(1)))) {
+        throw new Error('Required attachment missing: ' + kind + ' for application ' + app.id + '. Status was not changed.');
+      }
+    }
+  }
+  for (const attachment of selected.values()) {
+    try {
+      if (!attachment.fileId) throw new Error('Missing file ID');
+      const file = DriveApp.getFileById(attachment.fileId);
+      if (file.isTrashed()) throw new Error('File is in trash');
+      const bytes = file.getBlob().getBytes();
+      if (!bytes.length) throw new Error('File is empty');
+      if (attachment.contentHash && serviceDigest_(bytes) !== attachment.contentHash) throw new Error('File content changed');
+    } catch (error) {
+      throw new Error('Attachment unavailable or changed: ' + attachment.fileName + '. Check Drive access and retry; status was not changed.');
+    }
+  }
+}
+
+function serviceProvenance_(state, app, request, validated) {
+  if (!request.provenance) return null;
+  const source = request.provenance;
+  const member = (state.Members || []).find(row => row.id === app.memberId);
+  if (Number(source.applicationVersion) !== app.version || source.memberNumber !== String(member && member.sjamId || '').trim()) throw new Error('Conflict: PDF source data changed. Generate again.');
+  const templates = serviceGetTemplates_(KPT.serviceRequiredSignedKinds(app.confirmedYear, app.awardType)).templates;
+  const hashes = {};
+  for (const file of validated) {
+    const kind = file.kind.slice(6);
+    if (!templates[kind]) throw new Error('Private template unavailable: ' + kind);
+    hashes[kind] = serviceDigest_(Utilities.base64Decode(templates[kind]));
+    if (!source.templateHashes || source.templateHashes[kind] !== hashes[kind]) throw new Error('Conflict: PDF template changed. Generate again.');
+  }
+  return { schema: 1, applicationVersion: app.version, stateRevision: state.revision, applicant: KPT.copy(app.applicant || {}), memberId: app.memberId, memberNumber: source.memberNumber, reference: app.reference, awardType: app.awardType || 'ServiceStripeStar', confirmedYear: app.confirmedYear, confirmedTier: app.confirmedTier, division: String(source.division || '').slice(0, 200), signingDate: request.signingDate, templateHashes: hashes };
+}
+
+function serviceDutySource_(state, request) {
+  if (!request.dutySource) return null;
+  if (request.kind !== 'duty' || !request.applicationId) throw new Error('Invalid Duty PDF source.');
+  const app = state.serviceApplications.find(row => row.id === request.applicationId);
+  const source = request.dutySource;
+  if (!app || app.memberId !== source.memberId || Number(app.year) !== Number(source.year)) throw new Error('Conflict: Duty PDF application changed. Generate again.');
+  const report = KPT.dutyReportBundle(state, source);
+  if (!report.confirmed || serviceDigest_(JSON.stringify(report)) !== source.reportHash) throw new Error('Conflict: Duty PDF records changed. Generate again.');
+  return { schema: 1, applicationVersion: app.version, stateRevision: state.revision, report, generator: 'web-duty-pdf', template: 'vector-layout-no-private-template' };
+}
+
 function serviceAnonymousSubmit_(request) {
   // Honeypot
   if (request.website && String(request.website).length > 0) {

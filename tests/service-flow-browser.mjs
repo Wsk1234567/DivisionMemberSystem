@@ -49,7 +49,9 @@ async function makePdfBytes(title) {
       return controller.evaluate(async (p) => {
         await window.KPTTransport.setDemoRole(p.role);
         if (p.kind === 'setDemoRole') return window.KPTTransport.setDemoRole(p.role);
-        return window.KPTTransport.call(p.request);
+        const data = await window.KPTTransport.call(p.request);
+        if (p.request.action === 'serviceList') data.summary = await window.KPTTransport.call({ action: 'serviceSummary' });
+        return data;
       }, { kind: payload.kind, role, request: payload.request });
     }
     const PROXY = `window.KPTTransport = { demo: true, publicUrl: 'index.html',
@@ -118,7 +120,7 @@ async function makePdfBytes(title) {
     assert.doesNotMatch(await secretary.locator('#content').innerText(), /Strict QA Cadet/);
     await secretary.locator('#navigation [data-nav="Service"]').click();
     await secretary.locator('#content').getByText('Strict QA Cadet', { exact: true }).waitFor();
-    await secretary.locator('#service-group-badge').waitFor();
+    assert.ok(Number(await secretary.locator('#service-group-badge').textContent()) > 0);
 
     // ---- 4) Member binding + reference + confirm 4th year ----
     await secretary.locator('[data-svc-open]').first().click();
