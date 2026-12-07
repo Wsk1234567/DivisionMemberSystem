@@ -37,6 +37,8 @@ function dutyImportCommit_(state, request, context) {
   if (!preview.changes.length) return dutyWorkspaceData_(state);
   backup_(state, 'Before duty import');
   commit_(preview.state);
+  // The public directory shows each member's total Duty hours; republish so it stays current.
+  sync_(preview.state);
   return dutyWorkspaceData_(preview.state);
 }
 
@@ -44,6 +46,7 @@ function dutyRecordAction_(action, state, request, context) {
   backup_(state, 'Before duty change');
   const result = KPT[action](state, request, context);
   commit_(result.state);
+  sync_(result.state);
   return dutyWorkspaceData_(result.state);
 }
 

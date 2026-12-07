@@ -1,5 +1,5 @@
 function publicSafe_(value) {
-  return { schema: 1, revision: Number(value.revision), updatedAt: String(value.updatedAt), members: value.members.map(member => ({ name: String(member.name), sjamId: String(member.sjamId), status: String(member.status), awards: member.awards.map(award => ({ name: String(award.name), date: String(award.date), category: String(award.category), level: String(award.level) })) })) };
+  return { schema: 1, revision: Number(value.revision), updatedAt: String(value.updatedAt), members: value.members.map(member => ({ name: String(member.name), sjamId: String(member.sjamId), status: String(member.status), awards: member.awards.map(award => ({ name: String(award.name), date: String(award.date), category: String(award.category), level: String(award.level) })), dutyHours: member.dutyHours == null || member.dutyHours === '' || !Number.isFinite(Number(member.dutyHours)) ? null : Number(member.dutyHours) })) };
 }
 function publicPayload_() {
   const id = PropertiesService.getScriptProperties().getProperty('PUBLIC_SHEET_ID');

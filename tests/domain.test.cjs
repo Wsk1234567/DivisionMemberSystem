@@ -92,7 +92,7 @@ test('public projection never includes private values; alumni included', () => {
   const projection = KPT.projectPublic(state);
   const json = JSON.stringify(projection);
   assert.equal(json.includes('SECRET_'), false);
-  assert.deepEqual(Object.keys(projection.members[0]), ['name', 'sjamId', 'status', 'awards']);
+  assert.deepEqual(Object.keys(projection.members[0]), ['name', 'sjamId', 'status', 'awards', 'dutyHours']);
   assert.equal(KPT.publicSearch(projection, state.Members[9].sjamId, 'sjamId')[0].status, 'Graduated');
   assert.throws(() => KPT.publicSearch(projection, 'SECRET_IC', 'ic'), /Only name/);
 });
