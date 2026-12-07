@@ -2554,7 +2554,12 @@
     view = element.dataset.nav; query = ''; page = 0; notice(''); render();
   });
   byId('close-editor').addEventListener('click', () => { if (!busy) byId('editor').close(); });
-  byId('reload').addEventListener('click', () => { if (!busy) { importPreview = null; importFile = null; refresh().then(() => notice('Current records loaded.')).catch(error => notice(error.message, true)); } });
+  byId('reload').addEventListener('click', () => {
+    if (byId('duty-record-host') && dutyWorkspace && dutyWorkspace.isImporting && dutyWorkspace.isImporting()) {
+      notice('Duty Record import is still running. Wait until it finishes before reloading. Duty Record 正在导入，请等完成后再 Reload。', true);
+      return;
+    }
+    if (!busy) { importPreview = null; importFile = null; refresh().then(() => notice('Current records loaded.')).catch(error => notice(error.message, true)); } });
   byId('year').addEventListener('change', () => { if (!Number.isInteger(year()) || year() < 1900 || year() > 2200) { notice('Choose a year between 1900 and 2200.', true); return; } page = 0; render(); });
   document.addEventListener('input', event => {
     if (event.target.id === 'filter') { const cursor = event.target.selectionStart; query = event.target.value; page = 0; render(); byId('filter').focus(); byId('filter').setSelectionRange(cursor, cursor); }

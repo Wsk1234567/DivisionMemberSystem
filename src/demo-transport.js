@@ -667,10 +667,11 @@
       if (request.action === 'dutyImportPreview') {
         requireDuty(actor);
         const preview = KPT.dutyImportRows(state, request, context(actor));
-        return { changes: preview.changes, errors: preview.errors, revision: preview.revision };
+        return { changes: preview.changes, errors: preview.errors, skipped: preview.skipped || [], revision: preview.revision, batchRows: KPT.DUTY_IMPORT_BATCH_ROWS };
       }
       if (request.action === 'dutyImportCommit') {
         requireDuty(actor);
+        if ((request.rows || []).length > KPT.DUTY_IMPORT_BATCH_ROWS) throw new Error('At most ' + KPT.DUTY_IMPORT_BATCH_ROWS + ' rows per import batch.');
         const preview = KPT.dutyImportRows(state, request, context(actor));
         if (preview.errors.length) throw new Error('Import has validation errors.');
         if (preview.changes.length) { backup('Before duty change'); state = preview.state; }

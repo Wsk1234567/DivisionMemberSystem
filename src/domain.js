@@ -2153,10 +2153,15 @@
     const subtotal = lines.reduce((sum, row) => sum + (Number.isFinite(row.hours) ? row.hours : 0), 0);
     return { member: { id: member.id, name: member.name, sjamId: member.sjamId }, year, previousEntries, previousTotal, confirmed: previousEntries.length > 0, lines, subtotal, cumulative: previousTotal + subtotal };
   }
+  // One commit must stay well under the Firestore store's 450-write atomic limit:
+  // each row can add a DutyRecord plus a new Activity, plus the manifest write.
+  const DUTY_IMPORT_BATCH_ROWS = 150;
   function dutyImportRows(original, request, context) {
     const state = copy(original);
     const errors = [];
     const changes = [];
+    const skipped = [];
+    const skipExisting = request.skipExisting === true;
     const mode = str(request.mode);
     if (mode !== 'records' && mode !== 'previous') fail('Import mode must be records or previous.');
     const rows = Array.isArray(request.rows) ? request.rows : [];
@@ -2184,7 +2189,14 @@
           if (note.length > 200) fail('Note must be at most 200 characters.');
           const key = memberId + ':' + activityId + ':' + date;
           if (seen.has(key)) fail('重复 Duplicate row: this member, activity and date already appear earlier in this file (' + key + ').');
-          if (state.DutyRecords.some(row => row.memberId === memberId && row.activityId === activityId && row.date === date)) fail('重复 Duplicate: this member already has a saved duty record for the same activity and date (' + key + ').');
+          const saved = state.DutyRecords.find(row => row.memberId === memberId && row.activityId === activityId && row.date === date);
+          if (saved && skipExisting && saved.hours === hours && str(saved.note) === note) {
+            // Resume after a partial batch import: an identical saved row is skipped, never re-added.
+            seen.add(key);
+            skipped.push({ row: rowNo, id: saved.id });
+            return;
+          }
+          if (saved) fail('重复 Duplicate: this member already has a saved duty record for the same activity and date (' + key + ').');
           seen.add(key);
           const row = upsert(state, 'DutyRecords', { memberId, activityId, date, year: yearOf(date), hours, note }, context.uuid);
           changes.push({ row: rowNo, id: row.id, change: 'Add' });
@@ -2197,7 +2209,13 @@
           const note = str(input.note);
           const key = memberId + ':' + year + ':' + hours + ':' + note;
           if (seen.has(key)) fail('重复 Duplicate row: the same previous-balance entry already appears earlier in this file.');
-          if (state.DutyPrevious.some(row => row.memberId === memberId && row.year === year && row.hours === hours && row.note === note)) fail('重复 Duplicate: this member already has a saved previous-balance entry with the same year, hours and note.');
+          const saved = state.DutyPrevious.find(row => row.memberId === memberId && row.year === year && row.hours === hours && row.note === note);
+          if (saved && skipExisting) {
+            seen.add(key);
+            skipped.push({ row: rowNo, id: saved.id });
+            return;
+          }
+          if (saved) fail('重复 Duplicate: this member already has a saved previous-balance entry with the same year, hours and note.');
           seen.add(key);
           const row = upsert(state, 'DutyPrevious', { memberId, year, hours, note }, context.uuid);
           changes.push({ row: rowNo, id: row.id, change: 'Add' });
@@ -2211,7 +2229,7 @@
       }
     }
     if (!errors.length && changes.length) finish(state, context.actor, 'Duty import: ' + changes.length + ' changes', context.now);
-    return { state: errors.length ? null : state, changes, errors, revision: original.revision };
+    return { state: errors.length ? null : state, changes, errors, skipped, revision: original.revision };
   }
   function dutyRecordSave(original, request, context) {
     const state = copy(original);
@@ -2281,7 +2299,7 @@
     finish(state, context.actor, 'Save duty proof: ' + proof.id, context.now);
     return { state, proof };
   }
-  const api = { fields, tables, categories, statuses, results, forms, races, recommendedCatalog, docActivityTypes, docItemStatuses, docPackageStatuses, defaultDocItems, empty, upgradeState, normalize, validateState, mutate, summary, setupPreview, applyRecommendedSetup, awardEligibility, projectPublic, projectForActor, publicSearch, importRows, recycleBundle, recycleDelete, allMembersBundle, recycleDeleteAllMembers, restoreTrash, purgeTrash, copy, finish, norm, icKey, saveFinanceBook, money, appendHubEvents, hubNotificationFeed, hubKinds, uploadFinanceAttachment, removeFinanceAttachment, dutyWorkspaceProjection, dutyReportBundle, dutyImportRows, dutyRecordSave, dutyRecordRemove, dutyPreviousSave, dutyPreviousRemove, dutyProofSave, SERVICE_STATUSES, SERVICE_TRANSITIONS, SERVICE_AWARD_TYPES, SSS_TIERS, highestSssTier, serviceSubmit, serviceListProjection, serviceSave, serviceSaveBatch, serviceTransition, serviceUploadMeta, serviceRemoveAttachment, serviceAward, serviceRequiredSignedKinds, serviceSummary, servicePreserveReferenceCounters, serviceGenerateReference, serviceAttachGenerated };
+  const api = { fields, tables, categories, statuses, results, forms, races, recommendedCatalog, docActivityTypes, docItemStatuses, docPackageStatuses, defaultDocItems, empty, upgradeState, normalize, validateState, mutate, summary, setupPreview, applyRecommendedSetup, awardEligibility, projectPublic, projectForActor, publicSearch, importRows, recycleBundle, recycleDelete, allMembersBundle, recycleDeleteAllMembers, restoreTrash, purgeTrash, copy, finish, norm, icKey, saveFinanceBook, money, appendHubEvents, hubNotificationFeed, hubKinds, uploadFinanceAttachment, removeFinanceAttachment, dutyWorkspaceProjection, dutyReportBundle, dutyImportRows, DUTY_IMPORT_BATCH_ROWS, dutyRecordSave, dutyRecordRemove, dutyPreviousSave, dutyPreviousRemove, dutyProofSave, SERVICE_STATUSES, SERVICE_TRANSITIONS, SERVICE_AWARD_TYPES, SSS_TIERS, highestSssTier, serviceSubmit, serviceListProjection, serviceSave, serviceSaveBatch, serviceTransition, serviceUploadMeta, serviceRemoveAttachment, serviceAward, serviceRequiredSignedKinds, serviceSummary, servicePreserveReferenceCounters, serviceGenerateReference, serviceAttachGenerated };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.KPT = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
