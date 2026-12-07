@@ -5,6 +5,18 @@ var TCCDFirestoreStore = (function () {
     const root = base + '/tccdPrivate';
     const manifestName = root + '/state';
     let baseline = null;
+    // Optional snapshot cache keyed by the manifest updateTime. Every save rewrites the
+    // manifest, so a matching updateTime means the cached rows are exactly the stored
+    // rows: a hit costs 1 document read instead of one read per record.
+    const snapshots = options.cache || null;
+    function cachedState(updateTime) {
+      if (!snapshots || !updateTime) return null;
+      try { const text = snapshots.get(updateTime); return text ? JSON.parse(text) : null; } catch (error) { return null; }
+    }
+    function rememberState(updateTime, state) {
+      if (!snapshots || !updateTime) return;
+      try { snapshots.put(updateTime, JSON.stringify(state)); } catch (error) { /* cache is best-effort */ }
+    }
     function document(name, value) {
       const json = JSON.stringify(value);
       if (options.byteLength(json) > 850000) throw new Error('Firestore record is too large. Save was not applied.');
@@ -40,6 +52,12 @@ var TCCDFirestoreStore = (function () {
         const manifest = getManifest();
         if (!manifest) throw new Error('Firestore is not initialized. No fallback to old Sheets was performed.');
         if (manifest.data.schema !== 1 || !manifest.data.meta || !manifest.data.groups) throw new Error('Unsupported Firestore storage schema.');
+        const cached = cachedState(manifest.updateTime);
+        if (cached) {
+          options.validate(cached);
+          baseline = { state: JSON.parse(JSON.stringify(cached)), updateTime: manifest.updateTime };
+          return cached;
+        }
         const names = Object.keys(manifest.data.groups).reduce((all, key) => all.concat(manifest.data.groups[key]), []);
         const rows = {};
         for (let start = 0; start < names.length; start += 100) {
@@ -58,6 +76,7 @@ var TCCDFirestoreStore = (function () {
         });
         options.validate(state);
         baseline = { state: JSON.parse(JSON.stringify(state)), updateTime: manifest.updateTime };
+        rememberState(manifest.updateTime, state);
         return state;
       }
       throw new Error('Conflict: data kept changing. Reload before retrying.');
@@ -81,8 +100,12 @@ var TCCDFirestoreStore = (function () {
         currentDocument: initializing ? { exists: false } : { updateTime: baseline.updateTime }
       });
       if (writes.length > 450) throw new Error('Change is too large for one atomic save. No records were written; split the import.');
-      options.request('post', base + ':commit', { writes });
+      const result = options.request('post', base + ':commit', { writes });
       baseline = null;
+      // The manifest is the last write; its updateTime is the key the next load will see.
+      const results = result && Array.isArray(result.writeResults) ? result.writeResults : [];
+      const last = results[results.length - 1];
+      rememberState(last && last.updateTime, state);
     }
     function publish(payload) {
       const manifest = getManifest();
@@ -103,6 +126,38 @@ var TCCDFirestoreStore = (function () {
     }
     return { load, revision, configure, save: state => write(state, false), initialize: state => write(state, true), publish };
   }
+  // CacheService holds at most 100 KB per value, so a snapshot is split into chunks.
+  // The cache is private to this script project, like its properties.
+  function scriptSnapshotCache_() {
+    if (typeof CacheService === 'undefined') return null;
+    const cache = CacheService.getScriptCache();
+    const CHUNK = 30000;
+    const prefix = 'tccdState:';
+    return {
+      get: function (updateTime) {
+        const key = prefix + updateTime;
+        const count = Number(cache.get(key + ':n') || 0);
+        if (!count) return null;
+        const keys = [];
+        for (let i = 0; i < count; i++) keys.push(key + ':' + i);
+        const parts = cache.getAll(keys);
+        let text = '';
+        for (let i = 0; i < count; i++) {
+          if (typeof parts[key + ':' + i] !== 'string') return null;
+          text += parts[key + ':' + i];
+        }
+        return text;
+      },
+      put: function (updateTime, text) {
+        const key = prefix + updateTime;
+        const values = {};
+        let count = 0;
+        for (let start = 0; start < text.length; start += CHUNK) values[key + ':' + count++] = text.slice(start, start + CHUNK);
+        cache.putAll(values, 21600);
+        cache.put(key + ':n', String(count), 21600);
+      }
+    };
+  }
   let store;
   function enabled() {
     const value = String(properties_().getProperty('DATA_BACKEND') || 'sheets');
@@ -116,6 +171,7 @@ var TCCDFirestoreStore = (function () {
       hash: value => Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, value, Utilities.Charset.UTF_8).map(byte => ('0' + ((byte + 256) % 256).toString(16)).slice(-2)).join(''),
       byteLength: value => Utilities.newBlob(value).getBytes().length,
       validate: state => KPT.validateState(state),
+      cache: scriptSnapshotCache_(),
       request: function (method, resource, body) {
         const response = UrlFetchApp.fetch('https://firestore.googleapis.com/v1/' + resource, {
           method, headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },

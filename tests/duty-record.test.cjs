@@ -460,3 +460,84 @@ test('every admin nav key has an English and Chinese label', () => {
     assert.ok(i18n.indexOf(needle, zhStart) >= 0, 'missing Chinese label for nav.' + key);
   }
 });
+
+function fakeFirestore(withCache) {
+  const crypto = require('node:crypto');
+  const sandbox = {};
+  vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'admin', 'FirestoreStore.gs'), 'utf8') + ';this.Store = TCCDFirestoreStore;', sandbox);
+  let manifest = null;
+  let updateTime = 'v0';
+  let commits = 0;
+  const docs = {};
+  const counter = { reads: 0, writes: 0 };
+  const memory = new Map();
+  const store = sandbox.Store.create({
+    projectId: 'qa', hash: value => crypto.createHash('sha256').update(value).digest('hex'), byteLength: value => Buffer.byteLength(value), validate: value => KPT.validateState(value),
+    cache: withCache ? { get: key => memory.get(key) || null, put: (key, value) => memory.set(key, value) } : undefined,
+    request(method, resource, body) {
+      if (method === 'get') { counter.reads += 1; return manifest ? { fields: { json: { stringValue: JSON.stringify(manifest) } }, updateTime } : null; }
+      if (resource.endsWith(':batchGet')) {
+        counter.reads += body.documents.length;
+        return body.documents.map(name => ({ found: { name, fields: { json: { stringValue: JSON.stringify(docs[name]) } } } }));
+      }
+      if (body.writes.length > 450) throw new Error('over cap');
+      counter.writes += body.writes.length;
+      updateTime = 'v' + ++commits;
+      body.writes.forEach(write => {
+        if (!write.update) return;
+        const value = JSON.parse(write.update.fields.json.stringValue);
+        if (write.update.name.endsWith('/tccdPrivate/state')) manifest = value; else docs[write.update.name] = value;
+      });
+      return { writeResults: body.writes.map(() => ({ updateTime })), commitTime: updateTime };
+    }
+  });
+  return { store, counter, memory };
+}
+
+test('Firestore snapshot cache: Duty import flow reads the whole database once instead of every request', () => {
+  const run = withCache => {
+    const { store, counter } = fakeFirestore(withCache);
+    const full = KPT.upgradeState(bigDutyState(451));
+    const seed = KPT.copy(full);
+    seed.Members = full.Members.slice(0, 200);
+    store.initialize(seed);
+    for (let start = 200; start < full.Members.length; start += 200) {
+      const next = store.load();
+      next.Members = full.Members.slice(0, start + 200);
+      store.save(next);
+    }
+    counter.reads = 0;
+    const rows = weeklyRows(451);
+    store.load(); // dutyBootstrap
+    KPT.dutyImportRows(store.load(), { mode: 'records', skipExisting: true, rows }, ctx()); // preview
+    for (let start = 0; start < rows.length; start += KPT.DUTY_IMPORT_BATCH_ROWS) {
+      const batch = KPT.dutyImportRows(store.load(), { mode: 'records', skipExisting: true, rows: rows.slice(start, start + KPT.DUTY_IMPORT_BATCH_ROWS) }, ctx());
+      store.save(batch.state);
+    }
+    const after = store.load(); // next page open
+    assert.equal(after.DutyRecords.length, 451);
+    return counter.reads;
+  };
+  const without = run(false);
+  const withCache = run(true);
+  if (process.env.SHOW_READS) console.log('reads without cache', without, 'with cache', withCache);
+  assert.ok(withCache <= 8, 'cached flow costs only manifest reads, got ' + withCache);
+  assert.ok(without > 2000, 'uncached flow re-reads every record per request, got ' + without);
+});
+
+test('Firestore snapshot cache never serves stale data after another writer saves', () => {
+  const { store, memory } = fakeFirestore(true);
+  store.initialize(KPT.upgradeState(seedState()));
+  const first = store.load();
+  // Another writer (e.g. the fast worker) commits without touching this cache.
+  const other = KPT.dutyRecordSave(first, { memberId: 'STU-900001', activityId: 'A-1', date: '2026-02-01', hours: 2, note: '' }, ctx()).state;
+  memory.clear();
+  store.save(other);
+  memory.clear();
+  const reloaded = store.load();
+  assert.equal(reloaded.DutyRecords.length, 1);
+  // A cache entry for an old updateTime is ignored once the manifest moves on.
+  memory.set('v0', JSON.stringify(KPT.upgradeState(seedState())));
+  assert.equal(store.load().DutyRecords.length, 1);
+});
