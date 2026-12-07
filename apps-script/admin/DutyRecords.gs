@@ -22,10 +22,13 @@ function dutyValidateProof_(request) {
 function dutyImportPreview_(state, request, context) {
   // Dry run on a copy: dutyImportRows returns a proposed state, never written here.
   const preview = KPT.dutyImportRows(KPT.copy(state), request, context);
-  return { changes: preview.changes, errors: preview.errors, revision: preview.revision };
+  return { changes: preview.changes, errors: preview.errors, skipped: preview.skipped || [], revision: preview.revision, batchRows: KPT.DUTY_IMPORT_BATCH_ROWS };
 }
 
 function dutyImportCommit_(state, request, context) {
+  // Large files are sent in batches by the browser; one Firestore commit cannot hold 450+ writes.
+  const count = Array.isArray(request.rows) ? request.rows.length : 0;
+  if (count > KPT.DUTY_IMPORT_BATCH_ROWS) throw new Error('一次最多导入 ' + KPT.DUTY_IMPORT_BATCH_ROWS + ' 行，请更新网页后再导入（会自动分批）。 At most ' + KPT.DUTY_IMPORT_BATCH_ROWS + ' rows per import batch; reload the page so it can split the file.');
   const preview = KPT.dutyImportRows(state, request, context);
   if (preview.errors.length) {
     const first = preview.errors[0];

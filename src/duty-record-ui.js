@@ -6,7 +6,10 @@
   // returns. Default language is Chinese (口语化); a toggle switches to English.
 
   const escape = value => String(value == null ? '' : value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
-  const IMPORT_WAIT_MS = 60000;
+  // Rows per dutyImportCommit call. The server refuses bigger batches because one
+  // Firestore commit cannot hold 450+ writes (a 451-row file failed that way).
+  const importBatchRows = () => (root.KPT && Number(root.KPT.DUTY_IMPORT_BATCH_ROWS)) || 150;
+  const IMPORT_SLOW_MS = 60000;
 
   let lang = 'zh';
   const tr = (zh, en) => lang === 'zh' ? zh : en;
@@ -183,13 +186,50 @@
       editPrev: null, editRec: null, dirty: false,
       report: null, reportMemberId: '', reportYear: String(new Date().getFullYear()),
       tab: 'dashboard', rankingYear: String(new Date().getFullYear()),
-      importMode: 'records', importRows: [], importPreviewOk: false, importGeneralErrors: [], importPending: false
+      importMode: 'records', importRows: [], importPreviewOk: false, importGeneralErrors: [], importPending: false, importProgress: null, importFailure: ''
     };
     let busy = false;
 
+    // Floating bottom-right copy of every notice (plus import progress), so the
+    // status is visible without scrolling back to the top of a long preview table.
+    let toastTimer = null;
+    function toastEl() {
+      if (typeof document === 'undefined' || !document.body) return null;
+      let el = document.getElementById('duty-toast');
+      if (!el) {
+        el = document.createElement('div');
+        el.id = 'duty-toast';
+        el.className = 'svc-toast';
+        el.setAttribute('role', 'status');
+        el.setAttribute('aria-live', 'polite');
+        el.hidden = true;
+        document.body.appendChild(el);
+      }
+      return el;
+    }
+    function showToast(message, isError) {
+      const el = toastEl();
+      if (!el) return;
+      if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+      if (!message || !container.isConnected) { el.hidden = true; return; }
+      const progress = state.importProgress;
+      el.className = 'svc-toast' + (isError ? ' error' : '');
+      el.innerHTML = (progress
+        ? '<progress max="' + progress.total + '" value="' + progress.done + '" style="display:block;width:100%;margin-bottom:.4rem"></progress>'
+          + '<strong>' + escape(progress.done + ' / ' + progress.total + tr(' 行 · 第 ', ' rows · batch ') + progress.batch + ' / ' + progress.batches + tr(' 批', '')) + '</strong><br>'
+        : '')
+        + escape(message)
+        + (progress ? '' : ' <button type="button" class="button small" data-duty-toast-close style="margin-left:.5rem">' + escape(tr('关闭', 'Close')) + '</button>');
+      el.hidden = false;
+      const close = el.querySelector('[data-duty-toast-close]');
+      if (close) close.addEventListener('click', () => { el.hidden = true; });
+      // Errors and running imports stay until replaced; other notices fade after 8 s.
+      if (!isError && !progress) toastTimer = setTimeout(() => { el.hidden = true; }, 8000);
+    }
     function notice(message, isError) {
       const el = container.querySelector('#duty-notice');
       if (el) { el.className = 'message' + (isError ? ' error' : ''); el.textContent = message || ''; }
+      showToast(message, isError);
     }
     // Local button feedback: the clicked button gets is-busy + disabled + a '…'
     // suffix, restored on completion. Errors land in #duty-notice.
@@ -494,14 +534,18 @@
     }
 
     // ----- section 5: import -----
-    function importPayloadRows() {
-      return state.importRows.map(row => state.importMode === 'previous'
+    function importPayloadRows(list) {
+      return (list || state.importRows).map(row => state.importMode === 'previous'
         ? { __excelRow: row.__excelRow, memberId: row.memberId, year: row.year, hours: row.hours, note: row.note }
         : { __excelRow: row.__excelRow, memberId: row.memberId, activityId: row.activityId, activityName: row.activityName, date: row.date, hours: row.hours, note: row.note });
     }
     // Server errors merge into rows by __excelRow; 重复 messages surface as 'dup'.
     function mergePreviewErrors(preview) {
       const general = [];
+      ((preview && preview.skipped) || []).forEach(item => {
+        const row = state.importRows.find(entry => entry.__excelRow === Number(item && item.row));
+        if (row && row.status === 'ok') { row.status = 'skip'; row.message = tr('系统里已有相同记录，会跳过', 'Already saved — will be skipped'); }
+      });
       ((preview && preview.errors) || []).forEach(item => {
         const message = item && item.message ? item.message : '';
         if (!message) return;
@@ -520,57 +564,86 @@
         state.importRows = parsed;
         state.importPreviewOk = false;
         state.importGeneralErrors = [];
+        state.importFailure = '';
+        state.importProgress = null;
         renderImportPreview();
-        const preview = await call({ action: 'dutyImportPreview', mode: state.importMode, rows: importPayloadRows() });
+        const preview = await call({ action: 'dutyImportPreview', mode: state.importMode, skipExisting: true, rows: importPayloadRows() });
         mergePreviewErrors(preview);
         state.importPreviewOk = true;
         renderImportPreview();
-        const bad = state.importRows.filter(row => row.status !== 'ok').length;
+        const bad = state.importRows.filter(row => !importRowFine(row)).length;
+        const skip = state.importRows.filter(row => row.status === 'skip').length;
         notice(bad
           ? tr('预览完成：', 'Preview complete: ') + bad + tr(' 行有问题，请修正后再导入。', ' row(s) with problems — fix them before importing.')
-          : tr('预览完成：全部行都有效。', 'Preview complete: all rows look good.'), false);
+          : tr('预览完成：全部行都有效。', 'Preview complete: all rows look good.')
+            + (skip ? ' ' + skip + tr(' 行系统里已经有，会自动跳过。', ' row(s) are already saved and will be skipped.') : ''), false);
       });
     }
+    function importRowFine(row) {
+      return row.status === 'ok' || row.status === 'skip' || row.status === 'done';
+    }
+    function importLeaveGuard(event) {
+      event.preventDefault();
+      event.returnValue = '';
+    }
+    // Large files go in batches; each batch is one atomic server commit. Rows of a
+    // finished batch turn 'done'. Every batch is sent with skipExisting, so a retry
+    // after a lost response (or a re-picked file after reload) skips identical
+    // rows that are already saved instead of adding them twice.
     function commitImport(btn) {
       return operate(btn, tr('导入中…', 'Importing…'), async () => {
         const rows = state.importRows;
         if (!rows.length) throw new Error(tr('没有可导入的资料。', 'Nothing to import.'));
-        if (rows.some(row => row.status !== 'ok')) throw new Error(tr('仍有错误的行，无法导入。', 'There are still rows with errors — fix them before importing.'));
-        const count = rows.length;
-        let timedOut = false;
-        let timer = null;
-        const request = Promise.resolve(call({ action: 'dutyImportCommit', mode: state.importMode, rows: importPayloadRows() }));
-        const finish = (data, late) => {
-          applyProjection(data);
-          state.importRows = [];
-          state.importPreviewOk = false;
-          state.importGeneralErrors = [];
-          state.importPending = false;
-          render();
-          notice((late ? tr('服务器稍后完成：已成功导入 ', 'Server completed later: imported ') : tr('已成功导入 ', 'Imported ')) + count + tr(' 条。', ' row(s).'), false);
-        };
-        request.then(data => {
-          if (timedOut) finish(data, true);
-        }, error => {
-          if (!timedOut) return;
-          state.importPending = false;
-          render();
-          notice(tr('导入未完成：', 'Import did not complete: ') + (error && error.message ? error.message : tr('服务器没有回覆。', 'The server did not respond.')), true);
-        });
-        const deadline = new Promise((resolve, reject) => {
-          timer = setTimeout(() => {
-            timedOut = true;
-            state.importPending = true;
-            render();
-            reject(new Error(tr('服务器处理超过 60 秒。请不要再次按导入；等页面自动更新，或一分钟后按页面上方 Reload data 核对记录。', 'The server has taken more than 60 seconds. Do not import again. Wait for this page to update, or use Reload data after one minute to check the records.')));
-          }, IMPORT_WAIT_MS);
-        });
+        if (rows.some(row => !importRowFine(row))) throw new Error(tr('仍有错误的行，无法导入。', 'There are still rows with errors — fix them before importing.'));
+        const todo = rows.filter(row => row.status === 'ok');
+        if (!todo.length) throw new Error(tr('全部行都已在系统里，没有新的资料要导入。', 'Every row is already saved — nothing new to import.'));
+        const size = importBatchRows();
+        const batches = [];
+        for (let start = 0; start < todo.length; start += size) batches.push(todo.slice(start, start + size));
+        const total = todo.length;
+        let done = 0;
+        state.importPending = true;
+        state.importFailure = '';
+        if (typeof root.addEventListener === 'function') root.addEventListener('beforeunload', importLeaveGuard);
         try {
-          const data = await Promise.race([request, deadline]);
-          finish(data, false);
+          for (let index = 0; index < batches.length; index++) {
+            const batch = batches[index];
+            state.importProgress = { done, total, batch: index + 1, batches: batches.length, slow: false };
+            renderImportPreview();
+            notice(tr('导入中：第 ', 'Importing batch ') + (index + 1) + ' / ' + batches.length + tr(' 批（已完成 ', ' (') + done + ' / ' + total + tr(' 行）。请不要关闭或 reload 页面。', ' rows done). Do not close or reload this page.'), false);
+            const slowTimer = setTimeout(() => {
+              if (!state.importProgress) return;
+              state.importProgress.slow = true;
+              renderImportPreview();
+              notice(tr('第 ', 'Batch ') + state.importProgress.batch + ' / ' + state.importProgress.batches + tr(' 批超过 60 秒，服务器仍在处理，请继续等候，不要关闭或 reload 页面。', ' has taken over 60 seconds; the server is still working. Keep waiting and do not close or reload this page.'), false);
+            }, IMPORT_SLOW_MS);
+            let data;
+            try {
+              data = await call({ action: 'dutyImportCommit', mode: state.importMode, skipExisting: true, rows: importPayloadRows(batch) });
+            } catch (error) {
+              const reason = error && error.message ? error.message : tr('服务器没有回覆。', 'The server did not respond.');
+              state.importFailure = tr('第 ', 'Batch ') + (index + 1) + ' / ' + batches.length + tr(' 批没有完成：', ' did not finish: ') + reason;
+              throw new Error(tr('已导入 ', 'Imported ') + done + ' / ' + total + tr(' 行后停止。', ' rows, then stopped. ') + state.importFailure
+                + tr(' 按「继续导入」会接着导入剩下的行，已经存进去的不会重复。', ' Press "Continue import" to send the remaining rows; rows already saved are never added twice.'));
+            } finally {
+              clearTimeout(slowTimer);
+            }
+            applyProjection(data);
+            batch.forEach(row => { row.status = 'done'; row.message = ''; });
+            done += batch.length;
+          }
         } finally {
-          if (timer) clearTimeout(timer);
+          state.importPending = false;
+          state.importProgress = null;
+          if (typeof root.removeEventListener === 'function') root.removeEventListener('beforeunload', importLeaveGuard);
+          renderImportPreview();
         }
+        state.importRows = [];
+        state.importPreviewOk = false;
+        state.importGeneralErrors = [];
+        render();
+        const skipped = rows.length - total;
+        notice(tr('已成功导入 ', 'Imported ') + total + tr(' 条。', ' row(s).') + (skipped ? ' ' + tr('跳过已存在的 ', 'Skipped ') + skipped + tr(' 条。', ' already-saved row(s).') : ''), false);
       });
     }
 
@@ -697,9 +770,13 @@
     }
     function importAreaHtml() {
       const general = state.importGeneralErrors.map(message => '<div class="message error">' + escape(message) + '</div>').join('');
-      const pending = state.importPending
-        ? '<div class="message">' + escape(tr('服务器仍在处理上一批导入。请勿重复提交；等页面自动更新，或一分钟后按 Reload data 核对。', 'The server is still processing the previous import. Do not submit it again. Wait for this page to update, or use Reload data after one minute.')) + '</div>'
-        : '';
+      const progress = state.importProgress;
+      const pending = progress
+        ? '<div class="message" role="status"><progress max="' + progress.total + '" value="' + progress.done + '"></progress> '
+          + escape(tr('导入中：第 ', 'Importing batch ') + progress.batch + ' / ' + progress.batches + tr(' 批，已完成 ', ', done ') + progress.done + ' / ' + progress.total + tr(' 行。请不要关闭或 reload 页面。', ' rows. Do not close or reload this page.'))
+          + (progress.slow ? ' ' + escape(tr('这一批超过 60 秒，服务器仍在处理，请继续等候。', 'This batch has taken over 60 seconds; the server is still working, please keep waiting.')) : '')
+          + '</div>'
+        : state.importFailure ? '<div class="message error">' + escape(state.importFailure) + '</div>' : '';
       const lowPrevious = state.importMode === 'previous' ? state.importRows.filter(row => {
         const hours = Number(row.hours);
         return row.memberId && Number.isFinite(hours) && legacyInfo(row.memberId, row.year).before > hours;
@@ -713,7 +790,7 @@
           + '<div class="toolbar"><button type="button" class="button primary" data-duty-import-commit="1" disabled>' + escape(tr('确认导入', 'Import')) + '</button></div>';
       }
       const rows = state.importRows.map(row => {
-        const statusText = row.status === 'ok' ? '✓' : row.status === 'ambiguous' ? '重名' : row.status === 'dup' ? '重复' : '无效行';
+        const statusText = row.status === 'ok' ? '✓' : row.status === 'done' ? tr('✓ 已导入', '✓ Imported') : row.status === 'skip' ? tr('已存在（跳过）', 'Already saved (skip)') : row.status === 'ambiguous' ? '重名' : row.status === 'dup' ? '重复' : '无效行';
         const parts = state.importMode === 'previous'
           ? [row.display.member, row.display.year, row.display.hours, row.display.note]
           : [row.display.member, row.display.activity, row.display.date, row.display.hours, row.display.note];
@@ -722,11 +799,17 @@
           + '<td data-label="' + escape(tr('内容', 'Values')) + '">' + escape(values) + '</td>'
           + '<td data-label="' + escape(tr('状态', 'Status')) + '">' + escape(statusText) + (row.message ? ' — ' + escape(row.message) : '') + '</td></tr>';
       }).join('');
-      const ready = !state.importPending && state.importPreviewOk && state.importRows.every(row => row.status === 'ok');
-      return general + pending + legacyWarning + tableWrap([tr('行', 'Row'), tr('内容', 'Values'), tr('状态', 'Status')], rows, '—')
+      const ready = !state.importPending && state.importPreviewOk && state.importRows.every(importRowFine) && state.importRows.some(row => row.status === 'ok');
+      const resume = state.importRows.some(row => row.status === 'done');
+      const remaining = state.importRows.filter(row => row.status === 'ok').length;
+      const batchNote = remaining > importBatchRows()
+        ? '<p class="hint">' + escape(tr('共 ', '') + remaining + tr(' 行，会自动分成 ', ' rows will be sent in ') + Math.ceil(remaining / importBatchRows()) + tr(' 批导入，每批最多 ', ' batches of up to ') + importBatchRows() + tr(' 行。', ' rows.')) + '</p>'
+        : '';
+      return general + pending + legacyWarning + batchNote + tableWrap([tr('行', 'Row'), tr('内容', 'Values'), tr('状态', 'Status')], rows, '—')
         + '<div class="toolbar">'
-        + '<button type="button" class="button primary" data-duty-import-commit="1"' + (ready ? '' : ' disabled') + '>' + escape(tr('确认导入', 'Import')) + '</button>'
-        + '<span class="hint">' + escape(tr('状态：✓ 可导入 / 重名 / 重复 / 无效行。有错误的行不能导入。', 'Status: ✓ ready / duplicate name / duplicate row / invalid row. Rows with errors cannot be imported.')) + '</span>'
+        + '<button type="button" class="button primary" data-duty-import-commit="1"' + (ready ? '' : ' disabled') + '>' + escape(resume ? tr('继续导入剩下 ', 'Continue import: ') + remaining + tr(' 行', ' rows left') : tr('确认导入', 'Import')) + '</button>'
+        + (progress ? '<span class="hint" role="status"><progress max="' + progress.total + '" value="' + progress.done + '"></progress> ' + escape(progress.done + ' / ' + progress.total + tr(' 行，第 ', ' rows, batch ') + progress.batch + ' / ' + progress.batches + tr(' 批', '')) + '</span>' : '')
+        + '<span class="hint">' + escape(tr('状态：✓ 可导入 / 已存在（跳过）/ 重名 / 重复 / 无效行。有错误的行不能导入。', 'Status: ✓ ready / already saved (skip) / duplicate name / duplicate row / invalid row. Rows with errors cannot be imported.')) + '</span>'
         + '</div>';
     }
     function rankingRows() {
@@ -896,7 +979,8 @@
     render();
     load();
     return {
-      isDirty: () => state.dirty,
+      isDirty: () => state.dirty || state.importPending,
+      isImporting: () => state.importPending,
       refresh: () => load()
     };
   }

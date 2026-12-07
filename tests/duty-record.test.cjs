@@ -129,14 +129,115 @@ test('dutyImportRows in-file duplicate row: 重复 error and atomic null state',
   assert.ok(result.errors.some(error => /重复/.test(error.message)));
 });
 
-test('Duty import stops indefinite loading and prevents an uncertain retry', () => {
+test('Duty import sends large files in batches with progress and safe resume', () => {
   const ui = fs.readFileSync(path.join(__dirname, '..', 'src', 'duty-record-ui.js'), 'utf8');
-  assert.match(ui, /const IMPORT_WAIT_MS = 60000/);
-  assert.match(ui, /Promise\.race\(\[request, deadline\]\)/);
-  assert.match(ui, /state\.importPending = true/);
-  assert.match(ui, /请不要再次按导入/);
-  assert.match(ui, /服务器稍后完成/);
-  assert.match(ui, /use Reload data after one minute/);
+  assert.match(ui, /root\.KPT\.DUTY_IMPORT_BATCH_ROWS/);
+  assert.match(ui, /for \(let index = 0; index < batches\.length; index\+\+\)/);
+  assert.match(ui, /action: 'dutyImportCommit', mode: state\.importMode, skipExisting: true, rows: importPayloadRows\(batch\)/);
+  assert.match(ui, /action: 'dutyImportPreview', mode: state\.importMode, skipExisting: true/);
+  assert.match(ui, /addEventListener\('beforeunload', importLeaveGuard\)/);
+  assert.match(ui, /继续导入剩下/);
+  assert.match(ui, /el\.id = 'duty-toast';/, 'status + progress float bottom-right so users need not scroll up');
+  assert.match(ui, /showToast\(message, isError\)/);
+  assert.doesNotMatch(ui, /Promise\.race\(\[request, deadline\]\)/, 'no 60-second race that abandons a running import');
+  const admin = fs.readFileSync(path.join(__dirname, '..', 'src', 'admin.js'), 'utf8');
+  assert.match(admin, /dutyWorkspace\.isImporting\(\)/, 'Reload data must not wipe a running duty import');
+});
+
+test('dutyImportRows skipExisting: identical saved rows are skipped, changed hours still 重复', () => {
+  const rows = [
+    { __excelRow: 2, memberId: 'STU-900001', activityId: 'A-1', date: '2026-02-01', hours: 4, note: 'morning' },
+    { __excelRow: 3, memberId: 'STU-900002', activityId: 'A-1', date: '2026-02-01', hours: 4, note: '' }
+  ];
+  const first = KPT.dutyImportRows(seedState(), { mode: 'records', rows: rows.slice(0, 1) }, ctx());
+  const resume = KPT.dutyImportRows(first.state, { mode: 'records', skipExisting: true, rows }, ctx());
+  assert.equal(resume.errors.length, 0);
+  assert.deepEqual(resume.skipped.map(item => item.row), [2]);
+  assert.equal(resume.changes.length, 1);
+  assert.equal(resume.state.DutyRecords.length, 2, 'already-saved row is not added twice');
+  const changed = KPT.dutyImportRows(first.state, { mode: 'records', skipExisting: true, rows: [{ ...rows[0], hours: 5 }] }, ctx());
+  assert.equal(changed.state, null, 'a saved row with different hours is a conflict, not a skip');
+  assert.match(changed.errors[0].message, /重复/);
+  const prev = [{ __excelRow: 2, memberId: 'STU-900001', year: 2026, hours: 60, note: 'x' }];
+  const prevFirst = KPT.dutyImportRows(seedState(), { mode: 'previous', rows: prev }, ctx());
+  const prevAgain = KPT.dutyImportRows(prevFirst.state, { mode: 'previous', skipExisting: true, rows: prev }, ctx());
+  assert.equal(prevAgain.errors.length, 0);
+  assert.equal(prevAgain.skipped.length, 1);
+  assert.equal(prevAgain.changes.length, 0);
+});
+
+function bigDutyState(count) {
+  const state = seedState();
+  for (let i = 0; i < count; i++) state.Members.push({ id: 'STU-8' + String(i).padStart(5, '0'), version: 1, name: 'QA Bulk ' + i, ic: '', sjamId: '', race: 'Cina', form: 'Form 1', joined: '2025-01-01', status: 'Active' });
+  return state;
+}
+function weeklyRows(count) {
+  return Array.from({ length: count }, (_, i) => ({ __excelRow: i + 2, memberId: 'STU-8' + String(i).padStart(5, '0'), activityName: 'Weekly Duty', date: '2026-06-15', hours: 1, note: '' }));
+}
+
+test('451-row Weekly Duty import: one commit exceeds the Firestore write cap, 150-row batches fit', () => {
+  const crypto = require('node:crypto');
+  const sandbox = {};
+  vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'admin', 'FirestoreStore.gs'), 'utf8') + ';this.Store = TCCDFirestoreStore;', sandbox);
+  let manifest = null;
+  const docs = {};
+  let writes = 0;
+  const store = sandbox.Store.create({
+    projectId: 'qa', hash: value => crypto.createHash('sha256').update(value).digest('hex'), byteLength: value => Buffer.byteLength(value), validate: value => KPT.validateState(value),
+    request(method, resource, body) {
+      if (method === 'get') return manifest ? { fields: { json: { stringValue: JSON.stringify(manifest) } }, updateTime: 't' + writes } : null;
+      if (resource.endsWith(':batchGet')) return body.documents.map(name => ({ found: { name, fields: { json: { stringValue: JSON.stringify(docs[name]) } } } }));
+      writes = body.writes.length;
+      body.writes.forEach(write => {
+        if (!write.update) return;
+        const value = JSON.parse(write.update.fields.json.stringValue);
+        if (write.update.name.endsWith('/tccdPrivate/state')) manifest = value; else docs[write.update.name] = value;
+      });
+      return {};
+    }
+  });
+  // Seed in chunks so the seed itself stays under the cap.
+  const full = KPT.upgradeState(bigDutyState(451));
+  const seed = KPT.copy(full);
+  seed.Members = full.Members.slice(0, 200);
+  store.initialize(seed);
+  for (let start = 200; start < full.Members.length; start += 200) {
+    const next = store.load();
+    next.Members = full.Members.slice(0, start + 200);
+    store.save(next);
+  }
+  const rows = weeklyRows(451);
+  const whole = KPT.dutyImportRows(store.load(), { mode: 'records', rows }, ctx());
+  assert.equal(whole.errors.length, 0, 'preview accepts the file');
+  assert.throws(() => store.save(whole.state), /too large for one atomic save/, 'this is why the live import of 451 rows failed');
+  for (let start = 0; start < rows.length; start += KPT.DUTY_IMPORT_BATCH_ROWS) {
+    const batch = KPT.dutyImportRows(store.load(), { mode: 'records', skipExisting: true, rows: rows.slice(start, start + KPT.DUTY_IMPORT_BATCH_ROWS) }, ctx());
+    assert.equal(batch.errors.length, 0);
+    store.save(batch.state);
+    assert.ok(writes <= 450);
+  }
+  const final = store.load();
+  assert.equal(final.DutyRecords.length, 451);
+  assert.equal(final.Activities.filter(row => row.name === 'Weekly Duty').length, 1, 'batches share one Weekly Duty activity');
+});
+
+test('demo transport: batch cap enforced, batched 451-row import with resume never duplicates', async () => {
+  const transport = makeTransport(bigDutyState(451));
+  await transport.setDemoRole('duty');
+  const rows = weeklyRows(451);
+  await assert.rejects(() => transport.call({ action: 'dutyImportCommit', mode: 'records', skipExisting: true, rows }), /At most 150 rows/);
+  // First two batches land, then the "page reloads": the whole file is previewed again.
+  await transport.call({ action: 'dutyImportCommit', mode: 'records', skipExisting: true, rows: rows.slice(0, 150) });
+  await transport.call({ action: 'dutyImportCommit', mode: 'records', skipExisting: true, rows: rows.slice(150, 300) });
+  const preview = await transport.call({ action: 'dutyImportPreview', mode: 'records', skipExisting: true, rows });
+  assert.equal(preview.errors.length, 0);
+  assert.equal(preview.skipped.length, 300);
+  // Replaying a batch whose response was lost is harmless.
+  await transport.call({ action: 'dutyImportCommit', mode: 'records', skipExisting: true, rows: rows.slice(150, 300) });
+  await transport.call({ action: 'dutyImportCommit', mode: 'records', skipExisting: true, rows: rows.slice(300, 450) });
+  const done = await transport.call({ action: 'dutyImportCommit', mode: 'records', skipExisting: true, rows: rows.slice(450) });
+  assert.equal(done.records.length, 451);
 });
 
 test('cross-year records: 2025 and 2026 lines stay separate with no automatic Previous carry-over', () => {
