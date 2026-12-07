@@ -325,3 +325,37 @@ test('manual duty batch creates one named external activity and saves all rows a
   assert.equal(invalid.state, null);
   assert.equal(state.DutyRecords.length, 0);
 });
+
+test('dutyBootstrap carries old Annual Duty hours so Previous is not entered as 0 by mistake', async () => {
+  const state = seedState();
+  state.Duty.push(
+    { id: 'DUT-QA-1', version: 1, memberId: 'STU-900001', year: 2024, hours: 120 },
+    { id: 'DUT-QA-2', version: 1, memberId: 'STU-900001', year: 2025, hours: 80.5 },
+    { id: 'DUT-QA-3', version: 1, memberId: 'STU-900002', year: 2025, hours: null }
+  );
+  const transport = makeTransport(state);
+  await transport.setDemoRole('duty');
+  const boot = await transport.call({ action: 'dutyBootstrap' });
+  assert.deepEqual(boot.legacy.map(row => Object.keys(row).sort().join(',')), ['hours,memberId,year', 'hours,memberId,year'], 'only member, year and hours; blank hours skipped');
+  const before2026 = boot.legacy.filter(row => row.memberId === 'STU-900001' && row.year < 2026).reduce((sum, row) => sum + row.hours, 0);
+  assert.equal(before2026, 200.5);
+  // Why the hint matters: once a Previous row exists, SSS hours come from the ledger only.
+  assert.equal(KPT.awardEligibility(state).members.find(row => row.memberId === 'STU-900001').lifetimeDutyHours, 200.5);
+  const zeroed = KPT.copy(state);
+  zeroed.DutyPrevious.push({ id: 'P-QA', version: 1, memberId: 'STU-900001', year: 2026, hours: 0, note: '' });
+  assert.equal(KPT.awardEligibility(zeroed).members.find(row => row.memberId === 'STU-900001').lifetimeDutyHours, 0);
+});
+
+test('every admin nav key has an English and Chinese label', () => {
+  const admin = fs.readFileSync(path.join(__dirname, '..', 'src', 'admin.js'), 'utf8');
+  const i18n = fs.readFileSync(path.join(__dirname, '..', 'src', 'i18n.js'), 'utf8');
+  const navBlock = admin.slice(admin.indexOf('const nav = {'), admin.indexOf('const ocNav'));
+  const keys = [...new Set([...navBlock.matchAll(/\['([A-Za-z]+)', '/g)].map(match => match[1]))];
+  assert.ok(keys.includes('Finance'));
+  const zhStart = i18n.indexOf("'nav.Overview'", i18n.indexOf("'nav.Overview'") + 1);
+  for (const key of keys) {
+    const needle = "'nav." + key + "':";
+    assert.ok(i18n.indexOf(needle) >= 0 && i18n.indexOf(needle) < zhStart, 'missing English label for nav.' + key);
+    assert.ok(i18n.indexOf(needle, zhStart) >= 0, 'missing Chinese label for nav.' + key);
+  }
+});

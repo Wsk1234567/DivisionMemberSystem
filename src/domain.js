@@ -2131,6 +2131,9 @@
       activities: state.Activities.map(row => ({ id: row.id, name: row.name, date: row.date })),
       records: copy(state.DutyRecords),
       previous: copy(state.DutyPrevious),
+      // Annual Duty hours typed by the Secretary (old system). Read-only hint so the
+      // Duty In Charge can carry them into Previous instead of entering 0 by mistake.
+      legacy: state.Duty.filter(row => row.hours !== null && Number.isFinite(row.hours)).map(row => ({ memberId: row.memberId, year: row.year, hours: row.hours })),
       proofs: state.DutyProofs.map(row => ({ id: row.id, version: row.version, activityId: row.activityId, fileName: row.fileName, mime: row.mime, bytes: row.bytes, uploadedBy: row.uploadedBy, uploadedAt: row.uploadedAt }))
     };
   }

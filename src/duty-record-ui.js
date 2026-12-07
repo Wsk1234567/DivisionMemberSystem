@@ -178,7 +178,7 @@
     const canAttachService = !!((options && options.owner) || (options && options.admin));
     const state = {
       revision: 0,
-      members: [], activities: [], records: [], previous: [],
+      members: [], activities: [], records: [], previous: [], legacy: [],
       services: [],
       editPrev: null, editRec: null, dirty: false,
       report: null, reportMemberId: '', reportYear: String(new Date().getFullYear()),
@@ -214,6 +214,7 @@
       state.activities = data.activities || [];
       state.records = data.records || [];
       state.previous = data.previous || [];
+      state.legacy = data.legacy || [];
     }
     function load() {
       const jobs = [Promise.resolve(call({ action: 'dutyBootstrap' })).then(data => { applyProjection(data); })];
@@ -294,6 +295,52 @@
       const get = id => { const el = container.querySelector(id); return el ? String(el.value == null ? '' : el.value).trim() : ''; };
       return { memberId: get('#duty-prev-member'), year: get('#duty-prev-year'), hours: get('#duty-prev-hours'), note: get('#duty-prev-note') };
     }
+    // Old-system annual Duty hours (Secretary's Annual Duty table). Once a member has
+    // any Duty Record / Previous row, SSS hours come only from Previous + Duty Records,
+    // so these hours must be carried into Previous or they disappear from SSS.
+    function legacyInfo(memberId, year) {
+      const y = Number(year);
+      const info = { before: 0, beforeYears: [], sameYear: 0 };
+      if (!memberId || !Number.isInteger(y)) return info;
+      state.legacy.forEach(row => {
+        if (String(row.memberId) !== String(memberId)) return;
+        const hours = Number(row.hours);
+        if (!Number.isFinite(hours)) return;
+        if (Number(row.year) < y) { info.before += hours; info.beforeYears.push(Number(row.year)); }
+        else if (Number(row.year) === y) info.sameYear += hours;
+      });
+      info.before = Math.round(info.before * 100) / 100;
+      info.beforeYears.sort((a, b) => a - b);
+      return info;
+    }
+    function legacyHintHtml(memberId, year) {
+      const info = legacyInfo(memberId, year);
+      if (!memberId || (!info.before && !info.sameYear)) return '';
+      let html = '';
+      if (info.before) {
+        const span = info.beforeYears[0] === info.beforeYears[info.beforeYears.length - 1] ? String(info.beforeYears[0]) : info.beforeYears[0] + '–' + info.beforeYears[info.beforeYears.length - 1];
+        html += escape(tr('旧系统 Annual Duty 记录：' + span + ' 共 ' + formatHours(info.before) + ' 小时。Previous 应该填这个数字（除非你已核对过更准确的数字）。填 0 会让这些时数从 SSS 计算中消失。',
+          'Old Annual Duty record: ' + formatHours(info.before) + ' h in ' + span + '. Previous should normally be this number. Entering 0 removes these hours from SSS.'))
+          + ' <button type="button" class="button small" data-duty-prev-use-legacy="' + escape(String(info.before)) + '">' + escape(tr('填入 ' + formatHours(info.before) + ' 小时', 'Use ' + formatHours(info.before) + ' h')) + '</button>';
+      }
+      if (info.sameYear) {
+        html += (html ? '<br>' : '') + escape(tr('秘书在 ' + year + ' 年度也填了 ' + formatHours(info.sameYear) + ' 小时 Annual Duty。这一年的时数不算 Previous，请在下面逐条登记 Duty Record，否则不会计入 SSS。',
+          'The Secretary also entered ' + formatHours(info.sameYear) + ' h of Annual Duty for ' + year + '. That year is not Previous: log it as Duty Records below, or it will not count for SSS.'));
+      }
+      return '<div class="message warning">' + html + '</div>';
+    }
+    function refreshLegacyHint() {
+      const el = container.querySelector('#duty-prev-legacy');
+      if (!el) return;
+      const values = readPrevForm();
+      el.innerHTML = legacyHintHtml(values.memberId, values.year);
+      const hoursEl = container.querySelector('#duty-prev-hours');
+      const info = legacyInfo(values.memberId, values.year);
+      // Pre-fill only an empty field on a new entry; never overwrite what the user typed.
+      if (hoursEl && !state.editPrev && hoursEl.value === '' && info.before > 0) hoursEl.value = String(info.before);
+      const useBtn = el.querySelector('[data-duty-prev-use-legacy]');
+      if (useBtn && hoursEl) useBtn.addEventListener('click', () => { hoursEl.value = useBtn.getAttribute('data-duty-prev-use-legacy'); state.dirty = true; });
+    }
     function savePrev(btn) {
       return operate(btn, tr('保存中…', 'Saving…'), async () => {
         const values = readPrevForm();
@@ -302,6 +349,9 @@
         if (!Number.isInteger(year) || year < 2000 || year > 2100) throw new Error(tr('报表年度必须是 2000–2100 之间的整数。', 'The report year must be an integer between 2000 and 2100.'));
         const hours = Number(values.hours);
         if (values.hours === '' || !Number.isFinite(hours) || hours < 0) throw new Error(tr('小时数无效：请输入 0 或更大的数字（0 = 已确认的零结余）。', 'Invalid hours: enter 0 or more (0 = a confirmed zero).'));
+        const legacy = legacyInfo(values.memberId, year);
+        if (legacy.before > hours && !root.confirm(tr('旧系统 Annual Duty 记录显示 ' + year + ' 年之前共有 ' + formatHours(legacy.before) + ' 小时，但你填的 Previous 是 ' + formatHours(hours) + ' 小时。\n\n保存后，SSS 只会按 Previous + Duty Record 计算，少掉的时数不会再算进去。\n\n确定要保存这个较小的数字吗？',
+          'The old Annual Duty record shows ' + formatHours(legacy.before) + ' h before ' + year + ', but Previous is ' + formatHours(hours) + ' h.\n\nAfter saving, SSS counts only Previous + Duty Records, so the missing hours will no longer count.\n\nSave this lower number anyway?'))) { notice('', false); return; }
         const payload = { action: 'dutyPreviousSave', memberId: values.memberId, year, hours, note: values.note };
         if (state.editPrev) { payload.id = state.editPrev.id; payload.version = state.editPrev.version; }
         applyProjection(await call(payload));
@@ -541,10 +591,10 @@
         + '</td></tr>';
     }
     function prevSectionHtml() {
-      const f = state.editPrev || { memberId: '', year: '', hours: '', note: '' };
+      const f = state.editPrev || { memberId: '', year: state.reportYear, hours: '', note: '' };
       const rows = state.previous.map(prevRowHtml).join('');
       return '<section class="svc-step">' + stepHeading(1, tr('Previous 结余', 'Previous balance'))
-        + '<p class="hint">' + escape(tr('Previous 是从上一年带进来的时数。没有带过来就填 0，再按「添加」。留空代表还没确认，暂时不能生成个人 Duty Record。', 'Previous means hours carried over from the prior year. If there are none, enter 0 and click Add. A blank entry is unconfirmed and prevents PDF generation.')) + '</p>'
+        + '<p class="hint">' + escape(tr('Previous 是这个报表年度之前累计的全部 Duty 时数，包括旧系统 Annual Duty 的时数。选好会员后，系统会显示旧记录并预填。真的完全没有旧时数才填 0。留空代表还没确认，暂时不能生成个人 Duty Record。', 'Previous is every Duty hour before this report year, including old Annual Duty hours. After you choose a member, the old record is shown and pre-filled. Enter 0 only when there really are no earlier hours. A blank entry is unconfirmed and prevents PDF generation.')) + '</p>'
         + tableWrap([tr('会员', 'Member'), tr('报表年度', 'Year'), tr('小时', 'Hours'), tr('备注', 'Note'), tr('操作', 'Actions')], rows, tr('还没有 Previous 结余。', 'No previous-balance entries yet.'))
         + '<div id="duty-prev-form">'
         + '<div class="toolbar">'
@@ -553,6 +603,7 @@
         + labelled(tr('小时', 'Hours'), '<input id="duty-prev-hours" placeholder="0" type="number" min="0" step="any" value="' + escape(f.hours) + '">', true)
         + labelled(tr('备注', 'Note'), '<input id="duty-prev-note" type="text" maxlength="200" value="' + escape(f.note) + '">')
         + '</div>'
+        + '<div id="duty-prev-legacy">' + legacyHintHtml(f.memberId, f.year) + '</div>'
         + '<div class="toolbar">'
         + '<button type="button" class="button primary" data-duty-prev-save="1">' + escape(state.editPrev ? tr('保存修改', 'Save changes') : tr('添加', 'Add')) + '</button>'
         + (state.editPrev ? '<button type="button" class="button" data-duty-prev-cancel="1">' + escape(tr('取消编辑', 'Cancel edit')) + '</button>' : '')
@@ -649,6 +700,14 @@
       const pending = state.importPending
         ? '<div class="message">' + escape(tr('服务器仍在处理上一批导入。请勿重复提交；等页面自动更新，或一分钟后按 Reload data 核对。', 'The server is still processing the previous import. Do not submit it again. Wait for this page to update, or use Reload data after one minute.')) + '</div>'
         : '';
+      const lowPrevious = state.importMode === 'previous' ? state.importRows.filter(row => {
+        const hours = Number(row.hours);
+        return row.memberId && Number.isFinite(hours) && legacyInfo(row.memberId, row.year).before > hours;
+      }) : [];
+      const legacyWarning = lowPrevious.length
+        ? '<div class="message warning">' + escape(tr('注意：以下 ' + lowPrevious.length + ' 行的 Previous 比旧系统 Annual Duty 记录少，导入后 SSS 只会按这个较小的数字计算：', 'Warning: ' + lowPrevious.length + ' row(s) have Previous below the old Annual Duty record. After import, SSS will use the lower number:'))
+          + '<ul>' + lowPrevious.slice(0, 20).map(row => '<li>' + escape(memberName(row.memberId) + ' · ' + row.year + ' · Previous ' + formatHours(row.hours) + ' h / ' + tr('旧记录', 'old record') + ' ' + formatHours(legacyInfo(row.memberId, row.year).before) + ' h') + '</li>').join('') + '</ul></div>'
+        : '';
       if (!state.importRows.length) {
         return general + pending + '<p class="muted">' + escape(tr('选择 .xlsx 文件后会先显示预览，确认无误再导入。', 'Pick an .xlsx file to see a preview first — import only when everything looks right.')) + '</p>'
           + '<div class="toolbar"><button type="button" class="button primary" data-duty-import-commit="1" disabled>' + escape(tr('确认导入', 'Import')) + '</button></div>';
@@ -664,7 +723,7 @@
           + '<td data-label="' + escape(tr('状态', 'Status')) + '">' + escape(statusText) + (row.message ? ' — ' + escape(row.message) : '') + '</td></tr>';
       }).join('');
       const ready = !state.importPending && state.importPreviewOk && state.importRows.every(row => row.status === 'ok');
-      return general + pending + tableWrap([tr('行', 'Row'), tr('内容', 'Values'), tr('状态', 'Status')], rows, '—')
+      return general + pending + legacyWarning + tableWrap([tr('行', 'Row'), tr('内容', 'Values'), tr('状态', 'Status')], rows, '—')
         + '<div class="toolbar">'
         + '<button type="button" class="button primary" data-duty-import-commit="1"' + (ready ? '' : ' disabled') + '>' + escape(tr('确认导入', 'Import')) + '</button>'
         + '<span class="hint">' + escape(tr('状态：✓ 可导入 / 重名 / 重复 / 无效行。有错误的行不能导入。', 'Status: ✓ ready / duplicate name / duplicate row / invalid row. Rows with errors cannot be imported.')) + '</span>'
@@ -768,6 +827,14 @@
       if (rankingYear) rankingYear.addEventListener('change', () => { state.rankingYear = rankingYear.value; render(); });
       on('[data-duty-export]', btn => operate(btn, '', () => exportDutyWorkbook(btn.dataset.dutyExport === 'template')));
       on('[data-duty-prev-save]', btn => savePrev(btn));
+      ['#duty-prev-member', '#duty-prev-year'].forEach(selector => {
+        const el = container.querySelector(selector);
+        if (el) el.addEventListener('change', refreshLegacyHint);
+      });
+      const legacyBox = container.querySelector('#duty-prev-legacy');
+      const legacyUse = legacyBox && legacyBox.querySelector('[data-duty-prev-use-legacy]');
+      const legacyHours = container.querySelector('#duty-prev-hours');
+      if (legacyUse && legacyHours) legacyUse.addEventListener('click', () => { legacyHours.value = legacyUse.getAttribute('data-duty-prev-use-legacy'); state.dirty = true; });
       on('[data-duty-prev-cancel]', () => { state.editPrev = null; state.dirty = false; render(); });
       on('[data-duty-prev-edit]', btn => {
         const row = state.previous.find(item => String(item.id) === btn.getAttribute('data-duty-prev-edit'));
