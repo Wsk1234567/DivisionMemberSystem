@@ -15,6 +15,7 @@
     oc: []
   };
   const ocNav = [['Documents', 'Documents']];
+  const ownerTools = [['ConsentLetter', 'Parent Consent Letter'], ['NcoLetter', 'NCO Letter']];
   const navLabel = key => t('nav.' + key);
   const workspaceNav = mode => {
     if (mode === 'portal') return nav.portal;
@@ -25,7 +26,10 @@
     }
     if (mode === 'duty') return [['DutyRecord', 'Duty Record']];
     if (mode === 'admin' && user && !user.admin && user.oc && !user.owner && !user.treasurer) return ocNav;
-    return nav[mode] || nav.admin;
+    const base = nav[mode] || nav.admin;
+    // Letter tools are Owner-only and live in the Owner/Admin sidebar.
+    if (user && user.owner && (mode === 'owner' || mode === 'admin' || !nav[mode])) return base.concat(ownerTools);
+    return base;
   };
   const isOcOnly = () => !!(user && user.oc && !user.admin && !user.owner && !user.treasurer);
   const isDutyOnly = () => !!(user && user.dutyInCharge && !user.admin && !user.owner && !user.treasurer && !user.oc);
@@ -501,6 +505,15 @@
     }, 0);
     return host;
   }
+  function letterToolView(kind) {
+    if (!user || !user.owner) return '<div class="card"><p>Owner only.</p></div>';
+    setTimeout(() => {
+      const el = byId('letter-tool-host');
+      if (!el || !window.KPTLetterUI) return;
+      window.KPTLetterUI[kind](el, { owner: !!user.owner, members: state.Members || [], awards: state.Awards || [] });
+    }, 0);
+    return '<div id="letter-tool-host"></div>';
+  }
   let dutyWorkspace;
   function dutyRecordView() {
     const host = '<div id="duty-record-host"></div>';
@@ -866,6 +879,7 @@
       ['会员资料', 'Member records', ['Members', 'Activities', 'Exams', 'Duty', 'DutyRecord']],
       ['活动与奖励', 'Activities & awards', ['Documents', 'Promotion', 'Service', 'SpecialServiceShield', 'Awards']],
       ['财政', 'Finance', ['Finance']],
+      ['工具', 'Tools', ['ConsentLetter', 'NcoLetter']],
       ['资料与设置', 'Data & settings', ['Owner', 'Data', 'Import', 'Phase', 'Setup', 'Trash', 'Settings']]
     ];
     let html = ['Overview', 'Portal'].filter(key => allowed.has(key)).map(navButton).join('');
@@ -1543,6 +1557,8 @@
       Trash: trashView,
       Owner: ownerAccessView,
       Promotion: promotionView,
+      ConsentLetter: () => letterToolView('renderConsent'),
+      NcoLetter: () => letterToolView('renderNco'),
       Settings: settingsView,
       Portal: portalView
     };
