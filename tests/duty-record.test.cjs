@@ -541,3 +541,36 @@ test('Firestore snapshot cache never serves stale data after another writer save
   memory.set('v0', JSON.stringify(KPT.upgradeState(seedState())));
   assert.equal(store.load().DutyRecords.length, 1);
 });
+
+test('public directory shows only the SSS lifetime Duty total, never record details', () => {
+  const state = seedState();
+  // Legacy annual Duty only → sum of annual hours.
+  state.Duty.push({ id: 'D-1', version: 1, memberId: 'STU-900001', year: 2025, hours: 40.5 }, { id: 'D-2', version: 1, memberId: 'STU-900001', year: 2026, hours: 20 });
+  let pub = KPT.projectPublic(state);
+  assert.equal(pub.members[0].dutyHours, 60.5);
+  assert.equal(pub.members[1].dutyHours, 0);
+  // Once ledger rows exist → Previous balance + latest year's records, same as SSS eligibility.
+  state.DutyPrevious.push({ id: 'P-1', version: 1, memberId: 'STU-900001', year: 2026, hours: 100, note: 'SECRET_PREV_NOTE' });
+  state.DutyRecords.push({ id: 'R-1', version: 1, memberId: 'STU-900001', activityId: 'A-1', date: '2026-02-01', year: 2026, hours: 3.25, note: 'SECRET_RECORD_NOTE' });
+  pub = KPT.projectPublic(state);
+  const sss = KPT.awardEligibility(state).members.find(row => row.memberId === 'STU-900001').lifetimeDutyHours;
+  assert.equal(pub.members[0].dutyHours, 103.25);
+  assert.equal(pub.members[0].dutyHours, sss);
+  const json = JSON.stringify(pub);
+  assert.doesNotMatch(json, /SECRET_|QA Activity|000001-01-0001|2026-02-01/);
+  assert.deepEqual(Object.keys(pub.members[0]), ['name', 'sjamId', 'status', 'awards', 'dutyHours']);
+});
+
+test('Apps Script Duty saves republish the public directory so its Duty hours stay current', () => {
+  const calls = [];
+  const sandbox = { KPT, backup_: () => {}, commit_: state => calls.push(['commit', state.revision]), sync_: state => { calls.push(['sync', state.revision, KPT.projectPublic(state).members[0].dutyHours]); return { ok: true }; }, dutyWorkspaceData_: state => ({ revision: state.revision }) };
+  vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'admin', 'DutyRecords.gs'), 'utf8'), sandbox);
+  const state = seedState();
+  sandbox.dutyRecordAction_('dutyRecordSave', state, { memberId: 'STU-900001', activityId: 'A-1', date: '2026-02-01', hours: 4, note: '' }, ctx());
+  assert.deepEqual(calls.map(row => row[0]), ['commit', 'sync']);
+  assert.equal(calls[1][2], 4);
+  calls.length = 0;
+  sandbox.dutyImportCommit_(state, { mode: 'records', rows: [{ __excelRow: 2, memberId: 'STU-900002', activityName: 'Weekly Duty', date: '2026-06-15', hours: 2, note: '' }] }, ctx());
+  assert.deepEqual(calls.map(row => row[0]), ['commit', 'sync']);
+});

@@ -150,6 +150,13 @@
       .then(response => { if (!response.ok) throw new Error('The directory is temporarily unavailable.'); return response.json(); })
       .then(response => { if (response.ok) return response.data; throw new Error(response.error || 'The directory is temporarily unavailable.'); });
   }
+  // Total Duty hours only (same total as the SSS recommendation). Older published
+  // directories have no dutyHours field, so the line is simply left out.
+  function dutyLine(member) {
+    const hours = Number(member.dutyHours);
+    if (member.dutyHours == null || !Number.isFinite(hours)) return '';
+    return '<div class="duty-hours"><span>Duty hours</span><strong>' + escape(hours.toLocaleString('en-MY', { maximumFractionDigits: 2 })) + ' h</strong></div>';
+  }
   byId('search-form').addEventListener('submit', async event => {
     event.preventDefault();
     const query = byId('query').value.trim().toLowerCase();
@@ -165,7 +172,7 @@
       const members = payload.members.filter(member => mode === 'name' ? String(member.name).toLowerCase().includes(query) : String(member.sjamId).trim().toLowerCase() === query);
       byId('results-title').textContent = members.length + (members.length === 1 ? ' member found' : ' members found');
       byId('updated').textContent = payload.updatedAt ? 'Updated ' + new Date(payload.updatedAt).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' }) : '';
-      byId('results').innerHTML = members.length ? members.map(member => '<article class="card member-card"><div class="member-heading"><div><h2>' + escape(member.name) + '</h2><small>SJAM ID · ' + escape(member.sjamId || 'Not assigned') + '</small></div><span class="pill ' + (['Active', 'Graduated', 'Withdrawn'].includes(member.status) ? member.status : '') + '">' + escape(member.status) + '</span></div>' + (member.awards.length ? member.awards.map(award => '<div class="award-item"><strong>' + escape(award.name) + '</strong><div class="award-meta"><span>' + escape(award.category) + '</span><span>' + escape(award.level) + '</span><time>' + escape(award.date) + '</time></div></div>').join('') : '<div class="award-item muted">No awards recorded yet.</div>') + '</article>').join('') : '<div class="card empty" style="grid-column:1/-1"><strong>No matching member</strong>Try another spelling or check the complete SJAM ID.</div>';
+      byId('results').innerHTML = members.length ? members.map(member => '<article class="card member-card"><div class="member-heading"><div><h2>' + escape(member.name) + '</h2><small>SJAM ID · ' + escape(member.sjamId || 'Not assigned') + '</small></div><span class="pill ' + (['Active', 'Graduated', 'Withdrawn'].includes(member.status) ? member.status : '') + '">' + escape(member.status) + '</span></div>' + dutyLine(member) + (member.awards.length ? member.awards.map(award => '<div class="award-item"><strong>' + escape(award.name) + '</strong><div class="award-meta"><span>' + escape(award.category) + '</span><span>' + escape(award.level) + '</span><time>' + escape(award.date) + '</time></div></div>').join('') : '<div class="award-item muted">No awards recorded yet.</div>') + '</article>').join('') : '<div class="card empty" style="grid-column:1/-1"><strong>No matching member</strong>Try another spelling or check the complete SJAM ID.</div>';
     } catch (error) {
       byId('message').className = 'message error';
       byId('message').textContent = error.message;

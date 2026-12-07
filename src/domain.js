@@ -951,6 +951,16 @@
     });
     return finish(state, context.actor, 'Apply recommended system setup', context.now);
   }
+  // Same total the SSS recommendation uses: once a member has any Duty Record /
+  // Previous row, the latest ledger year's cumulative (Previous balance + that
+  // year's records); otherwise the legacy annual Duty hours sum.
+  function memberLifetimeDutyHours(state, memberId) {
+    const ledgerYears = [...state.DutyPrevious, ...state.DutyRecords].filter(row => row.memberId === memberId).map(row => Number(row.year)).filter(Number.isFinite);
+    const reportYear = ledgerYears.length ? Math.max(...ledgerYears) : null;
+    return reportYear == null
+      ? state.Duty.filter(row => row.memberId === memberId && row.hours !== null).reduce((total, row) => total + row.hours, 0)
+      : dutyReportBundle(state, { memberId, year: reportYear }).cumulative;
+  }
   function awardEligibility(state) {
     const years = new Set();
     state.Duty.forEach(row => years.add(row.year));
@@ -959,11 +969,7 @@
     state.Exams.forEach(row => years.add(yearOf(row.date)));
     const eligible = [];
     const members = state.Members.map(member => {
-      const ledgerYears = [...state.DutyPrevious, ...state.DutyRecords].filter(row => row.memberId === member.id).map(row => Number(row.year)).filter(Number.isFinite);
-      const reportYear = ledgerYears.length ? Math.max(...ledgerYears) : null;
-      const lifetimeDutyHours = reportYear == null
-        ? state.Duty.filter(row => row.memberId === member.id && row.hours !== null).reduce((total, row) => total + row.hours, 0)
-        : dutyReportBundle(state, { memberId: member.id, year: reportYear }).cumulative;
+      const lifetimeDutyHours = memberLifetimeDutyHours(state, member.id);
       const efficientYears = [...years].filter(year => year && summary(state, member.id, year).efficient === 'Efficient').length;
       const issued = new Set(state.Awards.filter(row => row.memberId === member.id).map(row => row.catalogId).filter(Boolean));
       state.Catalog.filter(row => row.kind === 'Award' && !row.archived && row.eligibilityMetric && !issued.has(row.id)).sort((first, second) => first.sortOrder - second.sortOrder).forEach(catalog => {
@@ -975,7 +981,7 @@
     return { eligible, members };
   }
   function projectPublic(state) {
-    return { schema: 1, revision: state.revision, updatedAt: state.updatedAt, members: state.Members.map(member => ({ name: member.name, sjamId: member.sjamId, status: member.status, awards: state.Awards.filter(award => award.memberId === member.id && !award.archived).map(award => ({ name: award.name, date: award.date, category: award.category, level: award.level })) })) };
+    return { schema: 1, revision: state.revision, updatedAt: state.updatedAt, members: state.Members.map(member => ({ name: member.name, sjamId: member.sjamId, status: member.status, awards: state.Awards.filter(award => award.memberId === member.id && !award.archived).map(award => ({ name: award.name, date: award.date, category: award.category, level: award.level })), dutyHours: Math.round(memberLifetimeDutyHours(state, member.id) * 100) / 100 })) };
   }
   function publicSearch(payload, query, mode) {
     const value = norm(query);
