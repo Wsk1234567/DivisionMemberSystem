@@ -190,9 +190,46 @@
     };
     let busy = false;
 
+    // Floating bottom-right copy of every notice (plus import progress), so the
+    // status is visible without scrolling back to the top of a long preview table.
+    let toastTimer = null;
+    function toastEl() {
+      if (typeof document === 'undefined' || !document.body) return null;
+      let el = document.getElementById('duty-toast');
+      if (!el) {
+        el = document.createElement('div');
+        el.id = 'duty-toast';
+        el.className = 'svc-toast';
+        el.setAttribute('role', 'status');
+        el.setAttribute('aria-live', 'polite');
+        el.hidden = true;
+        document.body.appendChild(el);
+      }
+      return el;
+    }
+    function showToast(message, isError) {
+      const el = toastEl();
+      if (!el) return;
+      if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+      if (!message || !container.isConnected) { el.hidden = true; return; }
+      const progress = state.importProgress;
+      el.className = 'svc-toast' + (isError ? ' error' : '');
+      el.innerHTML = (progress
+        ? '<progress max="' + progress.total + '" value="' + progress.done + '" style="display:block;width:100%;margin-bottom:.4rem"></progress>'
+          + '<strong>' + escape(progress.done + ' / ' + progress.total + tr(' 行 · 第 ', ' rows · batch ') + progress.batch + ' / ' + progress.batches + tr(' 批', '')) + '</strong><br>'
+        : '')
+        + escape(message)
+        + (progress ? '' : ' <button type="button" class="button small" data-duty-toast-close style="margin-left:.5rem">' + escape(tr('关闭', 'Close')) + '</button>');
+      el.hidden = false;
+      const close = el.querySelector('[data-duty-toast-close]');
+      if (close) close.addEventListener('click', () => { el.hidden = true; });
+      // Errors and running imports stay until replaced; other notices fade after 8 s.
+      if (!isError && !progress) toastTimer = setTimeout(() => { el.hidden = true; }, 8000);
+    }
     function notice(message, isError) {
       const el = container.querySelector('#duty-notice');
       if (el) { el.className = 'message' + (isError ? ' error' : ''); el.textContent = message || ''; }
+      showToast(message, isError);
     }
     // Local button feedback: the clicked button gets is-busy + disabled + a '…'
     // suffix, restored on completion. Errors land in #duty-notice.
@@ -578,6 +615,7 @@
               if (!state.importProgress) return;
               state.importProgress.slow = true;
               renderImportPreview();
+              notice(tr('第 ', 'Batch ') + state.importProgress.batch + ' / ' + state.importProgress.batches + tr(' 批超过 60 秒，服务器仍在处理，请继续等候，不要关闭或 reload 页面。', ' has taken over 60 seconds; the server is still working. Keep waiting and do not close or reload this page.'), false);
             }, IMPORT_SLOW_MS);
             let data;
             try {

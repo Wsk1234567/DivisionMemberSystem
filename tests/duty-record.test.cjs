@@ -137,6 +137,8 @@ test('Duty import sends large files in batches with progress and safe resume', (
   assert.match(ui, /action: 'dutyImportPreview', mode: state\.importMode, skipExisting: true/);
   assert.match(ui, /addEventListener\('beforeunload', importLeaveGuard\)/);
   assert.match(ui, /继续导入剩下/);
+  assert.match(ui, /el\.id = 'duty-toast';/, 'status + progress float bottom-right so users need not scroll up');
+  assert.match(ui, /showToast\(message, isError\)/);
   assert.doesNotMatch(ui, /Promise\.race\(\[request, deadline\]\)/, 'no 60-second race that abandons a running import');
   const admin = fs.readFileSync(path.join(__dirname, '..', 'src', 'admin.js'), 'utf8');
   assert.match(admin, /dutyWorkspace\.isImporting\(\)/, 'Reload data must not wipe a running duty import');
