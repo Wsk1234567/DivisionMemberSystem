@@ -103,7 +103,7 @@
     const service = '<a href="#service-apply" id="nav-service">Service award</a>';
     const promotion = '<a href="#promotion-apply" id="nav-promotion">NCO Promotion</a>';
     if (!session) {
-      nav.innerHTML = find + service + promotion + '<a id="login-link" class="button primary portal-login" target="_top" href="' + escape(loginHref()) + '">Login</a>';
+      nav.innerHTML = find + service + promotion + '<a id="login-link" class="portal-login staff-login" target="_top" href="' + escape(loginHref()) + '">Staff login</a>';
       bindTopLinks();
       return;
     }
@@ -133,7 +133,6 @@
     renderNavbar(loadSession());
   }
 
-  byId('search-mode').addEventListener('change', () => { byId('query').placeholder = byId('search-mode').value === 'name' ? 'Enter a name' : 'Enter the complete SJAM ID'; });
   // One directory read serves every search on this page for 5 minutes (R8).
   let publicCache = null;
   function fetchPublic() {
@@ -170,7 +169,6 @@
     event.preventDefault();
     const query = byId('query').value.trim().toLowerCase();
     if (!query) return;
-    const mode = byId('search-mode').value;
     const button = byId('search-button');
     button.disabled = true;
     button.textContent = 'Searching…';
@@ -178,7 +176,9 @@
     try {
       const payload = await fetchPublic();
       if (!payload || !Array.isArray(payload.members)) throw new Error('The directory returned an invalid response.');
-      const members = payload.members.filter(member => mode === 'name' ? String(member.name).toLowerCase().includes(query) : String(member.sjamId).trim().toLowerCase() === query);
+      // One box (U38): an exact SJAM ID wins; otherwise names match partly.
+      const byId_ = payload.members.filter(member => String(member.sjamId || '').trim().toLowerCase() === query);
+      const members = byId_.length ? byId_ : payload.members.filter(member => String(member.name).toLowerCase().includes(query));
       byId('results-title').textContent = members.length + (members.length === 1 ? ' member found' : ' members found');
       byId('updated').textContent = payload.updatedAt ? 'Updated ' + new Date(payload.updatedAt).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' }) : '';
       byId('results').innerHTML = members.length ? members.map(member => '<article class="card member-card"><div class="member-heading"><div><h2>' + escape(member.name) + '</h2><small>SJAM ID · ' + escape(member.sjamId || 'Not assigned') + '</small></div><span class="pill ' + (['Active', 'Graduated', 'Withdrawn'].includes(member.status) ? member.status : '') + '">' + escape(member.status) + '</span></div>' + dutyLine(member) + (member.awards.length ? member.awards.map(award => '<div class="award-item"><strong>' + escape(award.name) + '</strong><div class="award-meta"><span>' + escape(award.category) + '</span><span>' + escape(award.level) + '</span><time>' + escape(award.date) + '</time></div></div>').join('') : '<div class="award-item muted">No awards recorded yet.</div>') + '</article>').join('') : '<div class="card empty" style="grid-column:1/-1"><strong>No matching member</strong>Try another spelling or check the complete SJAM ID.</div>';

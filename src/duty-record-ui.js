@@ -58,13 +58,13 @@
   const IMPORT_COLUMNS = {
     records: [
       { field: 'activity', names: ['活动', 'activity'], required: true },
-      { field: 'member', names: ['会员', 'member'], required: true },
+      { field: 'member', names: ['学员', '会员', 'member'], required: true },
       { field: 'date', names: ['日期', 'date'], required: true },
       { field: 'hours', names: ['小时', 'hours'], required: true },
       { field: 'note', names: ['备注', 'note'], required: false }
     ],
     previous: [
-      { field: 'member', names: ['会员', 'member'], required: true },
+      { field: 'member', names: ['学员', '会员', 'member'], required: true },
       { field: 'year', names: ['报表年度', 'report year', '年度', 'year'], required: true },
       { field: 'hours', names: ['小时', 'hours'], required: true },
       { field: 'note', names: ['备注', 'note'], required: false }
@@ -176,6 +176,7 @@
 
   // ---------- Workspace ----------
   function renderDutyWorkspace(container, api, options) {
+    if (root.KPTI18n && root.KPTI18n.moduleLang) lang = root.KPTI18n.moduleLang('zh');
     const call = (api && api.call) || (root.KPTTransport && root.KPTTransport.call);
     if (!container || typeof call !== 'function') return null;
     const canAttachService = !!((options && options.owner) || (options && options.admin));
@@ -295,7 +296,7 @@
         + escape(item.label) + '</option>')).join('');
     }
     function memberOptions(selected) {
-      return optionList(state.members.map(m => ({ value: m.id, label: memberOptionLabel(m) })), selected, tr('（选择会员）', '(choose a member)'));
+      return optionList(state.members.map(m => ({ value: m.id, label: memberOptionLabel(m) })), selected, tr('（选择学员）', '(choose a member)'));
     }
     // Activities that already appear in duty records come first.
     function orderedActivities() {
@@ -384,7 +385,7 @@
     function savePrev(btn) {
       return operate(btn, tr('保存中…', 'Saving…'), async () => {
         const values = readPrevForm();
-        if (!values.memberId) throw new Error(tr('请先选择会员。', 'Choose a member first.'));
+        if (!values.memberId) throw new Error(tr('请先选择学员。', 'Choose a member first.'));
         const year = Number(values.year);
         if (!Number.isInteger(year) || year < 2000 || year > 2100) throw new Error(tr('报表年度必须是 2000–2100 之间的整数。', 'The report year must be an integer between 2000 and 2100.'));
         const hours = Number(values.hours);
@@ -419,8 +420,8 @@
     }
     function dutyEntryRow() {
       return '<div class="toolbar" data-duty-entry>'
-        + labelled(tr('学员', 'Cadet'), '<select data-duty-field="member">' + memberOptions('') + '</select>', true)
-        + labelled(tr('活动名称', 'Activity name'), '<input data-duty-field="activity" maxlength="200" placeholder="' + escape(tr('例如：外校运动会', 'e.g. Inter-school Sports Day')) + '">', true)
+        + labelled(tr('学员', 'Member'), '<select data-duty-field="member">' + memberOptions('') + '</select>', true)
+        + labelled(tr('活动名称', 'Activity name'), '<input data-duty-field="activity" list="duty-activity-names" maxlength="200" autocomplete="off" placeholder="' + escape(tr('打字搜寻已有活动，或输入新活动', 'Type to pick an existing activity, or a new one')) + '">', true)
         + labelled(tr('值勤日期', 'Duty date'), '<input data-duty-field="date" type="date">', true)
         + labelled(tr('时数', 'Hours'), '<input data-duty-field="hours" type="number" min="0" max="24" step="any" placeholder="3.5">', true)
         + labelled(tr('备注', 'Note'), '<input data-duty-field="note" maxlength="200">')
@@ -441,7 +442,7 @@
         }
         const get = key => container.querySelector('#duty-rec-' + key).value.trim();
         const values = { memberId: get('member'), activityId: get('activity'), date: get('date'), hours: get('hours'), note: get('note') };
-        if (!values.memberId) throw new Error(tr('请先选择会员。', 'Choose a member first.'));
+        if (!values.memberId) throw new Error(tr('请先选择学员。', 'Choose a member first.'));
         if (!values.activityId) throw new Error(tr('请先选择活动。', 'Choose an activity first.'));
         if (!isRealDate(values.date)) throw new Error(tr('请输入真实存在的 YYYY-MM-DD 日期。', 'Enter a real YYYY-MM-DD date.'));
         const hours = Number(values.hours);
@@ -473,7 +474,7 @@
         const yearEl = container.querySelector('#duty-report-year');
         const memberId = memberEl ? String(memberEl.value || '') : '';
         const year = yearEl ? Number(yearEl.value) : NaN;
-        if (!memberId) throw new Error(tr('请先选择会员。', 'Choose a member first.'));
+        if (!memberId) throw new Error(tr('请先选择学员。', 'Choose a member first.'));
         if (!Number.isInteger(year) || year < 2000 || year > 2100) throw new Error(tr('请先选择报表年度。', 'Choose a report year first.'));
         state.reportMemberId = memberId;
         state.reportYear = String(year);
@@ -654,7 +655,7 @@
     }
     function prevRowHtml(row) {
       return '<tr>'
-        + '<td data-label="' + escape(tr('会员', 'Member')) + '">' + escape(memberName(row.memberId)) + '</td>'
+        + '<td data-label="' + escape(tr('学员', 'Member')) + '">' + escape(memberName(row.memberId)) + '</td>'
         + '<td data-label="' + escape(tr('报表年度', 'Year')) + '" class="svc-num">' + escape(String(row.year)) + '</td>'
         + '<td data-label="' + escape(tr('小时', 'Hours')) + '" class="svc-num">' + escape(formatHours(row.hours)) + '</td>'
         + '<td data-label="' + escape(tr('备注', 'Note')) + '">' + escape(row.note || '') + '</td>'
@@ -666,12 +667,12 @@
     function prevSectionHtml() {
       const f = state.editPrev || { memberId: '', year: state.reportYear, hours: '', note: '' };
       const rows = state.previous.map(prevRowHtml).join('');
-      return '<section class="svc-step">' + stepHeading(1, tr('Previous 结余', 'Previous balance'))
-        + '<p class="hint">' + escape(tr('Previous 是这个报表年度之前累计的全部 Duty 时数，包括旧系统 Annual Duty 的时数。选好会员后，系统会显示旧记录并预填。真的完全没有旧时数才填 0。留空代表还没确认，暂时不能生成个人 Duty Record。', 'Previous is every Duty hour before this report year, including old Annual Duty hours. After you choose a member, the old record is shown and pre-filled. Enter 0 only when there really are no earlier hours. A blank entry is unconfirmed and prevents PDF generation.')) + '</p>'
-        + tableWrap([tr('会员', 'Member'), tr('报表年度', 'Year'), tr('小时', 'Hours'), tr('备注', 'Note'), tr('操作', 'Actions')], rows, tr('还没有 Previous 结余。', 'No previous-balance entries yet.'))
+      return '<section class="svc-step">' + stepHeading(1, tr('旧时数（Previous，开始用系统之前）', 'Earlier hours (Previous, before using this system)'))
+        + '<p class="hint">' + escape(tr('例子：2026 年才开始用这个系统，之前一共做了 120 小时 Duty，就在 2026 年填 120。' + 'Previous 是这个报表年度之前累计的全部 Duty 时数，包括旧系统 Annual Duty 的时数。选好学员后，系统会显示旧记录并预填。真的完全没有旧时数才填 0。留空代表还没确认，暂时不能生成个人 Duty Record。', 'Example: you started using this system in 2026 and had done 120 Duty hours before that, so enter 120 for 2026. ' + 'Previous is every Duty hour before this report year, including old Annual Duty hours. After you choose a member, the old record is shown and pre-filled. Enter 0 only when there really are no earlier hours. A blank entry is unconfirmed and prevents PDF generation.')) + '</p>'
+        + tableWrap([tr('学员', 'Member'), tr('报表年度', 'Year'), tr('小时', 'Hours'), tr('备注', 'Note'), tr('操作', 'Actions')], rows, tr('还没有 Previous 结余。', 'No previous-balance entries yet.'))
         + '<div id="duty-prev-form">'
         + '<div class="toolbar">'
-        + labelled(tr('会员', 'Member'), '<select id="duty-prev-member">' + memberOptions(f.memberId) + '</select>', true)
+        + labelled(tr('学员', 'Member'), '<select id="duty-prev-member">' + memberOptions(f.memberId) + '</select>', true)
         + labelled(tr('报表年度', 'Year'), '<input id="duty-prev-year" type="number" min="2000" max="2100" step="1" value="' + escape(f.year) + '">', true)
         + labelled(tr('小时', 'Hours'), '<input id="duty-prev-hours" placeholder="0" type="number" min="0" step="any" value="' + escape(f.hours) + '">', true)
         + labelled(tr('备注', 'Note'), '<input id="duty-prev-note" type="text" maxlength="200" value="' + escape(f.note) + '">')
@@ -686,7 +687,7 @@
       return '<tr>'
         + '<td data-label="' + escape(tr('日期', 'Date')) + '">' + escape(row.date || '') + '</td>'
         + '<td data-label="' + escape(tr('活动', 'Activity')) + '">' + escape(activityName(row.activityId)) + '</td>'
-        + '<td data-label="' + escape(tr('会员', 'Member')) + '">' + escape(memberName(row.memberId)) + '</td>'
+        + '<td data-label="' + escape(tr('学员', 'Member')) + '">' + escape(memberName(row.memberId)) + '</td>'
         + '<td data-label="' + escape(tr('小时', 'Hours')) + '" class="svc-num">' + escape(formatHours(row.hours)) + '</td>'
         + '<td data-label="' + escape(tr('备注', 'Note')) + '">' + escape(row.note || '') + '</td>'
         + '<td data-label="' + escape(tr('操作', 'Actions')) + '">'
@@ -699,13 +700,14 @@
       const rows = state.records.map(recRowHtml).join('');
       return '<section class="svc-step">' + stepHeading(2, tr('手动登记 Duty Hours', 'Log Duty Hours manually'))
         + '<p class="hint">' + escape(tr('记录谁在哪一天参加哪一场 Duty、做了几小时。例如：陈美玲在校运会值勤 3.5 小时。已经用 Excel 导入的记录会显示在这里，无需再填。', 'Record who did duty, at which event, on what date, and for how many hours. For example: Tan Mei Ling worked 3.5 hours at Sports Day. Imported Excel entries appear here too.')) + '</p>'
-        + tableWrap([tr('日期', 'Date'), tr('活动', 'Activity'), tr('会员', 'Member'), tr('小时', 'Hours'), tr('备注', 'Note'), tr('操作', 'Actions')], rows, tr('还没有登记任何 Duty Hours。', 'No duty records yet.'))
+        + tableWrap([tr('日期', 'Date'), tr('活动', 'Activity'), tr('学员', 'Member'), tr('小时', 'Hours'), tr('备注', 'Note'), tr('操作', 'Actions')], rows, tr('还没有登记任何 Duty Hours。', 'No duty records yet.'))
+        + '<datalist id="duty-activity-names">' + Array.from(new Set(orderedActivities().map(a => a.name).filter(Boolean))).map(name => '<option value="' + escape(name) + '"></option>').join('') + '</datalist>'
         + '<div id="duty-rec-form">'
         + (!state.editRec ? '<div id="duty-entry-list">' + dutyEntryRow() + '</div><div class="toolbar">'
           + '<button type="button" class="button" data-duty-add-row>' + escape(tr('加一行', 'Add row')) + '</button>'
           + '<button type="button" class="button primary" data-duty-rec-save>' + escape(tr('一次提交', 'Submit all rows')) + '</button>'
           + '</div>' : '<div class="toolbar">'
-        + labelled(tr('会员', 'Member'), '<select id="duty-rec-member">' + memberOptions(f.memberId) + '</select>', true)
+        + labelled(tr('学员', 'Member'), '<select id="duty-rec-member">' + memberOptions(f.memberId) + '</select>', true)
         + labelled(tr('活动', 'Activity'), '<select id="duty-rec-activity">' + activityOptions(f.activityId) + '</select>', true)
         + labelled(tr('日期', 'Date'), '<input id="duty-rec-date" type="date" value="' + escape(f.date) + '">', true)
         + labelled(tr('小时', 'Hours'), '<input id="duty-rec-hours" type="number" min="0" max="24" step="any" value="' + escape(f.hours) + '">', true)
@@ -757,12 +759,12 @@
             + '<p class="hint">' + escape(tr('生成的 Duty PDF 会附入选中的 Service 申请；手工上传的旧附件仍会保留。', 'The generated Duty PDF is attached to the chosen Service application; old manually uploaded attachments are kept.')) + '</p>';
         }
       } else {
-        summary = '<p class="muted">' + escape(tr('选择会员和年度后载入报表。', 'Pick a member and a year, then load the report.')) + '</p>';
+        summary = '<p class="muted">' + escape(tr('选择学员和年度后载入报表。', 'Pick a member and a year, then load the report.')) + '</p>';
       }
       return '<section class="svc-step">' + stepHeading(3, tr('生成个人 Duty Record', 'Generate a personal Duty Record'))
         + '<p class="hint">' + escape(tr('选学员和年份，查看当年的值勤记录和 Previous。可预览 PDF，或下载申请用的文件。', 'Choose a cadet and year to review duty entries and Previous hours, preview the PDF, or download the application files.')) + '</p>'
         + '<div class="toolbar">'
-        + labelled(tr('会员', 'Member'), '<select id="duty-report-member">' + memberOptions(state.reportMemberId) + '</select>', true)
+        + labelled(tr('学员', 'Member'), '<select id="duty-report-member">' + memberOptions(state.reportMemberId) + '</select>', true)
         + labelled(tr('报表年度', 'Year'), '<select id="duty-report-year">' + optionList(reportYearOptions().map(y => ({ value: y, label: y })), state.reportYear, tr('（选择年度）', '(choose a year)')) + '</select>', true)
         + '<button type="button" class="button primary" data-duty-report-load="1">' + escape(tr('载入', 'Load')) + '</button>'
         + '</div>'
@@ -832,8 +834,8 @@
       return '<section class="svc-step"><h3>' + escape(tr('勤务时数排名', 'Duty Hours Ranking')) + '</h3>'
         + '<div class="toolbar">' + labelled(tr('年度', 'Year'), '<select id="duty-ranking-year">' + optionList(reportYearOptions().map(value => ({ value, label: value })), state.rankingYear) + '</select>') + '</div>'
         + '<p class="hint">' + escape(tr('按本年度已录入的勤务时数排名。Previous 和秘书填写的年度时数另计。', 'Ranked by logged hours for the selected year. Previous and Secretary-entered annual totals are separate.')) + '</p>'
-        + '<p><strong>' + rows.length + '</strong> ' + escape(tr('位学员 · 合计', 'cadets · total')) + ' <strong>' + formatHours(sum) + ' h</strong></p>'
-        + (rows.length ? '<div class="table-wrap"><table><thead><tr>' + [tr('排名', 'Rank'), tr('学员', 'Cadet'), tr('勤务次数', 'Duty entries'), tr('时数', 'Hours')].map(label => '<th scope="col">' + escape(label) + '</th>').join('')
+        + '<p><strong>' + rows.length + '</strong> ' + escape(tr('位学员 · 合计', 'members · total')) + ' <strong>' + formatHours(sum) + ' h</strong></p>'
+        + (rows.length ? '<div class="table-wrap"><table><thead><tr>' + [tr('排名', 'Rank'), tr('学员', 'Member'), tr('勤务次数', 'Duty entries'), tr('时数', 'Hours')].map(label => '<th scope="col">' + escape(label) + '</th>').join('')
           + '</tr></thead><tbody>' + rows.map(row => '<tr><td>' + row.rank + '</td><td>' + escape(memberName(row.memberId)) + '</td><td>' + row.count + '</td><td><strong>' + formatHours(row.hours) + '</strong></td></tr>').join('')
           + '</tbody></table></div>' : '<p class="muted">' + escape(tr('这个年度还没有勤务记录。可先到「导入导出」上传 Excel。', 'No duty records for this year. Upload an Excel file under Import & export.')) + '</p>') + '</section>';
     }
@@ -896,6 +898,7 @@
     function bind() {
       container.querySelectorAll('[data-duty-lang]').forEach(btn => btn.addEventListener('click', () => {
         lang = lang === 'zh' ? 'en' : 'zh';
+        if (root.KPTI18n && root.KPTI18n.setLangFromModule) root.KPTI18n.setLangFromModule(lang);
         render();
       }));
       const on = (selector, handler) => container.querySelectorAll(selector).forEach(btn => btn.addEventListener('click', () => handler(btn)));

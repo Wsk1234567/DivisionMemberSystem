@@ -681,8 +681,19 @@
   function toggleLang() {
     return setLang(getLang() === 'zh' ? 'en' : 'zh');
   }
+  function hasChoice() {
+    try { return !!localStorage.getItem(STORAGE_KEY); } catch (error) { return false; }
+  }
+  // One language setting for the whole admin: modules (Duty Record, Service) start from it and
+  // their own EN/中 buttons change it too. Before anyone chooses, each module keeps its old default.
+  function moduleLang(fallback) { return hasChoice() ? getLang() : fallback; }
+  function setLangFromModule(lang) {
+    const value = setLang(lang);
+    try { root.dispatchEvent(new CustomEvent('kpt-lang-change', { detail: { lang: value } })); } catch (error) { /* ignore */ }
+    return value;
+  }
   root.KPTLang = getLang();
   document.documentElement.lang = root.KPTLang === 'zh' ? 'zh-Hans' : 'en';
-  root.KPTI18n = { t, getLang, setLang, toggleLang, dict };
+  root.KPTI18n = { t, getLang, setLang, toggleLang, hasChoice, moduleLang, setLangFromModule, dict };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.KPTI18n;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

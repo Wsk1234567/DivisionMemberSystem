@@ -10,7 +10,7 @@
     <a href="#member-search">Find Member</a>
     <a href="#service-apply">Service award</a>
     <a href="#promotion-apply">NCO Promotion</a>
-    <a id="login-link" class="button primary portal-login" href="#">Login</a>
+    <a id="login-link" class="portal-login staff-login" href="#">Staff login</a>
   </nav>
 </header>
 <main class="container" id="main">
@@ -18,21 +18,20 @@
   <div>
     <div class="eyebrow">St. John Ambulance of Malaysia</div>
     <h1>TCCD division<br>member system</h1>
-    <p>Search members and awards in the public directory. Signed-in staff can open Treasurer Work for event finance, or Admin Work for member records.</p>
+    <p>For TCCD members: check your awards and Duty hours, apply for a Service award, or apply for NCO Promotion.</p>
   </div>
   <aside class="hero-note">
-    <strong>Two workspaces, one division.</strong>
-    <p>Treasurer Work uses orange. Admin Work keeps the classic red-brown. Access is granted by the Owner.</p>
+    <strong>What you can do here</strong>
+    <p><a href="#member-search">Find your awards &amp; Duty hours</a><br><a href="#service-teaser">Apply for a Service award</a><br><a href="#promotion-teaser">Apply for NCO Promotion</a></p>
   </aside>
 </section>
 <section class="card search-card" id="member-search" aria-labelledby="search-title">
   <h2 id="search-title">Find a member</h2>
   <form id="search-form" class="search-grid">
-    <div class="field"><label for="search-mode">Search by</label><select id="search-mode"><option value="name">Name</option><option value="sjamId">SJAM ID</option></select></div>
-    <div class="field"><label for="query">Member name or SJAM ID</label><input id="query" type="search" placeholder="Enter a name" maxlength="100" required autocomplete="off"></div>
+    <div class="field search-wide"><label for="query">Name or SJAM ID</label><input id="query" type="search" placeholder="Type a name, or the full SJAM ID" maxlength="100" required autocomplete="off"></div>
     <button class="button primary" type="submit" id="search-button">Search members</button>
   </form>
-  <p class="hint">Names support partial matches. Enter the complete SJAM ID for an exact match.</p>
+  <p class="hint">Part of a name is enough. A complete SJAM ID finds that one member.</p>
 </section>
 <div id="message" class="message" role="status" aria-live="polite"></div>
 <div class="section-heading"><h2 id="results-title" tabindex="-1">Member records</h2><small id="updated"></small></div>

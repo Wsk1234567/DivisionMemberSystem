@@ -91,6 +91,8 @@
     { title: '奖项、权限、备份与正式使用', owner: 'Owner', goal: '完成最后检查，再放入真实完整资料。', steps: ['整理 Awards，并检查公开页面没有 IC、证书编号或内部备注。', '确认 Owner 与 Secretary 权限，以及每日 Backup。', '完成手机、Excel 导入、同步失败和恢复测试后正式使用。'] }
   ];
   const icon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h4"/></svg>';
+  const navIcons = {"Overview": "<path d=\"M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z\"/>", "Portal": "<path d=\"M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z\"/>", "Members": "<circle cx=\"12\" cy=\"8\" r=\"3.5\"/><path d=\"M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5\"/>", "Activities": "<rect x=\"4\" y=\"4\" width=\"16\" height=\"16\" rx=\"3\"/><path d=\"M8 12l2.5 2.5L16 9\"/>", "Exams": "<path d=\"M7 3h7l4 4v14H7z\"/><path d=\"M14 3v4h4M10 13h5M10 17h5\"/>", "Duty": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M12 8v4l3 2\"/>", "DutyRecord": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M12 8v4l3 2\"/><path d=\"M4 4l2 2\"/>", "Documents": "<rect x=\"4\" y=\"5\" width=\"16\" height=\"15\" rx=\"2\"/><path d=\"M4 10h16M9 3v4M15 3v4\"/>", "Promotion": "<path d=\"M6 14l6-5 6 5M6 19l6-5 6 5\"/>", "Service": "<path d=\"M12 4l2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z\"/>", "SpecialServiceShield": "<path d=\"M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z\"/>", "Awards": "<circle cx=\"12\" cy=\"9\" r=\"5\"/><path d=\"M9 13.5L7.5 21l4.5-2.5 4.5 2.5-1.5-7.5\"/>", "Finance": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M14.5 9.5c-.5-1-1.4-1.5-2.5-1.5-1.5 0-2.5.8-2.5 2 0 2.8 5 1.4 5 4 0 1.2-1.1 2-2.5 2-1.2 0-2.1-.5-2.6-1.5M12 6.5V8M12 16v1.5\"/>", "ConsentLetter": "<rect x=\"3.5\" y=\"6\" width=\"17\" height=\"12\" rx=\"2\"/><path d=\"M4 7l8 6 8-6\"/>", "NcoLetter": "<rect x=\"3.5\" y=\"6\" width=\"17\" height=\"12\" rx=\"2\"/><path d=\"M4 7l8 6 8-6\"/>", "Owner": "<circle cx=\"8\" cy=\"12\" r=\"3.5\"/><path d=\"M11.5 12H20M17 12v3M20 12v2\"/>", "Data": "<path d=\"M5 20V10M10 20V5M15 20v-7M20 20V8\"/>", "Import": "<path d=\"M12 4v11M8 11l4 4 4-4M5 20h14\"/>", "Phase": "<path d=\"M6 21V4M6 4h11l-2 4 2 4H6\"/>", "Setup": "<path d=\"M5 7h14M5 12h14M5 17h14\"/><circle cx=\"9\" cy=\"7\" r=\"1.6\"/><circle cx=\"15\" cy=\"12\" r=\"1.6\"/><circle cx=\"8\" cy=\"17\" r=\"1.6\"/>", "Trash": "<path d=\"M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13\"/>", "Settings": "<circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8\"/>", "Telegram": "<path d=\"M20 5L3.5 11.5l5 1.8L18 7.5l-7.5 7v4.5l3-3 4 3z\"/>", "Lang": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M4 12h16M12 4c2.5 2.5 2.5 13.5 0 16M12 4c-2.5 2.5-2.5 13.5 0 16\"/>"};
+  const iconFor = key => navIcons[key] ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + navIcons[key] + '</svg>' : icon;
   const memberOptions = () => state.Members.map(row => [row.id, row.name + ' · ' + (row.sjamId || row.id)]);
   const standardOptions = (values, current) => ['', ...values, ...(current && !values.includes(current) ? [[current, current + ' (Legacy)']] : [])];
   const examOptions = () => {
@@ -850,7 +852,9 @@
     if (user.owner || user.admin) items.push(['admin', 'Admin Work']);
     if (user.owner) items.push(['owner', 'Owner']);
     if (items.length < 2) return '';
-    return '<div class="mode-switcher" role="navigation" aria-label="Workspace">' + items.map(([mode, label]) => '<button type="button" class="button small' + (workspaceMode === mode ? ' primary' : '') + '" data-action="setMode" data-id="' + mode + '">' + escape(label) + '</button>').join('') + '</div>';
+    // One compact "Workspace" menu instead of a row of big buttons (U1).
+    const current = items.find(([mode]) => mode === workspaceMode) || [workspaceMode, modeLabel(workspaceMode)];
+    return '<div class="mode-switcher mode-menu" role="navigation" aria-label="Workspace"><button type="button" class="button small mode-current" data-action="toggleModeMenu" aria-haspopup="true" aria-expanded="false"><span class="mode-caption">' + escape(langLabel('Workspace', '工作区')) + '</span> ' + escape(current[1]) + ' ▾</button><div class="mode-menu-list" role="menu" hidden>' + items.map(([mode, label]) => '<button type="button" role="menuitem" class="mode-item' + (workspaceMode === mode ? ' active' : '') + '" data-action="setMode" data-id="' + mode + '"' + (workspaceMode === mode ? ' aria-current="true"' : '') + '>' + escape(label) + '</button>').join('') + '</div></div>';
   }
   function modeLabel(mode) {
     if (mode === 'portal') return t('mode.Home');
@@ -882,9 +886,13 @@
     const allowed = new Set(workspaceNav(workspaceMode).map(([key]) => key));
     const navButton = key => {
       const text = key === 'Documents' && openDocPackageId ? t('nav.AllActivities') : navLabel(key);
-      return '<button type="button" data-nav="' + key + '">' + icon + escape(text) + '</button>';
+      return '<button type="button" data-nav="' + key + '">' + iconFor(key) + escape(text) + '</button>';
     };
-    const groups = [
+    const groups = workspaceMode === 'owner' ? [
+      ['申请', 'Applications', ['Promotion', 'Service', 'SpecialServiceShield']],
+      ['工具', 'Tools', ['ConsentLetter', 'NcoLetter']],
+      ['系统', 'System', ['Owner', 'Settings']]
+    ] : [
       ['会员资料', 'Member records', ['Members', 'Activities', 'Exams', 'Duty', 'DutyRecord']],
       ['活动与奖励', 'Activities & awards', ['Documents', 'Promotion', 'Service', 'SpecialServiceShield', 'Awards']],
       ['财政', 'Finance', ['Finance']],
@@ -899,7 +907,7 @@
       const badge = allowed.has('Service') && keys.includes('Service') ? '<span id="service-group-badge" class="hub-badge" hidden></span>' : '';
       if (workspaceMode === 'admin') {
         const id = 'nav-section-' + keys[0];
-        const expanded = navGroups[id] ?? keys[0] !== 'Owner';
+        const expanded = navGroups[id] ?? true;
         html += '<div class="nav-group"><button type="button" class="nav-group-toggle" aria-expanded="' + expanded + '" aria-controls="' + id + '">' + label + badge + '</button><div class="nav-group-links" id="' + id + '">' + links + '</div></div>';
         return;
       }
@@ -914,14 +922,27 @@
         }).join('');
       }
     }
-    html += '<button type="button" data-action="telegramSettings">' + icon + 'Telegram</button>';
-    html += '<button type="button" data-action="toggleLang" style="margin-top:auto">' + icon + (lang === 'zh' ? 'EN' : '中') + '</button>';
     byId('navigation').innerHTML = html;
+    renderAccountTools();
     serviceRefreshBadge();
     document.querySelectorAll('[data-package]').forEach(element => {
       element.classList.toggle('active', !!openDocPackageId && element.dataset.package === openDocPackageId);
     });
   }
+  // Language + Telegram live with the account (bottom of the sidebar), not as pages.
+  function renderAccountTools() {
+    const host = byId('account-tools');
+    if (!host) return;
+    const lang = (window.KPTI18n && window.KPTI18n.getLang()) || 'en';
+    host.innerHTML = '<button type="button" class="account-tool" data-action="toggleLang" title="Language / 语言">' + iconFor('Lang') + '<span class="lang-pair"><b' + (lang === 'en' ? ' class="on"' : '') + '>EN</b> · <b' + (lang === 'zh' ? ' class="on"' : '') + '>中</b></span></button>'
+      + '<button type="button" class="account-tool" data-action="telegramSettings">' + iconFor('Telegram') + '<span>Telegram</span></button>';
+  }
+  window.addEventListener('kpt-lang-change', () => {
+    if (document.body.dataset.mode === 'hub') return;
+    renderNavigation();
+    const title = byId('page-title');
+    if (title && view && navLabel(view) && !String(navLabel(view)).startsWith('nav.')) title.textContent = navLabel(view);
+  });
   function applyWorkspaceTheme() {
     document.body.dataset.mode = workspaceMode !== 'duty' && (isOcOnly() || workspaceMode === 'oc') ? 'oc' : workspaceMode;
   }
@@ -1005,7 +1026,7 @@
       const progress = docProgress(pkg);
       return '<div class="activity-line"><div><strong>' + escape(pkg.activityType + ' (' + pkg.year + ')') + '</strong><small>' + escape((pkg.eventDate || 'Date TBC') + ' · ' + (progress.total ? progress.approved + '/' + progress.total + ' approved' : pkg.status)) + '</small></div>' + button('Open', 'docOpen', pkg.id) + '</div>';
     }).join('') + '</div></section>' : '';
-    return '<p class="page-intro">Your division’s records, connected in one place. Select a year to review annual participation and efficiency.</p><div class="metrics">' + metrics.map(([label, value, caption]) => '<div class="metric"><div class="label">' + label + '</div><div class="value">' + value + '</div><small>' + caption + '</small></div>').join('') + '</div><div class="grid-two"><section class="card"><div class="section-heading" style="margin-top:0"><h2>Recent activities</h2>' + button('Manage', 'navigate', 'Activities') + '</div>' + (activities.length ? activities.map(row => '<div class="activity-line"><div><strong>' + escape(row.name) + '</strong><small>' + escape(row.date + ' · ' + row.tags.join(' / ')) + '</small></div>' + button('Attendance', 'attendance', row.id) + '</div>').join('') : '<p class="muted">No activities recorded for this year.</p>') + '</section><section class="card"><h2>Annual efficiency</h2><p class="muted">All conditions must be met within ' + year() + '.</p><ul class="rule-list"><li><span>Duty service</span><strong>≥ 60 hours</strong></li><li><span>DIM participation</span><strong>≥ 12 activities</strong></li><li><span>Inspection</span><strong>Participated</strong></li><li><span>Examination</span><strong>Participated</strong></li></ul><p class="inline-help">Pass or Fail both count as participation. Absent does not. Pending results count only when participation is confirmed.</p></section></div>' + packageCard + '<section class="card" style="margin-top:24px"><h2>Recent changes</h2>' + table(['When', 'Administrator', 'Change'], (state.audit || []).slice(-5).reverse().map(row => [escape(new Date(row.at).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' })), escape(row.actor), escape(row.action)])) + '</section>';
+    return '<p class="page-intro">Your division’s records, connected in one place. Select a year to review annual participation and efficiency.</p><div class="metrics">' + metrics.map(([label, value, caption]) => '<div class="metric"><div class="label">' + label + '</div><div class="value">' + value + '</div><small>' + caption + '</small></div>').join('') + '</div><div class="grid-two"><section class="card"><div class="section-heading" style="margin-top:0"><h2>Recent activities</h2>' + button('Manage', 'navigate', 'Activities') + '</div>' + (activities.length ? activities.map(row => '<div class="activity-line"><div><strong>' + escape(row.name) + '</strong><small>' + escape(row.date + ' · ' + row.tags.join(' / ')) + '</small></div>' + button('Attendance', 'attendance', row.id) + '</div>').join('') : '<p class="muted">No activities recorded for this year.</p>') + '</section><section class="card"><div class="section-heading" style="margin-top:0"><h2>Efficient ' + year() + '</h2>' + button('See list', 'navigate', 'Data') + '</div><div class="eff-counts">' + [['Efficient', 'Efficient'], ['Pending', 'Pending'], ['Not efficient', 'Fail']].map(([label, tone]) => '<div class="eff-count"><span class="pill ' + tone + '">' + label + '</span><strong>' + summaries.filter(row => row.efficient === label).length + '</strong></div>').join('') + '</div><details class="rule-details"><summary>' + escape(langLabel('Rules', '条件')) + '</summary><p class="muted">All conditions must be met within ' + year() + '.</p><ul class="rule-list"><li><span>Duty service</span><strong>≥ 60 hours</strong></li><li><span>DIM participation</span><strong>≥ 12 activities</strong></li><li><span>Inspection</span><strong>Participated</strong></li><li><span>Examination</span><strong>Participated</strong></li></ul><p class="inline-help">Pass or Fail both count as participation. Absent does not. Pending results count only when participation is confirmed.</p></details></section></div>' + packageCard + '<section class="card" style="margin-top:24px"><h2>Recent changes</h2>' + table(['When', 'Administrator', 'Change'], (state.audit || []).slice(-5).reverse().map(row => [escape(new Date(row.at).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' })), escape(row.actor), escape(row.action)])) + '</section>';
   }
   function phaseView() {
     const controls = user.owner ? '<div class="phase-owner"><div><strong>Owner control</strong><small>选择目前正在进行的阶段。这个选择不会自动改变，也不会跟着资料备份恢复。</small></div><div class="phase-buttons">' + phases.map((phase, index) => '<button class="button small' + (currentPhase === index + 1 ? ' primary' : '') + '" type="button" data-action="setPhase" data-id="' + (index + 1) + '">Phase ' + (index + 1) + '</button>').join('') + '</div></div>' : '<div class="message warning">目前是 Phase ' + currentPhase + '。只有 Owner 可以更改 Current Phase；Secretary 可以查看所有说明。</div>';
@@ -1017,7 +1038,7 @@
   }
   function activityList() {
     const rows = state.Activities.filter(row => Number(row.date.slice(0, 4)) === year() && match(row)).sort((first, second) => second.date.localeCompare(first.date));
-    return '<p class="page-intro">Create an activity, select one or more categories, then mark attendance. Examination activities generate linked exam records from attendance.</p>' + listHead('Activities for ' + year(), 'Activities', 'Add activity') + table(['Activity', 'Date', 'Categories', 'Present', 'Actions'], paginate(rows).map(row => [escape(row.name) + (row.archived ? ' ' + pill('Archived') : ''), escape(row.date), escape(row.tags.join(' / ')), state.Attendance.filter(item => item.activityId === row.id && item.present).length, '<div class="row-tools">' + (!row.archived ? button('Attendance', 'attendance', row.id) : '') + button('Edit', 'edit', row.id, 'Activities') + button(row.archived ? 'Unarchive' : 'Archive', 'archive', row.id, 'Activities') + deleteButton('Activities', row.id) + '</div>'])) + pager(rows.length);
+    return '<p class="page-intro">' + escape(langLabel('This page is only for recording attendance. Add an attendance session, pick its categories, then mark who came. Exam sessions also create the linked exam records. To find or open an activity’s documents, go to Annual Activity.', '这一页只用来记录出席。先加一个出席场次，选类别，再勾选出席的人。考试场次会自动建立考试记录。要找活动或开活动文件，请到 Annual Activity。')) + '</p>' + listHead('Attendance sessions for ' + year(), 'Activities', 'Add attendance session') + table(['Activity', 'Date', 'Categories', 'Present', 'Actions'], paginate(rows).map(row => [escape(row.name) + (row.archived ? ' ' + pill('Archived') : ''), escape(row.date), escape(row.tags.join(' / ')), state.Attendance.filter(item => item.activityId === row.id && item.present).length, '<div class="row-tools">' + (!row.archived ? button('Attendance', 'attendance', row.id) : '') + button('Edit', 'edit', row.id, 'Activities') + button(row.archived ? 'Unarchive' : 'Archive', 'archive', row.id, 'Activities') + deleteButton('Activities', row.id) + '</div>'])) + pager(rows.length);
   }
   function examList() {
     const rows = state.Exams.filter(row => Number(row.date.slice(0, 4)) === year() && match(row)).sort((first, second) => second.date.localeCompare(first.date));
@@ -1048,7 +1069,7 @@
     const how = '<section class="card how-card"><h2>How to use this page</h2><ol><li><strong>Income &amp; Expenses</strong> — type all money in and money out for the activity.</li><li><strong>Reimbursement forms</strong> — each form holds up to 11 lines. A full form automatically continues on a new form.</li><li><strong>Receipts</strong> — photograph every slip, then download one PDF.</li></ol></section>';
     const canReview = !!(user.owner || user.treasurer);
     const canAdd = !!(user.owner || user.treasurer || roleSet.indexOf('ot') >= 0);
-    return '<p class="page-intro">Enter an activity name to start a new finance record. Anyone signed in here can fill these tables; downloads match the official formats.</p>' + how + listHead('Activity finance records', null) + (canAdd ? '<div class="section-heading"><span></span><button class="button primary" type="button" data-action="financeAddBook">Add activity</button></div>' : '') + table(['Activity', 'Status', 'Income lines', 'Expense lines', 'Reimbursement forms', 'Actions'], books.map(book => {
+    return '<p class="page-intro">Start a new finance record for each activity. Treasurers assigned by the Owner (and the OT of that activity) can fill these tables; downloads match the official formats.</p>' + how + listHead('Activity finance records', null) + (canAdd ? '<div class="section-heading"><span></span><button class="button primary" type="button" data-action="financeAddBook">New finance record</button></div>' : '') + table(['Activity', 'Status', 'Income lines', 'Expense lines', 'Reimbursement forms', 'Actions'], books.map(book => {
       const incomes = state.FinIncomes.filter(row => row.bookId === book.id).length;
       const expenses = state.FinExpenses.filter(row => row.bookId === book.id).length;
       const forms = state.FinReimbursements.filter(row => row.bookId === book.id).length;
@@ -1376,7 +1397,7 @@
           ? '<section class="card"><div class="section-heading" style="margin-top:0"><h2>Annual Activity</h2></div><div class="activity-line-wrap">' + packages.map(pkg => { const progress = docProgress(pkg); return '<div class="activity-line"><div><strong>' + escape(pkg.activityType + ' (' + pkg.year + ')') + '</strong><small>' + escape((pkg.eventDate || 'Date TBC') + ' · ' + progress.approved + '/' + progress.total + ' approved') + '</small></div>' + button('Open', 'docOpen', pkg.id) + '</div>'; }).join('') + '</div></section>'
           : '<section class="card"><h2>No annual activity yet</h2><p class="muted">When the Owner assigns you as Organizing Chairman, Secretary or Treasurer on an activity, it will appear here.</p></section>';
       }
-      const guide = '<section class="card" style="margin-bottom:20px"><div class="eyebrow">How it works</div><h2>Annual Activity</h2><ol class="rule-list"><li><span>1</span><strong>Owner opens an activity for the year (optional: clone last year structure)</strong></li><li><span>2</span><strong>Download templates, edit locally, upload, then Submit</strong></li><li><span>3</span><strong>Owner or Secretary Approves · Organizing Chairman edits due dates</strong></li></ol><p class="hint">Treasurer accounts cannot open Annual Activity. Each OC only sees activities assigned to their Gmail account.</p></section>';
+      const guide = '<p class="page-intro">' + escape(langLabel('Find or add an activity here. Attendance is recorded separately on the Attendance page.', '找活动或加活动都在这里。出席记录请到 Attendance。')) + '</p><section class="card" style="margin-bottom:20px"><div class="eyebrow">How it works</div><h2>Annual Activity</h2><ol class="rule-list"><li><span>1</span><strong>Owner opens an activity for the year (optional: clone last year structure)</strong></li><li><span>2</span><strong>Download templates, edit locally, upload, then Submit</strong></li><li><span>3</span><strong>Owner or Secretary Approves · Organizing Chairman edits due dates</strong></li></ol><p class="hint">Treasurer accounts cannot open Annual Activity. Each OC only sees activities assigned to their Gmail account.</p></section>';
       const create = user.owner ? '<section class="card"><div class="section-heading" style="margin-top:0"><h2>Start new package</h2></div><form id="doc-package-form" class="form-grid"><div class="field"><label for="doc-activity">Activity</label><select id="doc-activity">' + options(KPT.docActivityTypes.map(value => [value, value === 'AGM' ? 'AGM (Annual General Meeting)' : value]), 'AGM') + '</select></div><div class="field"><label for="doc-year">Year</label><input id="doc-year" type="number" min="1900" max="2200" value="' + year() + '" required></div><div class="field"><label for="doc-event-date">Event date (optional)</label><input id="doc-event-date" type="date"></div><div class="field"><label for="doc-oc-email">Organizing Chairman (OC) email</label><input id="doc-oc-email" type="email" placeholder="organizer@gmail.com"></div><div class="field"><label for="doc-base">Base structure</label><select id="doc-base"><option value="">First package (default checklist)</option>' + packages.filter(row => !row.archived).map(row => '<option value="' + escape(row.id) + '">' + escape(row.activityType + ' ' + row.year) + '</option>').join('') + '</select></div><div class="field"><button class="button primary" type="submit">Create package</button></div></form></section>' : '';
       const list = packages.length ? table(['Activity', 'Year', 'OC', 'Event date', 'Progress', 'Status', 'Actions'], packages.map(pkg => {
         const progress = docProgress(pkg);
@@ -1516,7 +1537,7 @@
   }
   function trashView() {
     const rows = state.trash || [];
-    return '<p class="page-intro">Owner 删除的资料会先放在这里。Restore 会恢复整组关联资料；Permanently delete 无法从系统恢复，但执行前会自动建立私人 Backup。</p>' + (user.owner ? table(['Deleted record', 'Deleted at', 'Deleted by', 'Included records', 'Actions'], rows.map(row => [escape(row.rootTable + ' · ' + row.label), escape(new Date(row.deletedAt).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' })), escape(row.actor), escape(Object.entries(row.counts || {}).map(([name, count]) => name + ': ' + count).join(' · ')), '<div class="row-tools">' + button('Restore', 'restoreTrash', row.id) + button('Permanently delete', 'purgeTrash', row.id) + '</div>'])) : '<div class="card"><p class="muted">Only the Owner can view and manage deleted records.</p></div>');
+    return '<p class="page-intro">' + escape(langLabel('Records the Owner deletes wait here first. Restore brings back the whole linked group. Permanently delete cannot be undone in the system, but a private Backup is made first.', 'Owner 删除的资料会先放在这里。Restore 会恢复整组关联资料；Permanently delete 无法从系统恢复，但执行前会自动建立私人 Backup。')) + '</p>' + (user.owner ? table(['Deleted record', 'Deleted at', 'Deleted by', 'Included records', 'Actions'], rows.map(row => [escape(row.rootTable + ' · ' + row.label), escape(new Date(row.deletedAt).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' })), escape(row.actor), escape(Object.entries(row.counts || {}).map(([name, count]) => name + ': ' + count).join(' · ')), '<div class="row-tools">' + button('Restore', 'restoreTrash', row.id) + button('Permanently delete', 'purgeTrash', row.id) + '</div>'])) : '<div class="card"><p class="muted">Only the Owner can view and manage deleted records.</p></div>');
   }
   function settingsView() {
     const demoSwitch = window.KPTTransport.demo && user && user.owner ? '<section class="card" style="margin-bottom:24px"><div class="eyebrow">Preview role switch</div><h2>Try another workspace</h2><p class="muted">Preview only. Helps you see Treasurer / Admin / Owner / OC / OS / OT shells.</p><div class="toolbar">' + button('Owner shell', 'demoRole', 'owner') + button('Admin shell', 'demoRole', 'admin') + button('Treasurer shell', 'demoRole', 'treasurer') + button('OC shell', 'demoRole', 'oc') + button('OS shell', 'demoRole', 'os') + button('OT shell', 'demoRole', 'ot') + '</div></section>' : '';
@@ -1526,7 +1547,7 @@
   }
   function ownerAccessView() {
     if (!user.owner) return '<div class="card"><p class="muted">Only the Owner can manage access.</p></div>';
-    return '<section class="card"><h2>迁移前备份权限</h2><p>下载旧系统当前保存的负责人名单，只读导出，不修改权限。文件包含私人邮箱，请勿上传 GitHub。</p>' + button('下载当前权限名单', 'migrationAccess') + '</section>' + '<p class="page-intro">Set who works as Secretary (Admin Work), Organizing Treasurer (Treasurer Work), Organizing Chairman / OC (Annual Activity due dates &amp; checklist) and Duty In Charge (manage the Duty Record workspace). You always have full access.</p><section class="card"><form id="access-form"><div class="form-grid"><div class="field full"><label for="admin-emails">Secretary / Admin Work · Gmail list</label><textarea id="admin-emails" rows="4">' + escape(admins.join('\n')) + '</textarea><p class="hint">These accounts manage members, activities, exams, duty and awards — and can approve documents.</p></div><div class="field full"><label for="treasurer-emails">Organizing Treasurer · Gmail list</label><textarea id="treasurer-emails" rows="4">' + escape(treasurers.join('\n')) + '</textarea><p class="hint">These accounts manage event finance books only.</p></div><div class="field full"><label for="oc-emails">Organizing Chairman (OC) · Gmail list</label><textarea id="oc-emails" rows="3">' + escape(ocs.join('\n')) + '</textarea><p class="hint">Once approved here, OC opens Annual Activity and selects an assigned activity there. OC can edit due dates, upload and submit, but cannot approve.</p></div><div class="field full"><label for="duty-emails">Duty In Charge · Gmail list</label><textarea id="duty-emails" rows="3">' + escape(dutyInCharges.join('\n')) + '</textarea><p class="hint">These accounts manage the Duty Record workspace: duty occurrences, Previous balances, private proofs and the personal Duty Record PDF.</p></div></div><button class="button primary" type="submit">Save access lists</button></form></section>';
+    return '<p class="page-intro">Set who works as Secretary (Admin Work), Organizing Treasurer (Treasurer Work), Organizing Chairman / OC (Annual Activity due dates &amp; checklist) and Duty In Charge (manage the Duty Record workspace). You always have full access.</p><section class="card"><form id="access-form"><div class="form-grid"><div class="field full"><label for="admin-emails">Secretary / Admin Work · Gmail list</label><textarea id="admin-emails" rows="4">' + escape(admins.join('\n')) + '</textarea><p class="hint">These accounts manage members, activities, exams, duty and awards — and can approve documents.</p></div><div class="field full"><label for="treasurer-emails">Organizing Treasurer · Gmail list</label><textarea id="treasurer-emails" rows="4">' + escape(treasurers.join('\n')) + '</textarea><p class="hint">These accounts manage event finance books only.</p></div><div class="field full"><label for="oc-emails">Organizing Chairman (OC) · Gmail list</label><textarea id="oc-emails" rows="3">' + escape(ocs.join('\n')) + '</textarea><p class="hint">Once approved here, OC opens Annual Activity and selects an assigned activity there. OC can edit due dates, upload and submit, but cannot approve.</p></div><div class="field full"><label for="duty-emails">Duty In Charge · Gmail list</label><textarea id="duty-emails" rows="3">' + escape(dutyInCharges.join('\n')) + '</textarea><p class="hint">These accounts manage the Duty Record workspace: duty occurrences, Previous balances, private proofs and the personal Duty Record PDF.</p></div></div><button class="button primary" type="submit">Save access lists</button></form></section>';
   }
   function promotionView() {
     if (!user.owner) return '<div class="card"><p class="muted">Only the Owner can manage NCO Promotion applications.</p></div>';
@@ -1562,8 +1583,6 @@
     const modeTitles = workspaceTitles(workspaceMode);
     byId('page-title').innerHTML = escape(navLabel(view) || titles[view] || view);
     byId('mode-switcher-slot').innerHTML = ocShell ? '' : modeSwitcher();
-    const yearField = document.querySelector('.admin-top .field');
-    if (yearField) yearField.hidden = ocShell;
     document.querySelectorAll('[data-nav]').forEach(element => { element.classList.toggle('active', element.dataset.nav === view); element.setAttribute('aria-current', element.dataset.nav === view ? 'page' : 'false'); });
     const views = {
       Overview: overview,
@@ -1620,6 +1639,9 @@
       const brandSub = document.querySelector('.sidebar .brand-sub');
       if (brandSub) brandSub.textContent = workspaceMode === 'admin' ? t('brand.Administration') : label;
     }
+    const yearField = document.querySelector('.admin-top .field');
+    // The reporting year only matters on pages that list one year (U6).
+    if (yearField) yearField.hidden = ocShell || workspaceMode === 'treasurer' || !['Overview', 'Activities', 'Exams', 'Duty', 'Data'].includes(view);
     byId('content').innerHTML = views[view] ? views[view]() : '';
     applyFinanceReadOnly();
     byId('sync-notice').hidden = sync.ok;
@@ -1962,7 +1984,16 @@
     if (name === 'detail') { openDetail(id); return; }
     if (name === 'recordEligible') { const [memberId, catalogId] = id.split('|'); openEditor('Awards', '', { memberId, catalogId, date: new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' }) }); return; }
     if (name === 'duty') { const existing = state.Duty.find(row => row.memberId === id && row.year === year()); openEditor('Duty', existing && existing.id, { memberId: id, year: year(), hours: '' }); return; }
+    if (name === 'toggleModeMenu') {
+      const list = element.parentElement.querySelector('.mode-menu-list');
+      const open = list.hidden;
+      list.hidden = !open;
+      element.setAttribute('aria-expanded', String(open));
+      return;
+    }
     if (name === 'setMode') {
+      const menu = element.closest('.mode-menu-list');
+      if (menu) { menu.hidden = true; const toggle = menu.parentElement.querySelector('.mode-current'); if (toggle) toggle.setAttribute('aria-expanded', 'false'); }
       if (id === workspaceMode) return;
       if (workspaceMode === 'oc' && !hubConfirmLeave()) return;
       if (byId('duty-record-host') && dutyWorkspace && dutyWorkspace.isDirty()
@@ -2566,6 +2597,9 @@
       applySave(await call({ action: 'restore', backupId: id, revision: state.revision }));
     }
   }
+  document.addEventListener('click', event => {
+    if (!event.target.closest('.mode-menu')) document.querySelectorAll('.mode-menu-list').forEach(list => { if (!list.hidden) { list.hidden = true; const toggle = list.parentElement.querySelector('.mode-current'); if (toggle) toggle.setAttribute('aria-expanded', 'false'); } });
+  });
   document.addEventListener('click', event => {
     const element = event.target.closest('[data-action]');
     if (!element) return;
