@@ -333,7 +333,7 @@
   }
   function hubActivityPicker() {
     const packages = hubPackages();
-    if (!packages.length) return '<section class="card"><h2>' + escape(t('hub.pickActivity')) + '</h2><p class="muted">' + escape(t('hub.pickActivityHint')) + '</p></section>';
+    if (!packages.length) return '<section class="card"><h2>' + escape(t('hub.noActivity')) + '</h2><p class="muted">' + escape(t('hub.noActivityHint')) + '</p></section>';
     if (packages.length === 1 && !hubSelectedId) {
       hubSelectedId = packages[0].id;
       openDocPackageId = packages[0].id;
@@ -832,9 +832,10 @@
     if (requested === 'owner' && user.owner) return 'owner';
     if (requested === 'admin' && (user.admin || user.owner)) return 'admin';
     if (requested === 'oc' && user.oc) return 'oc';
-    if (user.owner) return 'portal';
+    // Owner / Admin land straight on Admin Work (Home is one click away).
+    if (user.owner) return 'admin';
     if (user.treasurer && !user.admin) return 'treasurer';
-    if (user.admin) return 'portal';
+    if (user.admin) return 'admin';
     if (user.oc) return 'oc';
     return 'portal';
   }
@@ -842,7 +843,7 @@
     if (!user) return '';
     const items = [];
     if (isDutyOnly() || (isOcOnly() && !user.dutyInCharge)) return '';
-    if (!isOcOnly()) items.push(['portal', 'Member System']);
+    if (!isOcOnly()) items.push(['portal', t('mode.Home')]);
     if (user.oc && user.dutyInCharge) items.push(['oc', t('brand.ActivityWorkspace')]);
     if (user.dutyInCharge) items.push(['duty', 'Duty Record']);
     if (user.owner || user.treasurer) items.push(['treasurer', 'Treasurer Work']);
@@ -850,6 +851,14 @@
     if (user.owner) items.push(['owner', 'Owner']);
     if (items.length < 2) return '';
     return '<div class="mode-switcher" role="navigation" aria-label="Workspace">' + items.map(([mode, label]) => '<button type="button" class="button small' + (workspaceMode === mode ? ' primary' : '') + '" data-action="setMode" data-id="' + mode + '">' + escape(label) + '</button>').join('') + '</div>';
+  }
+  function modeLabel(mode) {
+    if (mode === 'portal') return t('mode.Home');
+    if (mode === 'duty') return 'Duty Record';
+    if (mode === 'treasurer') return 'Treasurer Work';
+    if (mode === 'owner') return 'Owner';
+    if (mode === 'oc') return t('brand.ActivityWorkspace');
+    return 'Admin Work';
   }
   function roleLabel() {
     if (!user) return '';
@@ -865,7 +874,7 @@
     if (isDutyOnly()) return 'Duty In Charge';
     if (isOcOnly() || user.oc) return 'Activity member' + suffix;
     if (user.treasurer) return 'Treasurer';
-    return 'Guest';
+    return 'No workspace assigned yet';
   }
   function renderNavigation() {
     const ocMode = workspaceMode === 'oc' || (workspaceMode !== 'duty' && isOcOnly());
@@ -1480,12 +1489,8 @@
     const packageCards = packages.length ? packages.map(pkg => {
       const progress = docProgress(pkg);
       return '<article class="card"><div class="eyebrow">' + escape(pkg.activityType) + '</div><h2>' + escape(pkg.activityType + ' (' + pkg.year + ')') + '</h2><p class="muted">' + escape((pkg.eventDate || 'Date TBC') + ' · ' + (progress.total ? progress.approved + '/' + progress.total + ' required files approved' : pkg.status)) + '</p><div class="toolbar">' + button('Open activity workspace', 'docOpen', pkg.id) + '</div></article>';
-    }).join('') : '<article class="card"><h2>No activity package</h2><p class="muted">When the Owner assigns you to an activity (for example AGM 2027), it will appear here.</p></article>';
-    const workspaces = [];
-    if (user && (user.admin || user.owner)) workspaces.push('<a class="button" href="?mode=admin">Admin Work</a>');
-    if (user && (user.treasurer || user.owner)) workspaces.push('<a class="button" href="?mode=treasurer">Treasurer Work</a>');
-    if (user && user.owner) workspaces.push('<a class="button" href="?mode=owner">Owner</a>');
-    return '<section class="card" style="margin-bottom:20px"><div class="eyebrow">TCCD Member System</div><h2>Welcome</h2><p><strong>' + email + '</strong> · ' + role + '</p><p class="muted">This is your login home. Open an activity workspace below, or switch to Admin / Treasurer work if you have access.</p><div class="toolbar">' + workspaces.join('') + '<a class="button" href="' + escape((window.KPT_CONFIG && window.KPT_CONFIG.publicSiteUrl) || 'https://wsk1234567.github.io/DivisionMemberSystem/') + '" target="_blank" rel="noopener">Find Member</a>' + button('Logout', 'logoutPortal') + '</div></section><div class="grid-two">' + packageCards + '</div>';
+    }).join('') : '<article class="card"><h2>' + escape(t('hub.noActivity')) + '</h2><p class="muted">' + escape(t('hub.noActivityHint')) + '</p></article>';
+    return '<section class="card" style="margin-bottom:20px"><div class="eyebrow">TCCD Member System</div><h2>Welcome</h2><p><strong>' + email + '</strong> · ' + role + '</p><p class="muted">This is your home page. Open an activity below.' + (modeSwitcher() ? ' To switch work (Admin Work, Treasurer Work, Owner…), use the buttons at the top.' : '') + '</p><div class="toolbar"><a class="button" href="' + escape((window.KPT_CONFIG && window.KPT_CONFIG.publicSiteUrl) || 'https://wsk1234567.github.io/DivisionMemberSystem/') + '" target="_blank" rel="noopener">Find Member</a>' + button('Logout', 'logoutPortal') + '</div></section><div class="grid-two">' + packageCards + '</div>';
   }
   function trashView() {
     const rows = state.trash || [];
@@ -1587,8 +1592,11 @@
       const brandSub = document.querySelector('.sidebar .brand-sub');
       if (brandSub) brandSub.textContent = t('brand.ActivityWorkspace');
     } else {
+      const label = modeLabel(workspaceMode);
+      const eyebrow = document.querySelector('.admin-top .eyebrow');
+      if (eyebrow) eyebrow.textContent = 'TCCD · ' + label;
       const brandSub = document.querySelector('.sidebar .brand-sub');
-      if (brandSub && workspaceMode === 'admin') brandSub.textContent = t('brand.Administration');
+      if (brandSub) brandSub.textContent = workspaceMode === 'admin' ? t('brand.Administration') : label;
     }
     byId('content').innerHTML = views[view] ? views[view]() : '';
     applyFinanceReadOnly();
@@ -1938,7 +1946,7 @@
         workspaceMode = 'portal';
         view = 'Portal';
         render();
-        notice('Member System home.');
+        notice(t('mode.Home'));
         return;
       }
       if (id === 'treasurer' && !(user.treasurer || user.owner)) throw new Error('No Treasurer access.');
