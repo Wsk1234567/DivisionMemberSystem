@@ -88,6 +88,25 @@ test('fast core preserves role isolation and refuses arbitrary workflow, finance
   await assert.rejects(f.execute({ action: 'bootstrap' }), /Access denied/);
 });
 
+test('unknown accounts are refused from the published package email list without loading records', async () => {
+  const f = await fixture();
+  f.backend.configure({ ...f.config, packageEmails: ['os-person@example.test'] });
+  f.as('outsider@example.test');
+  const before = f.reads.documents;
+  await assert.rejects(f.execute({ action: 'bootstrap' }), /Access denied/);
+  assert.equal(f.reads.documents - before, 1, 'only the fastAccess document is read');
+  // A listed package email still goes through the full package check (no package yet => denied after load).
+  f.as('os-person@example.test');
+  const listed = f.reads.documents;
+  await assert.rejects(f.execute({ action: 'bootstrap' }), /Access denied/);
+  assert.ok(f.reads.documents - listed > 1);
+  // Older configs without the list keep the previous load-and-check behaviour.
+  f.backend.configure(f.config);
+  f.as('outsider@example.test');
+  const legacy = f.reads.documents;
+  await assert.rejects(f.execute({ action: 'bootstrap' }), /Access denied/);
+  assert.ok(f.reads.documents - legacy > 1);
+});
 test('fast service reads match the original projections for Owner and Secretary without writes', async () => {
   const f = await fixture();
   const canonical = f.backend.load();

@@ -114,8 +114,16 @@ try {
   await page.getByText('0 proposed changes · 0 errors', { exact: true }).waitFor();
   await navigate('Members');
   await page.locator('#filter').fill('Browser Test Student');
-  page.once('dialog', dialog => dialog.accept());
-  await page.locator('[data-action="delete"]').click();
+  // List masks IC and has no inline Delete; View shows full IC + Delete.
+  await page.getByRole('cell', { name: '000000-01-****', exact: true }).waitFor();
+  assert.equal(await page.locator('#content [data-action="delete"]').count(), 0);
+  await page.locator('#content [data-action="detail"]').first().click();
+  await page.locator('#editor').getByText('000000-01-0999', { exact: true }).waitFor();
+  page.once('dialog', dialog => dialog.accept('wrong'));
+  await page.locator('#editor [data-action="delete"][data-table="Members"]').click();
+  await page.getByText('Delete cancelled: confirmation text did not match.', { exact: true }).waitFor();
+  page.once('dialog', dialog => dialog.accept('DELETE'));
+  await page.locator('#editor [data-action="delete"][data-table="Members"]').click();
   await page.getByText('Record moved to Recycle Bin.', { exact: true }).waitFor();
   await navigate('Trash');
   await page.getByRole('cell', { name: /Members · Browser Test Student/ }).waitFor();
@@ -130,7 +138,8 @@ try {
   await page.getByText(/Private backup created/).waitFor();
   await page.locator('[data-action="listBackups"]').click();
   await page.locator('[data-action="restore"]').first().waitFor();
-  page.once('dialog', dialog => dialog.accept());
+  assert.equal(await page.locator('#backup-list a', { hasText: 'Download' }).count() > 0, true);
+  page.once('dialog', dialog => dialog.accept('RESTORE'));
   await page.locator('[data-action="restore"]').first().click();
   await page.getByText(/Records saved/).waitFor();
   await page.setViewportSize({ width: 375, height: 812 });

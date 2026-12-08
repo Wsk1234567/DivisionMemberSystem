@@ -22,6 +22,9 @@ export function createFastDataCore({ domain, store, verify, hash, now, uuid }) {
     };
     let baseline;
     if (!Object.values(actor).some(value => value === true)) {
+      // Apps Script publishes every OC/OS/OT email of open packages in fastAccess, so an
+      // unknown Google account is refused without loading every record (R5).
+      if (Array.isArray(config.packageEmails) && !config.packageEmails.includes(email)) throw new Error('Access denied. Ask the Owner for access.');
       baseline = await store.load();
       const assigned = baseline.state.DocPackages.some(pkg => !pkg.archived && pkg.status !== 'Archived' && ['ocEmail', 'osEmail', 'otEmail'].some(key => String(pkg[key] || '').toLowerCase() === email));
       if (!assigned) throw new Error('Access denied. Ask the Owner for access.');
