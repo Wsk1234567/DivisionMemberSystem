@@ -94,3 +94,11 @@ test('letter tools are Owner-only in the admin sidebar', () => {
   assert.match(admin, /user && user\.owner && \(mode === 'owner'/);
   assert.match(admin, /function letterToolView\(kind\) \{\n\s+if \(!user \|\| !user\.owner\) return/);
 });
+
+test('bundled consent base PDF matches the layout and carries no author metadata', async () => {
+  const bytes = fs.readFileSync(path.join(__dirname, '..', 'src', 'letter-templates', 'consent-base.pdf'));
+  assert.doesNotMatch(bytes.toString('latin1'), /\/Author|xmpmeta|gmail|HP:/);
+  const out = await L.buildConsentPdf(bytes, consentData(3));
+  assert.equal(await pageCount(out), 1);
+  assert.equal(fs.existsSync(path.join(__dirname, '..', 'src', 'letter-templates', 'nco-base.pdf')), false, 'NCO base must never be committed');
+});

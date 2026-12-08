@@ -24,8 +24,8 @@ test('built admin page embeds literal scripts without unresolved placeholders', 
   const html = read('build/apps-script/admin/Admin.html');
   assert.equal(/__(STYLE|LIBRARY|DOMAIN|WORKBOOK|FINANCETPL|FINANCEWB|FINANCEPDF|TRANSPORT|ADMIN|CONFIG)__/.test(html), false);
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(match => match[1]);
-  // 15 legacy inline scripts + duty-pdf + duty-record-ui + letter-pdf + letter-tools-ui
-  assert.equal(scripts.length, 19);
+  // 15 legacy inline scripts + duty-pdf + duty-record-ui + letter-pdf + letter-templates + letter-tools-ui
+  assert.equal(scripts.length, 20);
   for (const script of scripts) assert.doesNotThrow(() => new vm.Script(script));
   assert.match(scripts[0], /KPT_CONFIG/);
   assert.equal(scripts[1], read('vendor/xlsx.full.min.js').replace(/<\/script/gi, '<\\/script'));
@@ -38,6 +38,7 @@ test('built admin page embeds literal scripts without unresolved placeholders', 
   assert.ok(scripts.some(script => script.includes('KPTDutyUI')));
   assert.ok(scripts.some(script => script.includes('KPTLetterPDF')));
   assert.ok(scripts.some(script => script.includes('KPTLetterUI')));
+  assert.ok(scripts.some(script => script.startsWith('window.LETTER_TEMPLATES = ')));
   assert.ok(scripts.some(script => script.startsWith('window.SERVICE_PDF_TEMPLATES = ')));
   const githubAdmin = read('dist/admin.html');
   assert.match(githubAdmin, /src="config\.js\?v=[a-f0-9]{12}"/);
