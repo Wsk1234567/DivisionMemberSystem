@@ -333,3 +333,5 @@ body[data-mode="oc"] .nav .doc-package-link.active{background:var(--soft);color:
 }
 .promotion-apply-host{margin-top:24px;scroll-margin-top:24px}.promotion-apply-host iframe,.embedded-workspace iframe{display:block;width:100%;border:0;background:transparent}.promotion-apply-host iframe{min-height:900px}.embedded-workspace{min-height:760px}.embedded-workspace iframe{min-height:900px}
 .letter-tool{display:grid;gap:16px;max-width:820px}.letter-tool .card{display:grid;gap:12px}.letter-row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;margin:8px 0}.letter-row .letter-preview{flex-basis:100%;margin:0}.letter-template input[type=file]{margin-top:8px}.pill.warn{background:#fff5dc;color:var(--warn)}
+.button.danger{color:#a22632;border-color:#e7bcc3}.button.danger:hover{background:#fff0f1;border-color:#a22632}.danger-zone{border-color:#e7bcc3}.danger-zone .eyebrow{color:#a22632}#sync-notice .button{margin-left:10px}
+#backup-list table{white-space:normal}#backup-list .row-tools{flex-wrap:wrap}

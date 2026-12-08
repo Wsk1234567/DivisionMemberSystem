@@ -959,7 +959,15 @@
   function pill(value) { return '<span class="pill ' + (['Active', 'Efficient', 'Pending', 'Pass', 'Fail', 'Absent', 'Current', 'Completed', 'Upcoming', 'Ready', 'Missing', 'Approved', 'Rejected'].includes(value) ? value : '') + '">' + escape(value) + '</span>'; }
   function memberName(id) { const row = state.Members.find(member => member.id === id); return row ? row.name : id; }
   function button(label, action, id, table) { return '<button class="button small" type="button" data-action="' + action + '" data-id="' + escape(id || '') + '" data-table="' + escape(table || '') + '">' + escape(label) + '</button>'; }
-  function deleteButton(tableName, id) { return user.owner ? button('Delete', 'delete', id, tableName) : ''; }
+  function deleteButton(tableName, id, label) { return user.owner ? '<button type="button" class="button small danger" data-action="delete" data-id="' + escape(id) + '" data-table="' + escape(tableName) + '">' + escape(label || 'Delete') + '</button>' : ''; }
+  // Lists never show a full IC; the View dialog does. Last 4 digits are hidden.
+  function maskIc(value) {
+    const text = String(value || '').trim();
+    if (!text) return '—';
+    const digits = text.replace(/\D/g, '');
+    if (digits.length === 12) return digits.slice(0, 6) + '-' + digits.slice(6, 8) + '-****';
+    return text.length > 4 ? text.slice(0, text.length - 4) + '****' : '****';
+  }
   function table(headers, rows) { return '<div class="table-wrap"><table><thead><tr>' + headers.map(header => '<th scope="col">' + escape(header) + '</th>').join('') + '</tr></thead><tbody>' + (rows.length ? rows.map(row => '<tr>' + row.map(cell => '<td>' + cell + '</td>').join('') + '</tr>').join('') : '<tr><td colspan="' + headers.length + '" class="empty">No records yet.</td></tr>') + '</tbody></table></div>'; }
   function paginate(rows) {
     const size = 40;
@@ -972,7 +980,22 @@
   }
   function match(row) { return !query || KPT.norm(Object.values(row).join(' ') + (row.memberId ? ' ' + memberName(row.memberId) : '')).includes(KPT.norm(query)); }
   function annualMembers() { return state.Members.filter(member => !member.joined || Number(member.joined.slice(0, 4)) <= year() || state.Enrolments.some(row => row.memberId === member.id && row.year === year())).map(member => { const annual = state.Enrolments.find(row => row.memberId === member.id && row.year === year()); return Object.assign({}, member, annual ? { form: annual.form, annualStatus: annual.status } : { annualStatus: member.status }); }); }
+  function treasurerOverview() {
+    const books = (state.FinBooks || []).filter(book => !book.archived);
+    const statusOf = book => book.status || 'Draft';
+    const groups = [
+      ['Draft', 'Still being filled in', books.filter(book => ['Draft', 'Rejected', 'Returned'].includes(statusOf(book)))],
+      ['With OC', 'Waiting for OC to check', books.filter(book => ['AwaitingOC', 'OCChecked'].includes(statusOf(book)))],
+      ['Waiting for you', 'Submitted, needs Approve / Reject', books.filter(book => statusOf(book) === 'Submitted')],
+      ['Approved', 'Finished', books.filter(book => statusOf(book) === 'Approved')]
+    ];
+    const line = book => '<div class="activity-line"><div><strong>' + escape(book.activityName || 'Untitled') + '</strong><small>' + escape(workflowStatusLabel(statusOf(book))) + '</small></div>' + button('Open', 'financeOpenBook', book.id) + '</div>';
+    const waiting = groups[2][2];
+    const recent = books.slice().sort((a, b) => String(b.submittedAt || b.reviewedAt || '').localeCompare(String(a.submittedAt || a.reviewedAt || ''))).slice(0, 6);
+    return '<p class="page-intro">Activity finance at a glance. Open a record to check income, expenses, reimbursement forms and receipts.</p><div class="metrics">' + groups.map(([label, caption, rows]) => '<div class="metric"><div class="label">' + escape(label) + '</div><div class="value">' + rows.length + '</div><small>' + escape(caption) + '</small></div>').join('') + '</div><div class="grid-two"><section class="card"><div class="section-heading" style="margin-top:0"><h2>Waiting for your review</h2>' + button('All finance records', 'navigate', 'Finance') + '</div>' + (waiting.length ? waiting.map(line).join('') : '<p class="muted">Nothing is waiting for you right now.</p>') + '</section><section class="card"><h2>Recent finance records</h2>' + (recent.length ? recent.map(line).join('') : '<p class="muted">No finance records yet. Go to Organizing Treasurer to add one.</p>') + '</section></div>';
+  }
   function overview() {
+    if (workspaceMode === 'treasurer') return treasurerOverview();
     const members = annualMembers();
     const summaries = members.map(member => KPT.summary(state, member.id, year()));
     const metrics = [['Members on record', state.Members.length, 'Current & former members'], ['Active members', members.filter(row => row.annualStatus === 'Active').length, 'For the selected reporting year'], ['Efficient', summaries.filter(row => row.efficient === 'Efficient').length, 'All four conditions met'], ['Duty awaiting entry', summaries.filter(row => row.hours === null).length, 'Annual hours not yet recorded']];
@@ -990,8 +1013,7 @@
   }
   function memberList() {
     const rows = state.Members.filter(match).sort((first, second) => first.name.localeCompare(second.name));
-    const bulkDelete = user.owner && state.Members.length ? '<section class="card" style="margin-top:24px"><h2>Bulk student removal</h2><p class="muted">Move every student and all linked Attendance, Exam, Duty, Award and Enrolment records into one restorable Recycle Bin item. Activities and Catalogue options are kept.</p><button class="button danger" type="button" data-action="deleteAllMembers">Delete all students</button></section>' : '';
-    return listHead('Search name, SJAM ID or IC', 'Members', 'Add student') + table(['Name', 'SJAM ID', 'IC · private', 'Tingkatan', 'Status', 'Actions'], paginate(rows).map(row => [escape(row.name) + '<br><small>' + escape(row.id) + '</small>', escape(row.sjamId || 'Not assigned'), escape(row.ic || '—'), escape(row.form || '—'), pill(row.status), '<div class="row-tools">' + button('View', 'detail', row.id) + button('Edit', 'edit', row.id, 'Members') + deleteButton('Members', row.id) + '</div>'])) + pager(rows.length) + bulkDelete;
+    return listHead('Search name, SJAM ID or IC', 'Members', 'Add student') + table(['Name', 'SJAM ID', 'IC · private', 'Tingkatan', 'Status', 'Actions'], paginate(rows).map(row => [escape(row.name) + '<br><small>' + escape(row.id) + '</small>', escape(row.sjamId || 'Not assigned'), escape(maskIc(row.ic)), escape(row.form || '—'), pill(row.status), '<div class="row-tools">' + button('View', 'detail', row.id) + button('Edit', 'edit', row.id, 'Members') + '</div>'])) + pager(rows.length) + (user.owner ? '<p class="hint">IC is partly hidden in lists. Press View to see the full IC. To delete a student, press View, then Delete student at the bottom.</p>' : '<p class="hint">IC is partly hidden in lists. Press View to see the full IC.</p>');
   }
   function activityList() {
     const rows = state.Activities.filter(row => Number(row.date.slice(0, 4)) === year() && match(row)).sort((first, second) => second.date.localeCompare(first.date));
@@ -1107,7 +1129,7 @@
   }
   function dataList() {
     const rows = summaryRows().filter(match);
-    return '<p class="page-intro">Private annual summary. Historical Tingkatan and status use the saved annual enrolment when available.</p>' + listHead('Data Center · ' + year(), null) + '<div class="toolbar" style="margin-bottom:18px">' + button('Edit annual enrolment', 'add', '', 'Enrolments') + button('Export with summary', 'exportSummary') + '</div>' + table(['Student', 'SJAM ID', 'IC · private', 'Tingkatan', 'Status', 'Duty', 'DIM', 'Inspection', 'Exam attended', 'Efficiency', 'Annual profile'], paginate(rows).map(row => { const annual = state.Enrolments.find(item => item.memberId === row.id && item.year === year()); return [escape(row.name), escape(row.sjamId || '—'), escape(row.ic || '—'), escape(row.form || '—'), pill(row.status), row.hours === null ? 'Pending' : escape(row.hours), row.dim, row.inspection ? 'Yes' : 'Not recorded', row.exam ? 'Yes' : 'Not recorded', pill(row.efficient), '<div class="row-tools">' + (annual ? button('Edit', 'edit', annual.id, 'Enrolments') + deleteButton('Enrolments', annual.id) : button('Record', 'enrolment', row.id)) + '</div>']; })) + pager(rows.length);
+    return '<p class="page-intro">Private annual summary. Historical Tingkatan and status use the saved annual enrolment when available.</p>' + listHead('Data Center · ' + year(), null) + '<div class="toolbar" style="margin-bottom:18px">' + button('Edit annual enrolment', 'add', '', 'Enrolments') + button('Export with summary', 'exportSummary') + '</div>' + table(['Student', 'SJAM ID', 'IC · private', 'Tingkatan', 'Status', 'Duty', 'DIM', 'Inspection', 'Exam attended', 'Efficiency', 'Annual profile'], paginate(rows).map(row => { const annual = state.Enrolments.find(item => item.memberId === row.id && item.year === year()); return [escape(row.name), escape(row.sjamId || '—'), escape(maskIc(row.ic)), escape(row.form || '—'), pill(row.status), row.hours === null ? 'Pending' : escape(row.hours), row.dim, row.inspection ? 'Yes' : 'Not recorded', row.exam ? 'Yes' : 'Not recorded', pill(row.efficient), '<div class="row-tools">' + (annual ? button('Edit', 'edit', annual.id, 'Enrolments') + deleteButton('Enrolments', annual.id) : button('Record', 'enrolment', row.id)) + '</div>']; })) + pager(rows.length);
   }
   function setupView() {
     const preview = KPT.setupPreview(state);
@@ -1500,7 +1522,7 @@
     const demoSwitch = window.KPTTransport.demo && user && user.owner ? '<section class="card" style="margin-bottom:24px"><div class="eyebrow">Preview role switch</div><h2>Try another workspace</h2><p class="muted">Preview only. Helps you see Treasurer / Admin / Owner / OC / OS / OT shells.</p><div class="toolbar">' + button('Owner shell', 'demoRole', 'owner') + button('Admin shell', 'demoRole', 'admin') + button('Treasurer shell', 'demoRole', 'treasurer') + button('OC shell', 'demoRole', 'oc') + button('OS shell', 'demoRole', 'os') + button('OT shell', 'demoRole', 'ot') + '</div></section>' : '';
     const accessCard = user.owner ? '' : '<section class="card"><h2>Access</h2><p class="muted">You are signed in as ' + escape(roleLabel()) + '. Ask the Owner if a workspace is missing.</p></section>';
     const switchCard = '<section class="card" style="margin-bottom:24px"><div class="eyebrow">Signed in as</div><h2>Switch Google account</h2><p><strong>' + escape(user.email) + '</strong> · ' + escape(roleLabel()) + '</p><p class="muted">This app uses the Google account signed into this browser. Use <strong>Sign out of Google</strong>, pick the next account (or press Back if Google lands on an error page), then <strong>Open Admin</strong>.</p><div class="toolbar">' + button('Sign out of Google', 'signOutGoogle') + button('Open Admin', 'openAdmin') + button('Reload data', 'reloadNow') + '</div><p class="hint">Tip: keep an incognito window on Owner to test two accounts side by side.</p></section>';
-    return demoSwitch + switchCard + accessCard + '<div class="grid-two"><section class="card"><h2>Your account</h2><p><strong>' + escape(user.email) + '</strong><br><small>' + escape(roleLabel()) + '</small></p><p class="muted">Treasurer work and Admin work use separate allow lists maintained by the Owner.</p></section><section class="card"><h2>Private backups</h2><p class="muted">Daily backups keep the latest 30 copies. Import and restore create an additional safety copy before changing data.</p><div class="toolbar">' + (user.admin || user.owner ? button('Back up now', 'backup') + button('Refresh backup list', 'listBackups') : '') + (user.owner ? button('Enable daily backup', 'installBackup') : '') + '</div><div id="backup-list" style="margin-top:18px"></div></section></div>' + (user.admin || user.owner ? '<section class="card" style="margin-top:24px"><h2>Public directory sync</h2><p class="muted">Only the approved public fields are copied to the member directory. If a publish fails, private records remain saved and the scheduled sync will retry.</p>' + '<p class="sync-line">Private revision: ' + state.revision + ' · Last saved: ' + escape(state.updatedAt ? new Date(state.updatedAt).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' }) : 'No changes yet') + '</p></section>' : '');
+    return demoSwitch + switchCard + accessCard + '<div class="grid-two"><section class="card"><h2>Your account</h2><p><strong>' + escape(user.email) + '</strong><br><small>' + escape(roleLabel()) + '</small></p><p class="muted">Treasurer work and Admin work use separate allow lists maintained by the Owner.</p></section><section class="card"><h2>Private backups</h2><p class="muted">Daily backups keep the latest 30 copies. Import and restore create an additional safety copy before changing data.</p><div class="toolbar">' + (user.admin || user.owner ? button('Back up now', 'backup') + button('Refresh backup list', 'listBackups') : '') + (user.owner ? button('Enable daily backup', 'installBackup') : '') + '</div><div id="backup-list" style="margin-top:18px"></div></section></div>' + (user.admin || user.owner ? '<section class="card" style="margin-top:24px"><h2>Public directory sync</h2><p class="muted">Only the approved public fields are copied to the member directory. If a publish fails, private records remain saved and the scheduled sync will retry.</p>' + '<p class="sync-line">Private revision: ' + state.revision + ' · Public directory revision: ' + escape(sync && Number(sync.revision) >= 0 ? sync.revision : '—') + ' · ' + (sync.ok ? 'Up to date' : 'Update pending') + ' · Last saved: ' + escape(state.updatedAt ? new Date(state.updatedAt).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' }) : 'No changes yet') + '</p><div class="toolbar" style="margin-top:14px">' + button('Update public directory now', 'retrySync') + '</div></section>' : '') + (user.owner && state.Members.length ? '<section class="card danger-zone" style="margin-top:24px"><div class="eyebrow">Danger zone · Owner only</div><h2>Delete all students</h2><p class="muted">Move every student and all linked Attendance, Exam, Duty, Award and Enrolment records into one restorable Recycle Bin item. Activities and Catalogue options are kept. You must type DELETE ALL STUDENTS to continue.</p><button class="button danger" type="button" data-action="deleteAllMembers">Delete all students…</button></section>' : '');
   }
   function ownerAccessView() {
     if (!user.owner) return '<div class="card"><p class="muted">Only the Owner can manage access.</p></div>';
@@ -1601,7 +1623,7 @@
     byId('content').innerHTML = views[view] ? views[view]() : '';
     applyFinanceReadOnly();
     byId('sync-notice').hidden = sync.ok;
-    byId('sync-notice').innerHTML = sync.ok ? '' : 'Private data is saved. The public directory update is pending and will be retried in the background.';
+    byId('sync-notice').innerHTML = sync.ok ? '' : 'Private data is saved. The public directory update is pending and will be retried in the background.' + (user && (user.admin || user.owner) ? ' <button type="button" class="button small" data-action="retrySync">Retry now</button>' : '');
     if (view === 'Settings' && backups.length) renderBackups();
     if (view === 'Import' && importPreview) renderImport();
   }
@@ -1690,7 +1712,7 @@
     if (workspaceMode === 'duty') view = 'DutyRecord';
     else if (workspaceMode === 'portal') view = 'Portal';
     else if (isOcOnly()) view = 'Documents';
-    else if (workspaceMode === 'treasurer') view = 'Finance';
+    else if (workspaceMode === 'treasurer') view = 'Overview';
     else if (workspaceMode === 'owner') view = 'Owner';
     const linkedView = new URLSearchParams(location.search).get('view');
     if (workspaceMode === 'admin' && linkedView && workspaceNav('admin').some(([key]) => key === linkedView) && view !== linkedView) {
@@ -1776,7 +1798,7 @@
     const summary = KPT.summary(state, id, year());
     byId('editor-title').textContent = member.name;
     byId('editor-message').textContent = '';
-    byId('editor-body').innerHTML = '<div class="detail-grid">' + [['Internal ID', member.id], ['SJAM ID', member.sjamId || 'Not assigned'], ['IC · private', member.ic || '—'], ['Race', member.race || '—'], ['Joined', member.joined || '—'], ['Status', member.status]].map(([label, value]) => '<div><small>' + label + '</small><strong>' + escape(value) + '</strong></div>').join('') + '</div><h3>' + year() + ' efficiency · ' + pill(summary.efficient) + '</h3>' + table(['Duty', 'DIM', 'Inspection', 'Examination'], [[summary.hours === null ? 'Pending' : escape(summary.hours) + ' hours', summary.dim, summary.inspection ? 'Participated' : 'Not recorded', summary.exam ? 'Participated' : 'Not recorded']]) + '<h3 style="margin-top:24px">Examination history</h3>' + table(['Date', 'Exam', 'Result', 'Certificate'], state.Exams.filter(row => row.memberId === id && !row.archived).map(row => [escape(row.date), escape(row.type), pill(row.result), escape(row.certificate)])) + '<h3 style="margin-top:24px">Awards</h3>' + table(['Date', 'Award', 'Level'], state.Awards.filter(row => row.memberId === id && !row.archived).map(row => [escape(row.date), escape(row.name), escape(row.level)])) + '<h3 style="margin-top:24px">Attendance history</h3>' + table(['Date', 'Activity', 'Categories', 'Attendance', 'Action'], state.Attendance.filter(row => row.memberId === id).map(row => { const activity = state.Activities.find(item => item.id === row.activityId); return [escape(activity.date), escape(activity.name), escape(activity.tags.join(' / ')), row.present ? 'Present' : 'Absent', deleteButton('Attendance', row.id)]; })) + '<div class="dialog-actions">' + button('Close', 'close') + '</div>';
+    byId('editor-body').innerHTML = '<div class="detail-grid">' + [['Internal ID', member.id], ['SJAM ID', member.sjamId || 'Not assigned'], ['IC · private', member.ic || '—'], ['Race', member.race || '—'], ['Joined', member.joined || '—'], ['Status', member.status]].map(([label, value]) => '<div><small>' + label + '</small><strong>' + escape(value) + '</strong></div>').join('') + '</div><h3>' + year() + ' efficiency · ' + pill(summary.efficient) + '</h3>' + table(['Duty', 'DIM', 'Inspection', 'Examination'], [[summary.hours === null ? 'Pending' : escape(summary.hours) + ' hours', summary.dim, summary.inspection ? 'Participated' : 'Not recorded', summary.exam ? 'Participated' : 'Not recorded']]) + '<h3 style="margin-top:24px">Examination history</h3>' + table(['Date', 'Exam', 'Result', 'Certificate'], state.Exams.filter(row => row.memberId === id && !row.archived).map(row => [escape(row.date), escape(row.type), pill(row.result), escape(row.certificate)])) + '<h3 style="margin-top:24px">Awards</h3>' + table(['Date', 'Award', 'Level'], state.Awards.filter(row => row.memberId === id && !row.archived).map(row => [escape(row.date), escape(row.name), escape(row.level)])) + '<h3 style="margin-top:24px">Attendance history</h3>' + table(['Date', 'Activity', 'Categories', 'Attendance', 'Action'], state.Attendance.filter(row => row.memberId === id).map(row => { const activity = state.Activities.find(item => item.id === row.activityId); return [escape(activity.date), escape(activity.name), escape(activity.tags.join(' / ')), row.present ? 'Present' : 'Absent', deleteButton('Attendance', row.id)]; })) + '<div class="dialog-actions">' + deleteButton('Members', member.id, 'Delete student…') + button('Edit', 'edit', member.id, 'Members') + button('Close', 'close') + '</div>';
     byId('editor').showModal();
   }
   function renderImport() {
@@ -1797,7 +1819,10 @@
   }
   function renderBackups() {
     if (!byId('backup-list')) return;
-    byId('backup-list').innerHTML = table(['Backup', 'Action'], backups.slice(0, 30).map(row => [escape(row.name), user.owner ? button('Restore', 'restore', row.id) : 'Owner only']));
+    const when = value => { const date = new Date(value); return value && !isNaN(date) ? date.toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' }) : '—'; };
+    byId('backup-list').innerHTML = table(['Backup', 'Actions'], backups.slice(0, 30).map(row => [escape(row.name) + '<br><small>' + escape(when(row.at)) + '</small>', user.owner
+      ? '<div class="row-tools"><a class="button small" href="https://drive.google.com/uc?export=download&amp;id=' + encodeURIComponent(row.id) + '" target="_blank" rel="noopener">Download</a><button type="button" class="button small danger" data-action="restore" data-id="' + escape(row.id) + '">Restore…</button></div>'
+      : 'Owner only'])) + (user.owner ? '<p class="hint">Download saves the backup file (.json) to this computer. Restore replaces ALL current records with this backup.</p>' : '');
   }
   async function action(element) {
     const { action: name, id, table: tableName } = element.dataset;
@@ -1955,7 +1980,7 @@
       if (id === 'duty' && !user.dutyInCharge) throw new Error('No Duty Record access.');
       if (id === 'oc' && !user.oc) throw new Error('No Activity Workspace access.');
       workspaceMode = id;
-      view = id === 'duty' ? 'DutyRecord' : id === 'oc' ? 'Documents' : id === 'treasurer' ? 'Finance' : id === 'owner' ? 'Owner' : id === 'portal' ? 'Portal' : 'Overview';
+      view = id === 'duty' ? 'DutyRecord' : id === 'oc' ? 'Documents' : id === 'treasurer' ? 'Overview' : id === 'owner' ? 'Owner' : id === 'portal' ? 'Portal' : 'Overview';
       try {
         const url = new URL(location.href);
         url.searchParams.set('mode', id);
@@ -2131,7 +2156,12 @@
     if (name === 'delete') {
       const preview = KPT.recycleBundle(state, tableName, id);
       const included = Object.entries(preview.counts).map(([table, count]) => table + ': ' + count).join('\n');
-      if (!confirm('Move ' + preview.rootTable + ' · ' + preview.label + ' to Recycle Bin?\n\nAffected records:\n' + included + '\n\nA private backup will be created first.')) return;
+      const question = 'Move ' + preview.rootTable + ' · ' + preview.label + ' to Recycle Bin?\n\nAffected records:\n' + included + '\n\nA private backup will be created first.';
+      if (tableName === 'Members') {
+        const typed = prompt(question + '\n\nType DELETE to continue.');
+        if (typed === null) return;
+        if (String(typed).trim().toUpperCase() !== 'DELETE') { notice('Delete cancelled: confirmation text did not match.', true); return; }
+      } else if (!confirm(question)) return;
       const response = await call({ action: 'deleteRecord', table: tableName, id, revision: state.revision });
       if (byId('editor').open) byId('editor').close();
       applySave(response);
@@ -2512,7 +2542,7 @@
       } finally { element.disabled = false; }
       return;
     }
-    if (name === 'retrySync') { applySave(await call({ action: 'retrySync' })); return; }
+    if (name === 'retrySync') { applySave(await call({ action: 'retrySync' })); notice(sync.ok ? 'Public directory is up to date.' : 'Public directory update is still pending. It will retry in the background.', !sync.ok); return; }
     if (name === 'migrationAccess') {
       if (!user || !user.owner) throw new Error('Only the Owner can export access lists.');
       const result = await call({ action: 'migrationAccess' });
@@ -2530,7 +2560,9 @@
     if (name === 'listBackups') { backups = await call({ action: 'listBackups' }); renderBackups(); if (!backups.length) notice('No backups yet. Use Back up now.'); return; }
     if (name === 'installBackup') { const result = await call({ action: 'installBackup' }); notice(result.message); return; }
     if (name === 'restore') {
-      if (!confirm('Restore this full backup? Current records will be replaced. A safety backup will be created first.')) return;
+      const typed = prompt('Restore this full backup? ALL current records will be replaced by this backup. A safety backup will be created first.\n\nType RESTORE to continue.');
+      if (typed === null) return;
+      if (String(typed).trim().toUpperCase() !== 'RESTORE') { notice('Restore cancelled: confirmation text did not match.', true); return; }
       applySave(await call({ action: 'restore', backupId: id, revision: state.revision }));
     }
   }
