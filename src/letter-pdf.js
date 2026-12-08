@@ -13,21 +13,21 @@
   // ---------- Layouts (calibrated against the Owner's Word-exported base PDFs) ----------
 
   const CONSENT_LAYOUT = {
-    pageCount: 2,
-    pageSize: [595.3, 841.9],
-    font: { size: 11, squeeze: 82, bold: true },
-    valueX: 210.4,
+    pageCount: 1,
+    pageSize: [595.32, 841.92],
+    font: { size: 11, squeeze: 83, bold: true }, // Helvetica-Bold at 83% ≈ Arial Narrow Bold widths
+    valueX: 210.24,
     valueRight: 555,
-    lineHeight: 18.6,
-    minLineHeight: 12,
-    contentBottom: 85,   // lowest ink on page 1 of the base PDF
-    pageBottom: 28,      // never push page 1 content below this
+    lineHeight: 14,
+    minLineHeight: 11,
+    contentBottom: 104,  // lowest ink in the base PDF (No.Ic Ibu/Bapa/Penjaga)
+    pageBottom: 28,      // never push content below this
     // Table rows that grow with their value. Each band is the full row strip
     // (label included); baseline is the label's baseline in the base PDF.
     bands: [
-      { key: 'program', top: 410, bottom: 389.6, baseline: 399.6 },
-      { key: 'dates', top: 367.4, bottom: 346.0, baseline: 357.0 },
-      { key: 'venue', top: 346.0, bottom: 325.2, baseline: 335.7 }
+      { key: 'program', top: 470, bottom: 454.7, baseline: 460.2 },
+      { key: 'dates', top: 436.65, bottom: 418.55, baseline: 424.1 },
+      { key: 'venue', top: 418.55, bottom: 398.25, baseline: 406.0 }
     ]
   };
 
@@ -35,19 +35,19 @@
     pageCount: 1,
     pageSize: [612, 792],
     size: 11,
-    left: 147.4,
-    right: 570.9,
+    left: 147.36,
+    right: 570.3,
     lines: {
-      ref: 525.4,
-      date: 498.8,
-      name: 472.1,
-      nric: 458.9,
-      re: 379.1,
-      para: 352.4
+      ref: 615.1,
+      date: 589.8,
+      name: 564.5,
+      nric: 551.9,
+      re: 476.0,
+      para: 450.6
     },
-    reX: 150,
-    paraIndentX: 199.2,
-    paraLineHeight: 13.3,
+    reX: 150.4,
+    paraIndentX: 202.44,
+    paraLineHeight: 12.6,
     paraMaxLines: 2
   };
 

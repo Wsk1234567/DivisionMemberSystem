@@ -52,11 +52,11 @@ test('NCO letter helpers format ordinal dates, refs, IC and ranks', () => {
   assert.equal(L.nextRank('Cadet Leader'), '');
 });
 
-test('consent letter fills 1 to 5 date rows and keeps page 2', async () => {
+test('consent letter fills 1 to 6 date rows on one page', async () => {
   const base = await fakeBase(L.CONSENT_LAYOUT, 'Consent');
-  for (const n of [1, 3, 5]) {
+  for (const n of [1, 3, 6]) {
     const bytes = await L.buildConsentPdf(base, consentData(n));
-    assert.equal(await pageCount(bytes), 2);
+    assert.equal(await pageCount(bytes), 1);
   }
 });
 
