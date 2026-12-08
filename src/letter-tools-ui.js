@@ -61,14 +61,15 @@
 
   // Base PDF: bundled one (consent only, if shipped) or the one uploaded on this device.
   async function loadTemplate(kind) {
-    const saved = await dbGet(kind).catch(() => null);
-    if (saved && saved.bytes) return { bytes: new Uint8Array(saved.bytes), source: 'device', name: saved.name, savedAt: saved.savedAt };
     const bundled = root.LETTER_TEMPLATES && root.LETTER_TEMPLATES[kind];
     if (bundled) return { bytes: b64ToBytes(bundled), source: 'bundled' };
+    const saved = await dbGet(kind).catch(() => null);
+    if (saved && saved.bytes) return { bytes: new Uint8Array(saved.bytes), source: 'device', name: saved.name, savedAt: saved.savedAt };
     return null;
   }
 
   function templateBlock(kind, label, info) {
+    if (info && info.source === 'bundled') return '';
     const status = !info ? '<span class="pill warn">No base PDF yet</span>'
       : info.source === 'bundled' ? '<span class="pill">Built-in base PDF</span>'
         : '<span class="pill">Saved on this device' + (info.name ? ': ' + escape(info.name) : '') + '</span>';
