@@ -134,7 +134,16 @@
   }
 
   byId('search-mode').addEventListener('change', () => { byId('query').placeholder = byId('search-mode').value === 'name' ? 'Enter a name' : 'Enter the complete SJAM ID'; });
+  // One directory read serves every search on this page for 5 minutes (R8).
+  let publicCache = null;
   function fetchPublic() {
+    if (publicCache && Date.now() - publicCache.at < 5 * 60 * 1000) return publicCache.promise;
+    const promise = fetchPublicFresh();
+    publicCache = { at: Date.now(), promise };
+    promise.catch(() => { if (publicCache && publicCache.promise === promise) publicCache = null; });
+    return promise;
+  }
+  function fetchPublicFresh() {
     if (!demo && config.firebasePublicEnabled) {
       return fetch('https://firestore.googleapis.com/v1/projects/tccd-942b9/databases/(default)/documents/tccdPublic/directory', { cache: 'no-store', credentials: 'omit' })
         .then(response => { if (!response.ok) throw new Error('会员查询暂时不可用，请稍后重试。'); return response.json(); })

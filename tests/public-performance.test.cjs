@@ -85,3 +85,29 @@ test('private-only changes skip public rewrite; visible changes still publish', 
   assert.equal(sandbox.sync_(state).ok, false);
   assert.equal(values.get('SYNC_PENDING'), String(state.revision));
 });
+test('Apps Script refuses unknown package accounts from PACKAGE_EMAILS without a full load', () => {
+  const values = new Map();
+  const sandbox = vm.createContext({ console: { warn() {} } });
+  vm.runInContext(read('apps-script/admin/Code.gs'), sandbox);
+  sandbox.properties_ = () => ({ getProperty: key => values.has(key) ? values.get(key) : null, setProperty: (key, value) => values.set(key, value) });
+  let loads = 0;
+  const state = { DocPackages: [
+    { id: 'p1', ocEmail: 'OC@Example.test', osEmail: 'os@example.test', otEmail: '' },
+    { id: 'p2', archived: true, ocEmail: 'old@example.test' }
+  ] };
+  sandbox.loadState_ = () => { loads += 1; return state; };
+  // First use builds the list once from records.
+  assert.equal(sandbox.isPackageRoleEmail_('stranger@example.test'), false);
+  assert.equal(values.get('PACKAGE_EMAILS'), JSON.stringify(['oc@example.test', 'os@example.test']));
+  const afterBuild = loads;
+  // Later strangers are refused with no load at all.
+  assert.equal(sandbox.isPackageRoleEmail_('stranger@example.test'), false);
+  assert.equal(sandbox.isPackageRoleEmail_('old@example.test'), false);
+  assert.equal(loads, afterBuild);
+  // Listed emails still confirm against the records.
+  assert.equal(sandbox.isPackageRoleEmail_('os@example.test'), true);
+  // A commit that changes packages refreshes the list.
+  assert.equal(sandbox.rememberPackageEmails_({ DocPackages: [{ id: 'p3', otEmail: 'ot@example.test' }] }), true);
+  assert.equal(values.get('PACKAGE_EMAILS'), JSON.stringify(['ot@example.test']));
+  assert.equal(sandbox.rememberPackageEmails_({ DocPackages: [{ id: 'p3', otEmail: 'ot@example.test' }] }), false);
+});

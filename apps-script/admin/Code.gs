@@ -47,8 +47,32 @@ function registerPackageRoleEmails_(emails) {
   });
   if (changed) props.setProperty('OC_EMAILS', JSON.stringify([...set].slice(0, 40)));
 }
+// OC/OS/OT emails of open packages. Kept in the PACKAGE_EMAILS Script property and
+// in fastAccess so an unknown account is refused without loading every record (R6).
+function packageEmailsOf_(state) {
+  const set = new Set();
+  (state.DocPackages || []).forEach(pkg => {
+    if (pkg.archived || pkg.status === 'Archived') return;
+    ['ocEmail', 'osEmail', 'otEmail'].forEach(key => { const value = String(pkg[key] || '').trim().toLowerCase(); if (value) set.add(value); });
+  });
+  return [...set].sort();
+}
+function rememberPackageEmails_(state) {
+  const props = properties_();
+  const next = JSON.stringify(packageEmailsOf_(state));
+  if (props.getProperty('PACKAGE_EMAILS') === next) return false;
+  props.setProperty('PACKAGE_EMAILS', next);
+  return true;
+}
+function packageEmails_() {
+  const raw = properties_().getProperty('PACKAGE_EMAILS');
+  if (raw) { try { const list = JSON.parse(raw); if (Array.isArray(list)) return list; } catch (error) { /* rebuild below */ } }
+  rememberPackageEmails_(loadState_());
+  return JSON.parse(properties_().getProperty('PACKAGE_EMAILS') || '[]');
+}
 function isPackageRoleEmail_(email) {
   try {
+    if (!packageEmails_().includes(email)) return false;
     const state = loadState_();
     return (state.DocPackages || []).some(pkg => {
       if (pkg.archived || pkg.status === 'Archived') return false;
@@ -394,6 +418,7 @@ function commit_(state) {
     TCCDFirestoreStore.save(state);
     properties_().setProperty('SYNC_PENDING', String(state.revision));
     liveMarkWrite_(state.revision);
+    try { if (rememberPackageEmails_(state)) syncFastAccess_(); } catch (error) { console.warn("Package email list not refreshed: " + error.message); }
     return;
   }
   const slot = properties_().getProperty('CURRENT_SLOT') === '0' ? '1' : '0';
@@ -401,6 +426,7 @@ function commit_(state) {
   properties_().setProperty('CURRENT_SLOT', slot);
   properties_().setProperty('SYNC_PENDING', String(state.revision));
   liveMarkWrite_(state.revision);
+  rememberPackageEmails_(state);
 }
 function permissionFingerprint_(actor) {
   const config = (actor && actor.config) || configuration_();
@@ -537,10 +563,12 @@ function syncFastAccess_(enabled) {
   const requested = enabled == null ? props.getProperty('FAST_DATA_ENABLED') === 'true' : enabled === true;
   if (!requested && props.getProperty('FAST_DATA_CONFIGURED') !== 'true' && enabled !== false) return;
   const config = configuration_();
+  let packageEmails = null;
+  if (requested) { try { packageEmails = packageEmails_(); } catch (error) { packageEmails = null; } }
   TCCDFirestoreStore.configure({
     schema: 1, enabled: requested && firestoreEnabled_(), backend: firestoreEnabled_() ? 'firestore' : 'sheets',
     generation: Utilities.getUuid(), owner: config.owner, admins: config.admins, treasurers: config.treasurers,
-    ocs: config.ocs, dutyInCharges: config.dutyInCharges,
+    ocs: config.ocs, dutyInCharges: config.dutyInCharges, ...(packageEmails ? { packageEmails } : {}),
     currentPhase: Number(properties_().getProperty('CURRENT_PHASE') || 1),
     docFolders: { templates: config.templatesId || '', submissions: config.submissionsId || '' }
   });
