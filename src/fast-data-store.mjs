@@ -1,8 +1,24 @@
-export function createFastDataStore({ projectId, request, hash, byteLength, validate, snapshotCache = {} }) {
+export function createFastDataStore({ projectId, request, hash, byteLength, validate, snapshotCache = {}, manifestSchema = 1 }) {
   if (!/^[-a-z0-9]+$/.test(projectId || '')) throw new Error('Invalid Firestore project.');
   const base = 'projects/' + projectId + '/databases/(default)/documents';
   const manifestName = base + '/tccdPrivate/state';
   const accessName = base + '/tccdPrivate/fastAccess';
+  const rowPrefix = manifestName + '/rows/';
+  // Schema 1 lists full document paths; schema 2 lists only the 64-char hash (see
+  // FirestoreStore.gs). Both are read; schema 2 is written only when switched on.
+  const writeSchema = manifestSchema === 2 ? 2 : 1;
+  function recordName(entry, schema) {
+    if (schema === 2) {
+      if (typeof entry !== 'string' || !/^[0-9a-f]{64}$/.test(entry)) throw new Error('Invalid record reference.');
+      return rowPrefix + entry;
+    }
+    if (typeof entry !== 'string' || !entry.startsWith(rowPrefix)) throw new Error('Invalid record reference.');
+    return entry;
+  }
+  function manifestGroups(groups) {
+    if (writeSchema === 1) return groups;
+    return Object.fromEntries(Object.entries(groups).map(([table, names]) => [table, names.map(name => name.slice(rowPrefix.length))]));
+  }
   function decode(document) {
     if (!document?.fields?.json || typeof document.fields.json.stringValue !== 'string') throw new Error('Invalid Firestore document.');
     return JSON.parse(document.fields.json.stringValue);
@@ -34,10 +50,10 @@ export function createFastDataStore({ projectId, request, hash, byteLength, vali
       const manifest = await request('get', manifestName);
       if (!manifest) throw new Error('Firestore is not initialized. No Sheets fallback was used.');
       const storage = decode(manifest);
-      if (storage.schema !== 1 || !storage.meta || !storage.groups) throw new Error('Unsupported Firestore schema.');
+      if ((storage.schema !== 1 && storage.schema !== 2) || !storage.meta || !storage.groups) throw new Error('Unsupported Firestore schema.');
       if (snapshotCache.current?.updateTime === manifest.updateTime) return JSON.parse(JSON.stringify(snapshotCache.current));
-      const names = Object.values(storage.groups).flat();
-      if (names.some(name => typeof name !== 'string' || !name.startsWith(manifestName + '/rows/'))) throw new Error('Invalid record reference.');
+      const groups = Object.fromEntries(Object.entries(storage.groups).map(([table, entries]) => [table, entries.map(entry => recordName(entry, storage.schema))]));
+      const names = Object.values(groups).flat();
       const records = new Map();
       for (let start = 0; start < names.length; start += 100) {
         const rows = await request('post', base + ':batchGet', { documents: names.slice(start, start + 100) });
@@ -47,7 +63,7 @@ export function createFastDataStore({ projectId, request, hash, byteLength, vali
       const latest = await request('get', manifestName);
       if (latest?.updateTime !== manifest.updateTime) continue;
       const state = JSON.parse(JSON.stringify(storage.meta));
-      for (const [table, group] of Object.entries(storage.groups)) state[table] = group.map(name => {
+      for (const [table, group] of Object.entries(groups)) state[table] = group.map(name => {
         if (!records.has(name)) throw new Error('Firestore record is missing.');
         return records.get(name);
       });
@@ -63,7 +79,7 @@ export function createFastDataStore({ projectId, request, hash, byteLength, vali
       if (Array.isArray(value) && value.length && value.every(row => row && typeof row.id === 'string' && row.id)) {
         groups[table] = [];
         for (const row of value) {
-          const name = manifestName + '/rows/' + await hash(table + ':' + row.id);
+          const name = rowPrefix + await hash(table + ':' + row.id);
           if (records.has(name)) throw new Error('Duplicate Firestore record.');
           groups[table].push(name);
           records.set(name, row);
@@ -81,7 +97,7 @@ export function createFastDataStore({ projectId, request, hash, byteLength, vali
       if (JSON.stringify(previous.records.get(name)) !== JSON.stringify(row)) writes.push({ update: document(name, row) });
     }
     for (const name of previous.records.keys()) if (!desired.records.has(name)) writes.push({ delete: name });
-    writes.push({ update: document(manifestName, { schema: 1, meta: desired.meta, groups: desired.groups }), currentDocument: { updateTime: baseline.updateTime } });
+    writes.push({ update: document(manifestName, { schema: writeSchema, meta: desired.meta, groups: manifestGroups(desired.groups) }), currentDocument: { updateTime: baseline.updateTime } });
     writes.push({ update: document(base + '/tccdPublic/directory', projection) });
     writes.push({ verify: accessName, currentDocument: { updateTime: accessSnapshot.updateTime } });
     if (writes.length > 450) throw new Error('Save is too large. No records were written.');

@@ -22,6 +22,28 @@ test('scheduled public sync detects Firestore writes even without SYNC_PENDING',
   sandbox.syncPendingPublicDirectory_();
   assert.equal(calls, 1);
 });
+test('scheduled public sync skips the full load when the fast service already published', () => {
+  const values = new Map([['PUBLISHED_REVISION', '1']]);
+  const sandbox = vm.createContext({ console: { warn() {} } });
+  vm.runInContext(read('apps-script/admin/Code.gs'), sandbox);
+  sandbox.properties_ = () => ({ getProperty: key => values.has(key) ? values.get(key) : null, setProperty: (key, value) => values.set(key, value) });
+  sandbox.firestoreEnabled_ = () => true;
+  let published = 3;
+  sandbox.TCCDFirestoreStore = { revision: () => 3, publicRevision: () => published };
+  sandbox.withLock_ = operation => operation();
+  let loads = 0;
+  sandbox.loadState_ = () => { loads += 1; return { revision: 3 }; };
+  sandbox.sync_ = state => { values.set('PUBLISHED_REVISION', String(state.revision)); return { ok: true }; };
+  sandbox.syncPendingPublicDirectory_();
+  assert.equal(loads, 0);
+  assert.equal(values.get('PUBLISHED_REVISION'), '3');
+  values.set('PUBLISHED_REVISION', '1'); published = 2;
+  sandbox.syncPendingPublicDirectory_();
+  assert.equal(loads, 1, 'an unpublished revision still loads and publishes');
+  values.set('SYNC_PENDING', '3'); published = 3;
+  sandbox.syncPendingPublicDirectory_();
+  assert.equal(loads, 2, 'a failed Apps Script publish is always retried');
+});
 test('public cache reduces Sheet reads but checks the current marker on every query', () => {
   const cache = new Map();
   let reads = 0, revision = 1;

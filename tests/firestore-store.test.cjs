@@ -24,8 +24,8 @@ function fixture() {
     }
     return {};
   }
-  const make = () => context.TCCDFirestoreStore.create({
-    projectId: 'test-project', request, validate: state => assert.equal(state.schema, 1),
+  const make = (manifestSchema) => context.TCCDFirestoreStore.create({
+    projectId: 'test-project', request, manifestSchema, validate: state => assert.equal(state.schema, 1),
     hash: value => crypto.createHash('sha256').update(value).digest('hex'),
     byteLength: value => Buffer.byteLength(value)
   });
@@ -79,4 +79,38 @@ test('public synchronization refuses an older private revision', () => {
   const state = store.load(); state.revision = 1; store.save(state);
   assert.throws(() => store.publish({ revision: 0, members: [] }), /Conflict/);
   store.publish({ revision: 1, members: [] });
+});
+
+const manifestKey = 'projects/test-project/databases/(default)/documents/tccdPrivate/state';
+const manifestOf = f => JSON.parse(f.documents.get(manifestKey).fields.json.stringValue);
+test('manifest schema 2 stores short hashes and both schemas read each other', () => {
+  const f = fixture(), wide = f.make(1), short = f.make(2), state = sample();
+  state.Members = Array.from({ length: 40 }, (_, index) => ({ id: 'STU-' + index, version: 1, name: 'Fictional ' + index }));
+  wide.initialize(state);
+  const before = manifestOf(f);
+  assert.equal(before.schema, 1);
+  const loaded = short.load(); loaded.revision++; short.save(loaded);
+  const after = manifestOf(f);
+  assert.equal(after.schema, 2);
+  assert.ok(after.groups.Members.every(entry => /^[0-9a-f]{64}$/.test(entry)));
+  assert.ok(JSON.stringify(after.groups).length < JSON.stringify(before.groups).length / 2);
+  assert.equal(f.commits.at(-1).length, 1, 'switching schema rewrites only the manifest');
+  assert.deepEqual(JSON.parse(JSON.stringify(wide.load())).Members, state.Members);
+  const again = wide.load(); again.revision++; wide.save(again);
+  assert.equal(manifestOf(f).schema, 1);
+  assert.equal(short.load().Members.length, 40);
+});
+test('manifest entries that are not record references are refused', () => {
+  const f = fixture(), store = f.make(2); store.initialize(sample());
+  const doc = f.documents.get(manifestKey), data = JSON.parse(doc.fields.json.stringValue);
+  data.groups.Members = ['../../tccdPublic/directory'];
+  f.documents.set(manifestKey, { ...doc, fields: { json: { stringValue: JSON.stringify(data) } }, updateTime: 'x' });
+  assert.throws(() => store.load(), /Invalid Firestore record reference/);
+});
+test('publicRevision reads only the public directory document', () => {
+  const f = fixture(), store = f.make();
+  store.initialize(sample());
+  assert.equal(store.publicRevision(), -1);
+  store.publish({ revision: 0, members: [] });
+  assert.equal(store.publicRevision(), 0);
 });

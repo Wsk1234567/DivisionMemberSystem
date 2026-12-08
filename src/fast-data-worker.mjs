@@ -54,7 +54,7 @@ export function createWorker({ services = googleServices } = {}) {
         const projectId = env.FIRESTORE_PROJECT_ID;
         if (cacheProject !== projectId) { snapshotCache.current = null; cacheProject = projectId; }
         const store = createFastDataStore({
-          projectId, hash, snapshotCache, byteLength: value => encoder.encode(value).length, validate: globalThis.KPT.validateState,
+          projectId, hash, snapshotCache, manifestSchema: env.MANIFEST_SCHEMA === '2' ? 2 : 1, byteLength: value => encoder.encode(value).length, validate: globalThis.KPT.validateState,
           request: (method, resource, body) => services.request({ projectId, serviceAccount: env.GOOGLE_SERVICE_ACCOUNT }, method, resource, body)
         });
         const core = createFastDataCore({ domain: globalThis.KPT, store, hash, now: () => new Date().toISOString(), uuid: () => crypto.randomUUID(), verify: value => services.verifyIdToken(value, { projectId, apiKey: env.FIREBASE_WEB_API_KEY }) });
