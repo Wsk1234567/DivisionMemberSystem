@@ -4,6 +4,26 @@ var TCCDFirestoreStore = (function () {
     const base = 'projects/' + options.projectId + '/databases/(default)/documents';
     const root = base + '/tccdPrivate';
     const manifestName = root + '/state';
+    const rowPrefix = root + '/state/rows/';
+    // Manifest schema 1 lists every record by its full document path (~137 bytes each),
+    // which caps a store at roughly 6,000 records under the 850 KB guard. Schema 2 lists
+    // only the 64-character hash. Both are always readable; schema 2 is written only
+    // when the Owner turns it on (MANIFEST_SCHEMA=2) after every reader is updated.
+    const writeSchema = options.manifestSchema === 2 ? 2 : 1;
+    function recordName(entry, schema) {
+      if (schema === 2) {
+        if (typeof entry !== 'string' || !/^[0-9a-f]{64}$/.test(entry)) throw new Error('Invalid Firestore record reference.');
+        return rowPrefix + entry;
+      }
+      if (typeof entry !== 'string' || entry.indexOf(rowPrefix) !== 0) throw new Error('Invalid Firestore record reference.');
+      return entry;
+    }
+    function manifestGroups(groups) {
+      if (writeSchema === 1) return groups;
+      const short = {};
+      Object.keys(groups).forEach(key => { short[key] = groups[key].map(name => name.slice(rowPrefix.length)); });
+      return short;
+    }
     let baseline = null;
     // Optional snapshot cache keyed by the manifest updateTime. Every save rewrites the
     // manifest, so a matching updateTime means the cached rows are exactly the stored
@@ -33,7 +53,7 @@ var TCCDFirestoreStore = (function () {
         if (Array.isArray(value) && value.length && value.every(row => row && typeof row.id === 'string' && row.id)) {
           groups[key] = [];
           value.forEach(row => {
-            const name = root + '/state/rows/' + options.hash(key + ':' + row.id);
+            const name = rowPrefix + options.hash(key + ':' + row.id);
             if (Object.prototype.hasOwnProperty.call(records, name)) throw new Error('Duplicate migration record.');
             groups[key].push(name);
             records[name] = row;
@@ -51,14 +71,17 @@ var TCCDFirestoreStore = (function () {
       for (let attempt = 0; attempt < 3; attempt++) {
         const manifest = getManifest();
         if (!manifest) throw new Error('Firestore is not initialized. No fallback to old Sheets was performed.');
-        if (manifest.data.schema !== 1 || !manifest.data.meta || !manifest.data.groups) throw new Error('Unsupported Firestore storage schema.');
+        const schema = manifest.data.schema;
+        if ((schema !== 1 && schema !== 2) || !manifest.data.meta || !manifest.data.groups) throw new Error('Unsupported Firestore storage schema.');
         const cached = cachedState(manifest.updateTime);
         if (cached) {
           options.validate(cached);
           baseline = { state: JSON.parse(JSON.stringify(cached)), updateTime: manifest.updateTime };
           return cached;
         }
-        const names = Object.keys(manifest.data.groups).reduce((all, key) => all.concat(manifest.data.groups[key]), []);
+        const groups = {};
+        Object.keys(manifest.data.groups).forEach(key => { groups[key] = manifest.data.groups[key].map(entry => recordName(entry, schema)); });
+        const names = Object.keys(groups).reduce((all, key) => all.concat(groups[key]), []);
         const rows = {};
         for (let start = 0; start < names.length; start += 100) {
           const response = options.request('post', base + ':batchGet', { documents: names.slice(start, start + 100) });
@@ -68,8 +91,8 @@ var TCCDFirestoreStore = (function () {
         const latest = getManifest();
         if (!latest || latest.updateTime !== manifest.updateTime) continue;
         const state = Object.assign({}, manifest.data.meta);
-        Object.keys(manifest.data.groups).forEach(key => {
-          state[key] = manifest.data.groups[key].map(name => {
+        Object.keys(groups).forEach(key => {
+          state[key] = groups[key].map(name => {
             if (!Object.prototype.hasOwnProperty.call(rows, name)) throw new Error('Firestore record missing. Do not initialize or restore without review.');
             return rows[name];
           });
@@ -96,7 +119,7 @@ var TCCDFirestoreStore = (function () {
         if (!Object.prototype.hasOwnProperty.call(next.records, name)) writes.push({ delete: name });
       });
       writes.push({
-        update: document(manifestName, { schema: 1, meta: next.meta, groups: next.groups }),
+        update: document(manifestName, { schema: writeSchema, meta: next.meta, groups: manifestGroups(next.groups) }),
         currentDocument: initializing ? { exists: false } : { updateTime: baseline.updateTime }
       });
       if (writes.length > 450) throw new Error('Change is too large for one atomic save. No records were written; split the import.');
@@ -121,10 +144,19 @@ var TCCDFirestoreStore = (function () {
       if (!Number.isInteger(value) || value < 0) throw new Error('Invalid Firestore revision.');
       return value;
     }
+    // Revision of the published public directory, or -1 when none is published yet.
+    // One document read; lets the scheduled sync skip a full load when the fast
+    // service already published the same revision in its own save.
+    function publicRevision() {
+      const row = options.request('get', base + '/tccdPublic/directory');
+      if (!row) return -1;
+      const value = Number(decode(row).revision);
+      return Number.isInteger(value) ? value : -1;
+    }
     function configure(config) {
       options.request('post', base + ':commit', { writes: [{ update: document(root + '/fastAccess', config) }] });
     }
-    return { load, revision, configure, save: state => write(state, false), initialize: state => write(state, true), publish };
+    return { load, revision, publicRevision, configure, save: state => write(state, false), initialize: state => write(state, true), publish };
   }
   // CacheService holds at most 100 KB per value, so a snapshot is split into chunks.
   // The cache is private to this script project, like its properties.
@@ -172,6 +204,7 @@ var TCCDFirestoreStore = (function () {
       byteLength: value => Utilities.newBlob(value).getBytes().length,
       validate: state => KPT.validateState(state),
       cache: scriptSnapshotCache_(),
+      manifestSchema: String(properties_().getProperty('MANIFEST_SCHEMA') || '1') === '2' ? 2 : 1,
       request: function (method, resource, body) {
         const response = UrlFetchApp.fetch('https://firestore.googleapis.com/v1/' + resource, {
           method, headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
@@ -188,5 +221,5 @@ var TCCDFirestoreStore = (function () {
     });
     return store;
   }
-  return { create, enabled, load: () => instance().load(), revision: () => instance().revision(), configure: config => instance().configure(config), save: state => instance().save(state), initialize: state => instance().initialize(state), publish: payload => instance().publish(payload) };
+  return { create, enabled, load: () => instance().load(), revision: () => instance().revision(), publicRevision: () => instance().publicRevision(), configure: config => instance().configure(config), save: state => instance().save(state), initialize: state => instance().initialize(state), publish: payload => instance().publish(payload) };
 })();

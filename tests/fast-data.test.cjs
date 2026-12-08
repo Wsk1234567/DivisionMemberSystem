@@ -345,3 +345,24 @@ test('fast live snapshots preserve notification read-map handling via the origin
   assert.match(source, /if \(!snapshot.feed && window.KPT_CONFIG\?\.fastApiUrl\) hubLoadNotifications\(true\)/);
   assert.match(source, /action: 'getHubNotifications'/);
 });
+
+test('fast store reads a schema 2 manifest written by Apps Script and can write schema 2 itself', async () => {
+  const f = await fixture();
+  const { createFastDataStore } = await import('../src/fast-data-store.mjs');
+  const shortStore = createFastDataStore({ projectId: 'fake-project', request: f.request, hash, byteLength: value => Buffer.byteLength(value), validate: domain.validateState, manifestSchema: 2 });
+  const manifest = () => JSON.parse(f.documents.get('projects/fake-project/databases/(default)/documents/tccdPrivate/state').fields.json.stringValue);
+  f.as('secretary@example.test');
+  const before = await f.execute({ action: 'bootstrap' });
+  await f.execute(memberRequest(before.state.revision));
+  assert.equal(manifest().schema, 1);
+  const baseline = await shortStore.load();
+  const next = copy(baseline.state); next.revision += 1;
+  const access = await shortStore.access();
+  await shortStore.save(baseline, next, domain.projectPublic(next), access);
+  assert.equal(manifest().schema, 2);
+  assert.ok(Object.values(manifest().groups).flat().every(entry => /^[0-9a-f]{64}$/.test(entry)));
+  const fromAppsScript = f.backend.load();
+  assert.equal(fromAppsScript.Members.length, 1);
+  const fresh = createFastDataStore({ projectId: 'fake-project', request: f.request, hash, byteLength: value => Buffer.byteLength(value), validate: domain.validateState });
+  assert.equal((await fresh.load()).state.Members[0].name, 'Fictional Student');
+});

@@ -506,13 +506,25 @@ function sync_(state) {
 function installPublicDirectorySync() {
   const handler = 'syncPendingPublicDirectory_';
   const previous = ScriptApp.getProjectTriggers().filter(trigger => trigger.getHandlerFunction() === handler);
-  ScriptApp.newTrigger(handler).timeBased().everyMinutes(1).create();
+  // Saves publish immediately; this trigger only retries a failed publish, so
+  // every 5 minutes is enough and keeps the background read cost low.
+  ScriptApp.newTrigger(handler).timeBased().everyMinutes(5).create();
   previous.forEach(trigger => ScriptApp.deleteTrigger(trigger));
   syncPendingPublicDirectory_();
 }
 function syncPendingPublicDirectory_() {
   const needsSync = () => properties_().getProperty('SYNC_PENDING') !== null || (firestoreEnabled_() && TCCDFirestoreStore.revision() > Number(properties_().getProperty('PUBLISHED_REVISION') || -1));
   if (!needsSync()) return;
+  // The fast data service publishes the public directory in the same commit as its
+  // save but cannot update this script's PUBLISHED_REVISION. Check the published
+  // revision (1 read) before loading every record, which would cost one read per row.
+  if (firestoreEnabled_() && properties_().getProperty('SYNC_PENDING') === null && typeof TCCDFirestoreStore.publicRevision === 'function') {
+    const current = TCCDFirestoreStore.revision();
+    if (TCCDFirestoreStore.publicRevision() >= current) {
+      properties_().setProperty('PUBLISHED_REVISION', String(current));
+      return;
+    }
+  }
   withLock_(function () {
     // A save or another worker may have published while we waited for the lock.
     if (!needsSync()) return;
