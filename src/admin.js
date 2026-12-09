@@ -518,7 +518,11 @@
   }
   let dutyWorkspace;
   function dutyRecordView() {
-    const host = '<div id="duty-record-host"></div>';
+    // Annual Duty (yearly totals) lives behind a button here instead of its own sidebar item.
+    const annualBar = user && (user.admin || user.owner) && workspaceNav(workspaceMode).some(([key]) => key === 'Duty')
+      ? '<div class="section-heading duty-annual-bar" style="margin-top:0"><span class="muted">' + escape(langLabel('Old yearly totals (before Duty Record) are kept in Annual Duty.', '旧的年度总时数（Duty Record 之前）放在 Annual Duty。')) + '</span>' + button(langLabel('Annual Duty (yearly totals)', 'Annual Duty（年度总时数）'), 'navigate', 'Duty') + '</div>'
+      : '';
+    const host = annualBar + '<div id="duty-record-host"></div>';
     setTimeout(() => {
       const el = byId('duty-record-host');
       if (!el || !window.KPTDutyUI || !window.KPTDutyUI.renderDutyWorkspace) return;
@@ -893,7 +897,7 @@
       ['工具', 'Tools', ['ConsentLetter', 'NcoLetter']],
       ['系统', 'System', ['Owner', 'Settings']]
     ] : [
-      ['会员资料', 'Member records', ['Members', 'Activities', 'Exams', 'Duty', 'DutyRecord']],
+      ['会员资料', 'Member records', ['Members', 'Activities', 'Exams', 'DutyRecord']],
       ['活动与奖励', 'Activities & awards', ['Documents', 'Promotion', 'Service', 'SpecialServiceShield', 'Awards']],
       ['财政', 'Finance', ['Finance']],
       ['工具', 'Tools', ['ConsentLetter', 'NcoLetter']],
@@ -1046,7 +1050,12 @@
   }
   function dutyList() {
     const rows = annualMembers().filter(match);
-    return '<p class="page-intro">Enter each member’s total hours for ' + year() + '. Leave blank when the total is not known. Individual duty events will be added in a later version.</p>' + listHead('Annual Duty hours', null) + table(['Student', 'SJAM ID', 'Hours', 'Threshold', 'Actions'], paginate(rows).map(member => { const duty = state.Duty.find(row => row.memberId === member.id && row.year === year()); const hours = duty ? duty.hours : null; return [escape(member.name), escape(member.sjamId || '—'), hours === null ? '<span class="muted">Not recorded</span>' : escape(hours), pill(hours === null ? 'Pending' : hours >= 60 ? 'Efficient' : 'Below 60'), '<div class="row-tools">' + button('Enter hours', 'duty', member.id) + (duty ? deleteButton('Duty', duty.id) : '') + '</div>']; })) + pager(rows.length);
+    const recordHours = memberId => {
+      const list = (state.DutyRecords || []).filter(row => row.memberId === memberId && Number(row.year) === Number(year()) && row.hours !== null && row.hours !== '' && Number.isFinite(Number(row.hours)));
+      return list.length ? Math.round(list.reduce((total, row) => total + Number(row.hours), 0) * 100) / 100 : null;
+    };
+    const back = '<div class="section-heading" style="margin-top:0">' + button('← ' + langLabel('Back to Duty Record', '返回 Duty Record'), 'navigate', 'DutyRecord') + '<span></span></div>';
+    return back + '<p class="page-intro">Old yearly totals for ' + year() + '. New duty hours go in Duty Record. Efficient uses the bigger of the Duty Record total and the Annual Duty total, so old years still count.</p>' + listHead('Annual Duty hours', null) + table(['Student', 'SJAM ID', 'Annual hours', 'Duty Record hours', 'Threshold', 'Actions'], paginate(rows).map(member => { const duty = state.Duty.find(row => row.memberId === member.id && row.year === year()); const annual = duty ? duty.hours : null; const record = recordHours(member.id); const hours = record === null ? annual : annual === null ? record : Math.max(record, annual); return [escape(member.name), escape(member.sjamId || '—'), annual === null ? '<span class="muted">Not recorded</span>' : escape(annual), record === null ? '<span class="muted">—</span>' : escape(record), pill(hours === null ? 'Pending' : hours >= 60 ? 'Efficient' : 'Below 60'), '<div class="row-tools">' + button('Enter hours', 'duty', member.id) + (duty ? deleteButton('Duty', duty.id) : '') + '</div>']; })) + pager(rows.length);
   }
   const moneyText = value => {
     const number = Number(value);
@@ -1583,7 +1592,8 @@
     const modeTitles = workspaceTitles(workspaceMode);
     byId('page-title').innerHTML = escape(navLabel(view) || titles[view] || view);
     byId('mode-switcher-slot').innerHTML = ocShell ? '' : modeSwitcher();
-    document.querySelectorAll('[data-nav]').forEach(element => { element.classList.toggle('active', element.dataset.nav === view); element.setAttribute('aria-current', element.dataset.nav === view ? 'page' : 'false'); });
+    const navView = view === 'Duty' ? 'DutyRecord' : view;
+    document.querySelectorAll('[data-nav]').forEach(element => { element.classList.toggle('active', element.dataset.nav === navView); element.setAttribute('aria-current', element.dataset.nav === navView ? 'page' : 'false'); });
     const views = {
       Overview: overview,
       Phase: phaseView,
