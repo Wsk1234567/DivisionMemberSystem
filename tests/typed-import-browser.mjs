@@ -52,7 +52,7 @@ window.KPTWorkbook = {
     await page.waitForTimeout(100);
     // Owner may land in portal — switch to Admin work first.
     const adminMode = page.locator('[data-action="setMode"][data-id="admin"]');
-    if (await adminMode.count()) await adminMode.first().click();
+    if (await adminMode.count()) { const menu = page.locator('[data-action="toggleModeMenu"]'); if (await menu.count()) await menu.first().click(); await adminMode.first().click(); }
     await page.waitForTimeout(100);
     const importNav = page.locator('[data-nav="Import"]');
     if (await importNav.count()) await importNav.first().click();

@@ -65,6 +65,8 @@ async function makePdfBytes(title) {
     async function enterAdminWork(page) {
       const modeBtn = page.locator('[data-action="setMode"][data-id="admin"]');
       if (await modeBtn.count()) {
+        const menu = page.locator('[data-action="toggleModeMenu"]');
+        if (await menu.count()) await menu.first().click();
         await modeBtn.first().click();
         await page.waitForTimeout(250);
       }
@@ -116,7 +118,7 @@ async function makePdfBytes(title) {
 
     // ---- 3) The two service pages separate applications and share a group badge ----
     await secretary.locator('#navigation [data-nav="SpecialServiceShield"]').click();
-    await secretary.locator('#content').getByText('SSS-01', { exact: false }).waitFor();
+    await secretary.locator('#content').getByText('SSS-01', { exact: false }).first().waitFor({ state: 'attached' }); // guide is collapsed by default
     assert.doesNotMatch(await secretary.locator('#content').innerText(), /Strict QA Cadet/);
     await secretary.locator('#navigation [data-nav="Service"]').click();
     await secretary.locator('#content').getByText('Strict QA Cadet', { exact: true }).waitFor();

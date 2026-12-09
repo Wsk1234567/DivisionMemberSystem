@@ -255,6 +255,7 @@
   function bindLangToggles(scope, rerender) {
     scope.querySelectorAll('[data-svc-lang]').forEach(btn => btn.addEventListener('click', () => {
       lang = lang === 'zh' ? 'en' : 'zh';
+      if (root.KPTI18n && root.KPTI18n.setLangFromModule) root.KPTI18n.setLangFromModule(lang);
       if (typeof rerender === 'function') rerender();
     }));
   }
@@ -655,6 +656,7 @@
   // ---------- Admin / Owner panel ----------
   // Returns a controller so the host page can drive summary polling safely.
   function renderAdminPanel(container, api, options) {
+    if (root.KPTI18n && root.KPTI18n.moduleLang) lang = root.KPTI18n.moduleLang('zh');
     const call = (api && api.call) || (root.KPTTransport && root.KPTTransport.call);
     // Secretary (admin) manages Awards too — the award action stays visible for
     // Owner and Secretary after the one-time Owner check.
@@ -1143,11 +1145,12 @@
           + '<dd>' + YEAR_MAP[years[0]].map(formName).join(' + ') + '</dd></div>').join('') + '</dl>'
         + '<h3 style="margin-top:1rem">' + escape(tr('选交文件', 'Optional documents')) + '</h3><p><strong>Supporting document</strong></p>'
         + '<p>' + escape(tr('有额外的证明文件时才附上。', 'Attach any additional supporting documents if available.')) + '</p></div>';
-      return '<section class="svc-step svc-document-guide" aria-labelledby="svc-document-guide-title">'
-        + '<h2 id="svc-document-guide-title" class="svc-step-heading">' + escape(isSSS ? tr('申请需要哪些文件？', 'What documents do I need?') : tr('Service Stripe & Star 指南', 'Service Stripe & Star guide')) + '</h2>'
+      // Collapsed by default so the application list is the first thing on the page (U24).
+      return '<details class="svc-step svc-document-guide" aria-labelledby="svc-document-guide-title">'
+        + '<summary><h2 id="svc-document-guide-title" class="svc-step-heading" style="display:inline">' + escape(isSSS ? tr('申请需要哪些文件？', 'What documents do I need?') : tr('Service Stripe & Star 指南', 'Service Stripe & Star guide')) + '</h2> <span class="muted">' + escape(tr('（点开看）', '(click to open)')) + '</span></summary>'
         + '<div class="svc-document-guide-grid">' + (isSSS
           ? '<div><h3>' + escape(tr('必交文件', 'Required documents')) + '</h3><p>' + escape(tr('每批准备一份 SSS-01 Checklist；每位申请者准备一份 SSS-02 和 Duty Record。Covering letter 可选。', 'Prepare one SSS-01 checklist per batch and one SSS-02 and Duty Record per applicant. The covering letter is optional.')) + '</p></div><div><h3>' + escape(tr('选交文件', 'Optional documents')) + '</h3><p><strong>Supporting document</strong></p><p>' + escape(tr('有额外的证明文件时才附上。', 'Attach any additional supporting documents if available.')) + '</p></div>'
-          : awardGuide + requiredDocuments) + '</div></section>';
+          : awardGuide + requiredDocuments) + '</div></details>';
     }
     function render() {
       const filter = (state.filter || '').toLowerCase();

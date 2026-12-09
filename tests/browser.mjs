@@ -34,9 +34,8 @@ try {
   await page.locator('#search-button').click();
   await page.getByRole('heading', { name: '1 member found', exact: true }).waitFor();
   assert.equal(await page.locator('.member-card').count(), 1);
-  assert.equal(await page.locator('#search-mode option[value="ic"]').count(), 0);
+  assert.equal(await page.locator('#search-mode').count(), 0);
   await page.screenshot({ path: path.join(results, 'public-desktop.png'), fullPage: true });
-  await page.locator('#search-mode').selectOption('sjamId');
   await page.locator('#query').fill('010010');
   await page.locator('#search-button').click();
   await page.locator('.member-card .pill').filter({ hasText: 'Graduated' }).waitFor();
