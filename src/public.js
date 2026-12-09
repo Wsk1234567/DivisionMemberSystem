@@ -103,7 +103,7 @@
     const service = '<a href="#service-apply" id="nav-service">Service award</a>';
     const promotion = '<a href="#promotion-apply" id="nav-promotion">NCO Promotion</a>';
     if (!session) {
-      nav.innerHTML = find + service + promotion + '<a id="login-link" class="portal-login staff-login" target="_top" href="' + escape(loginHref()) + '">Staff login</a>';
+      nav.innerHTML = find + service + promotion + '<a id="login-link" class="button primary portal-login" target="_top" href="' + escape(loginHref()) + '">Staff login</a>';
       bindTopLinks();
       return;
     }
