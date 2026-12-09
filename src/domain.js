@@ -902,6 +902,11 @@
     book.version++;
     return attachment;
   }
+  function dutyRecordYearHours(state, memberId, year) {
+    const rows = (state.DutyRecords || []).filter(row => row.memberId === memberId && Number(row.year) === Number(year) && row.hours !== null && Number.isFinite(Number(row.hours)));
+    if (!rows.length) return null;
+    return Math.round(rows.reduce((total, row) => total + Number(row.hours), 0) * 100) / 100;
+  }
   function summary(state, memberId, year) {
     const activities = new Map(state.Activities.filter(row => !row.archived && yearOf(row.date) === Number(year)).map(row => [row.id, row]));
     const attended = new Set(state.Attendance.filter(row => row.memberId === memberId && row.present && activities.has(row.activityId)).map(row => row.activityId));
@@ -909,7 +914,11 @@
     const inspection = [...attended].some(id => activities.get(id).tags.includes('Inspection'));
     const exam = state.Exams.some(row => !row.archived && row.memberId === memberId && yearOf(row.date) === Number(year) && row.attended && row.result !== 'Absent');
     const duty = state.Duty.find(row => row.memberId === memberId && row.year === Number(year));
-    const hours = duty ? duty.hours : null;
+    const annualHours = duty ? duty.hours : null;
+    // F12: a year with Duty Record entries uses their total; older years keep Annual Duty.
+    // If both exist for the same year, the larger total is used so a half-entered year never drops hours.
+    const recordHours = dutyRecordYearHours(state, memberId, year);
+    const hours = recordHours === null ? annualHours : annualHours === null ? recordHours : Math.max(recordHours, annualHours);
     const participantRecords = state.Attendance.filter(row => row.memberId === memberId && activities.has(row.activityId));
     const dimKnown = dim >= 12 || participantRecords.some(row => activities.get(row.activityId).tags.includes('DIM'));
     const inspectionKnown = inspection || participantRecords.some(row => activities.get(row.activityId).tags.includes('Inspection'));
@@ -1124,6 +1133,8 @@
     });
     if (actor.admin) {
       ['Members', 'Activities', 'Attendance', 'Exams', 'Duty', 'Awards', 'Enrolments', 'Catalog'].forEach(table => { view[table] = rows(table, () => true); });
+      // Admins are Duty In Charge too; Efficient (F12) needs the Duty Record totals.
+      view.DutyRecords = rows('DutyRecords', () => true);
     }
     view.DocItems = rows('DocItems', row => docPackages.has(row.packageId));
     const types = new Set(packages.filter(pkg => docPackages.has(pkg.id)).map(pkg => pkg.activityType));

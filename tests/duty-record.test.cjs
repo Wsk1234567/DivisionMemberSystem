@@ -574,3 +574,42 @@ test('Apps Script Duty saves republish the public directory so its Duty hours st
   sandbox.dutyImportCommit_(state, { mode: 'records', rows: [{ __excelRow: 2, memberId: 'STU-900002', activityName: 'Weekly Duty', date: '2026-06-15', hours: 2, note: '' }] }, ctx());
   assert.deepEqual(calls.map(row => row[0]), ['commit', 'sync']);
 });
+
+test('F12: Efficient duty hours use the Duty Record yearly total, falling back to Annual Duty', () => {
+  const state = seedState();
+  // Old year: only Annual Duty → unchanged behaviour.
+  state.Duty.push({ id: 'D-2025', version: 1, memberId: 'STU-900001', year: 2025, hours: 70 });
+  assert.equal(KPT.summary(state, 'STU-900001', 2025).hours, 70);
+  // New year: only Duty Record rows → their sum counts.
+  state.DutyRecords.push(
+    { id: 'R-1', version: 1, memberId: 'STU-900001', activityId: 'A-1', date: '2026-02-01', year: 2026, hours: 30.5, note: '' },
+    { id: 'R-2', version: 1, memberId: 'STU-900001', activityId: 'A-2', date: '2026-03-01', year: 2026, hours: 31, note: '' },
+    { id: 'R-3', version: 1, memberId: 'STU-900001', activityId: 'A-2', date: '2026-03-02', year: 2026, hours: null, note: '' },
+    { id: 'R-4', version: 1, memberId: 'STU-900002', activityId: 'A-1', date: '2026-02-01', year: 2026, hours: 5, note: '' }
+  );
+  assert.equal(KPT.summary(state, 'STU-900001', 2026).hours, 61.5);
+  assert.equal(KPT.summary(state, 'STU-900002', 2026).hours, 5);
+  // Both for the same year → the bigger total, so a half-entered year never drops hours.
+  state.Duty.push({ id: 'D-2026', version: 1, memberId: 'STU-900002', year: 2026, hours: 65 });
+  assert.equal(KPT.summary(state, 'STU-900002', 2026).hours, 65);
+  // A Duty Record in another year does not leak in.
+  assert.equal(KPT.summary(state, 'STU-900002', 2025).hours, null);
+  // Annual Duty data is never changed by this.
+  assert.equal(state.Duty.length, 2);
+});
+
+test('F12: admin projection carries Duty Records so Efficient matches on the admin page', () => {
+  const state = seedState();
+  state.access = state.access || {};
+  state.DutyRecords.push({ id: 'R-1', version: 1, memberId: 'STU-900001', activityId: 'A-1', date: '2026-02-01', year: 2026, hours: 60, note: '' });
+  const view = KPT.projectForActor(state, { email: 'admin@example.test', admin: true });
+  assert.equal(view.DutyRecords.length, 1);
+  assert.equal(KPT.summary(view, 'STU-900001', 2026).hours, 60);
+});
+
+test('Annual Duty is a button inside Duty Record, not a sidebar item', () => {
+  const admin = fs.readFileSync(path.join(__dirname, '..', 'src', 'admin.js'), 'utf8');
+  assert.match(admin, /\['Members', 'Activities', 'Exams', 'DutyRecord'\]/);
+  assert.match(admin, /button\(langLabel\('Annual Duty \(yearly totals\)'/);
+  assert.match(admin, /Back to Duty Record/);
+});

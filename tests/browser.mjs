@@ -68,7 +68,12 @@ try {
   await page.locator('#field-sjamId').fill('000999');
   await saveRecord();
   assert.equal(await page.getByRole('cell', { name: '000999', exact: true }).count(), 1);
-  await navigate('Duty');
+  // Annual Duty is no longer in the sidebar; it opens from a button on Duty Record.
+  assert.equal(await page.locator('[data-nav="Duty"]').count(), 0);
+  await navigate('DutyRecord');
+  await page.locator('[data-action="navigate"][data-id="Duty"]').click();
+  await page.getByText('Back to Duty Record').waitFor();
+  assert.equal(await page.locator('[data-nav="DutyRecord"].active').count(), 1);
   await page.locator('#filter').fill('Browser Test Student');
   await page.locator('[data-action="duty"]').click();
   await page.locator('#field-hours').fill('60');
