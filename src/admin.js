@@ -518,17 +518,18 @@
   }
   let dutyWorkspace;
   function dutyRecordView() {
-    // Annual Duty (yearly totals) lives behind a button here instead of its own sidebar item.
-    const annualBar = user && (user.admin || user.owner) && workspaceNav(workspaceMode).some(([key]) => key === 'Duty')
-      ? '<div class="section-heading duty-annual-bar" style="margin-top:0"><span class="muted">' + escape(langLabel('Old yearly totals (before Duty Record) are kept in Annual Duty.', '旧的年度总时数（Duty Record 之前）放在 Annual Duty。')) + '</span>' + button(langLabel('Annual Duty (yearly totals)', 'Annual Duty（年度总时数）'), 'navigate', 'Duty') + '</div>'
-      : '';
-    const host = annualBar + '<div id="duty-record-host"></div>';
+    const host = '<div id="duty-record-host"></div>';
     setTimeout(() => {
       const el = byId('duty-record-host');
       if (!el || !window.KPTDutyUI || !window.KPTDutyUI.renderDutyWorkspace) return;
       dutyWorkspace = window.KPTDutyUI.renderDutyWorkspace(el, {
         call: request => window.KPTTransport.call(request)
-      }, { owner: !!user.owner, admin: !!user.admin });
+      }, {
+        owner: !!user.owner,
+        admin: !!user.admin,
+        // Annual Duty (yearly totals) is a tab inside Duty Record instead of its own sidebar item.
+        onAnnualDuty: (user.admin || user.owner) && workspaceNav(workspaceMode).some(([key]) => key === 'Duty') ? () => { view = 'Duty'; query = ''; page = 0; render(); } : null
+      });
     }, 0);
     return host;
   }
