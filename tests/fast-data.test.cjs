@@ -82,7 +82,8 @@ test('fast core preserves role isolation and refuses arbitrary workflow, finance
     await assert.rejects(f.execute({ action: 'serviceSummary' }), /Administrator/);
   }
   f.as('secretary@example.test');
-  for (const action of ['docDownload', 'serviceTransition', 'saveFinanceBook', 'deleteRecord']) await assert.rejects(f.execute({ action }), /Unsupported/);
+  for (const action of ['docDownload', 'saveFinanceBook', 'deleteRecord', 'serviceUpload', 'serviceAttachGenerated', 'serviceDownload', 'dutyImportCommit', 'dutyProofUpload']) await assert.rejects(f.execute({ action }), /Unsupported/);
+  for (const status of ['Ready', 'Submitted', 'Approved']) await assert.rejects(f.execute({ action: 'serviceTransition', status }), /Unsupported/);
   await assert.rejects(f.execute({ action: 'save', table: 'FinBooks' }), /Unsupported/);
   f.as('outsider@example.test');
   await assert.rejects(f.execute({ action: 'bootstrap' }), /Access denied/);
@@ -498,6 +499,63 @@ test('a writer without the change log, deleted rows and a broken chain fall back
 });
 test('the browser sends service saves to the fast service and falls back only when it refuses the action', () => {
   const source = fs.readFileSync(path.join(__dirname, '../src/transport.js'), 'utf8');
-  assert.match(source, /'serviceSave', 'serviceSaveBatch'\]\.includes\(request\.action\)/);
+  assert.match(source, /'serviceSave', 'serviceSaveBatch', 'serviceTransition', 'serviceRemoveAttachment', 'serviceAward'/);
+  assert.match(source, /'dutyRecordSave', 'dutyRecordRemove', 'dutyPreviousSave', 'dutyPreviousRemove'/);
+  assert.match(source, /\['Ready', 'Submitted', 'Approved'\]\.includes\(String\(request\.status\)\)\) return false/);
+  for (const action of ['serviceUpload', 'serviceAttachGenerated', 'serviceDownload', 'serviceGetTemplates', 'dutyImportCommit', 'dutyProofUpload']) assert.doesNotMatch(source.slice(source.indexOf('const fastActions'), source.indexOf('function isFastRequest')), new RegExp("'" + action + "'"));
   assert.match(source, /Unsupported fast data action/);
+});
+
+test('service status, remove and award, Duty Record edits and Cadet Leader records run on the fast service', async () => {
+  const f = await serviceFixture(5);
+  f.as('secretary@example.test');
+  let app = (await f.execute({ action: 'serviceList' })).applications[0];
+  const toPreparing = await f.execute({ action: 'serviceTransition', applicationId: app.id, version: app.version, status: 'NeedsInfo', remarks: 'Fictional question' });
+  app = toPreparing.applications[0];
+  assert.equal(app.status, 'NeedsInfo');
+  assert.equal(f.backend.load().serviceApplications[0].status, 'NeedsInfo');
+  // Removing an attachment and recording an award change records only.
+  const stored = f.backend.load();
+  stored.serviceApplications[0].attachments = [{ id: 'ATT-1', kind: 'support', fileName: 'note.pdf', active: true, fileId: 'drive-file' }];
+  stored.serviceApplications[0].version += 1;
+  f.backend.save(stored);
+  app = (await f.execute({ action: 'serviceList' })).applications[0];
+  const removed = await f.execute({ action: 'serviceRemoveAttachment', applicationId: app.id, version: app.version, attachmentId: 'ATT-1' });
+  assert.equal(removed.applications[0].attachments.length, 0);
+  await assert.rejects(f.execute({ action: 'serviceAward', applicationId: app.id, version: app.version + 1, date: '2026-12-01' }), /Approved/);
+  f.as('treasurer@example.test');
+  await assert.rejects(f.execute({ action: 'serviceRemoveAttachment', applicationId: app.id, version: app.version + 1, attachmentId: 'x' }), /Administrator/);
+  // Duty In Charge: single-row edits publish the public directory in the same commit.
+  f.as('duty@example.test');
+  const seeded = f.backend.load();
+  seeded.Activities.push({ id: 'ACT-1', version: 1, name: 'Fictional Duty', date: '2026-02-01', tags: ['Other'], examType: '', archived: false });
+  seeded.revision += 1;
+  f.backend.save(seeded);
+  const boot = await f.execute({ action: 'dutyBootstrap' });
+  assert.equal(boot.members.length, 5);
+  assert.doesNotMatch(JSON.stringify(boot), /FAKE-IC/);
+  const saved = await f.execute({ action: 'dutyRecordSave', memberId: 'STU-000001', activityId: 'ACT-1', date: '2026-02-01', hours: 4, note: '' });
+  assert.equal(saved.records.length, 1);
+  const prev = await f.execute({ action: 'dutyPreviousSave', memberId: 'STU-000001', year: 2026, hours: 10, note: '' });
+  assert.equal(prev.previous.length, 1);
+  const bundle = await f.execute({ action: 'dutyReportBundle', memberId: 'STU-000001', year: 2026 });
+  assert.equal(bundle.report.cumulative, 14);
+  assert.equal(JSON.stringify(bundle.report), JSON.stringify(domain.dutyReportBundle(f.backend.load(), { memberId: 'STU-000001', year: 2026 })), 'same report Apps Script hashes for the upload check');
+  const directory = JSON.parse(f.documents.get('projects/fake-project/databases/(default)/documents/tccdPublic/directory').fields.json.stringValue);
+  assert.equal(directory.revision, f.backend.load().revision);
+  const preview = await f.execute({ action: 'dutyImportPreview', mode: 'records', rows: [] });
+  assert.equal(preview.batchRows, domain.DUTY_IMPORT_BATCH_ROWS);
+  const gone = await f.execute({ action: 'dutyRecordRemove', id: saved.records[0].id, version: saved.records[0].version });
+  assert.equal(gone.records.length, 0);
+  f.as('treasurer@example.test');
+  await assert.rejects(f.execute({ action: 'dutyBootstrap' }), /Duty In Charge/);
+  // Cadet Leader Application records: Owner only.
+  f.as('secretary@example.test');
+  await assert.rejects(f.execute({ action: 'promoAppSave', application: {} }), /owner/);
+  f.as('sttjjj1234@gmail.com');
+  const promo = await f.execute({ action: 'promoAppSave', application: { date: '2026-12-01', applicants: [{ recommendFor: 'Cadet Leader', name: 'Fictional Cadet' }] } });
+  assert.equal(promo.applications.length, 1);
+  const hidden = await f.execute({ action: 'promoAppRemove', id: promo.application.id, version: promo.application.version });
+  assert.equal(hidden.applications.length, 0);
+  assert.equal(f.backend.load().promoApplications[0].archived, true);
 });

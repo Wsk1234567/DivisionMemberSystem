@@ -1,9 +1,19 @@
 const ordinaryTables = new Set(['Members', 'Activities', 'Exams', 'Duty', 'Awards', 'Enrolments', 'Catalog']);
-// Service Stripe & Star form saves change only application/batch records (no Drive
-// files), so they run here instead of the slower Apps Script round trip.
+// Record-only actions (no Drive file is read or written) run here instead of the
+// slower Apps Script round trip. Each one calls the same domain function as the
+// Apps Script action and returns the same response shape.
 const serviceSaves = new Set(['serviceSave', 'serviceSaveBatch']);
+const serviceWrites = new Set([...serviceSaves, 'serviceTransition', 'serviceRemoveAttachment', 'serviceAward']);
+// Apps Script opens every selected Drive file before these statuses, so they stay there.
+const driveCheckedStatuses = new Set(['Ready', 'Submitted', 'Approved']);
+// Duty Record: reads and single-row edits. Excel import commits stay on Apps Script,
+// which takes a Drive backup first; proof uploads/downloads need Drive.
+const dutyActions = new Set(['dutyBootstrap', 'dutyReportBundle', 'dutyImportPreview', 'dutyRecordSave', 'dutyRecordRemove', 'dutyPreviousSave', 'dutyPreviousRemove']);
+const dutyWrites = new Set(['dutyRecordSave', 'dutyRecordRemove', 'dutyPreviousSave', 'dutyPreviousRemove']);
+const promoActions = new Set(['promoAppSave', 'promoAppRemove']);
 export function isFastDataAction(request) {
-  return ['bootstrap', 'portalLogin', 'liveProbe', 'liveSnapshot', 'attendance', 'serviceList', 'serviceSummary', ...serviceSaves].includes(request.action)
+  if (request.action === 'serviceTransition' && driveCheckedStatuses.has(String(request.status))) return false;
+  return ['bootstrap', 'portalLogin', 'liveProbe', 'liveSnapshot', 'attendance', 'serviceList', 'serviceSummary', ...serviceWrites, ...dutyActions, ...promoActions].includes(request.action)
     || (request.action === 'save' && ordinaryTables.has(request.table));
 }
 export function createFastDataCore({ domain, store, verify, hash, now, uuid }) {
@@ -37,22 +47,47 @@ export function createFastDataCore({ domain, store, verify, hash, now, uuid }) {
     const changeKey = async revision => 'fast.' + await hash(JSON.stringify([email, revision, config]));
     if (request.action === 'portalLogin') return { user };
     if (request.action === 'liveProbe') return { changeKey: await changeKey(await store.revision()), serverTime: now() };
-    if (['serviceList', 'serviceSummary', ...serviceSaves].includes(request.action) && !actor.admin) throw new Error('Access denied. Administrator access is required.');
+    if (['serviceList', 'serviceSummary', ...serviceWrites].includes(request.action) && !actor.admin) throw new Error('Access denied. Administrator access is required.');
+    if (dutyActions.has(request.action) && !actor.dutyInCharge) throw new Error('Access denied. Duty In Charge access is required.');
+    if (promoActions.has(request.action) && !actor.owner) throw new Error('Only the owner can perform this action.');
     baseline = baseline || await store.load();
     const state = baseline.state;
-    if (request.action === 'serviceList') {
-      const services = domain.serviceListProjection(state);
-      return { ...services, summary: domain.serviceSummary(state), unreadCount: services.applications.filter(app => ['PendingSecretary', 'NeedsInfo'].includes(app.status)).length };
-    }
-    if (serviceSaves.has(request.action)) {
-      // Same domain calls as the Apps Script serviceSave/serviceSaveBatch actions; like
-      // there, the revision does not change, and the result is the refreshed list.
-      const next = domain.copy(state);
-      if (request.action === 'serviceSave') domain.serviceSave(next, request, { actor: email, now: now(), uuid });
-      else domain.serviceSaveBatch(next, request, { actor: email, now: now(), uuid });
-      await store.save(baseline, next, domain.projectPublic(next), access);
+    const serviceResponse = next => {
       const services = domain.serviceListProjection(next);
       return { ...services, unreadCount: services.applications.filter(app => ['PendingSecretary', 'NeedsInfo'].includes(app.status)).length };
+    };
+    if (request.action === 'serviceList') return { ...serviceResponse(state), summary: domain.serviceSummary(state) };
+    if (serviceWrites.has(request.action)) {
+      // Like Apps Script: service records do not change the revision; the result is the refreshed list.
+      const next = domain.copy(state);
+      const context = { actor: email, now: now(), uuid };
+      if (request.action === 'serviceSave') domain.serviceSave(next, request, context);
+      else if (request.action === 'serviceSaveBatch') domain.serviceSaveBatch(next, request, context);
+      else if (request.action === 'serviceTransition') domain.serviceTransition(next, request, { ...context, isOwner: owner });
+      else if (request.action === 'serviceRemoveAttachment') domain.serviceRemoveAttachment(next, request);
+      else domain.serviceAward(next, request, context);
+      await store.save(baseline, next, domain.projectPublic(next), access);
+      return serviceResponse(next);
+    }
+    if (dutyActions.has(request.action)) {
+      const context = { actor: email, now: now(), uuid };
+      if (request.action === 'dutyBootstrap') return domain.dutyWorkspaceProjection(state);
+      // Only the report is used by the browser; proof files stay in Drive (Apps Script).
+      if (request.action === 'dutyReportBundle') return { report: domain.dutyReportBundle(state, request), proofs: [] };
+      if (request.action === 'dutyImportPreview') {
+        const preview = domain.dutyImportRows(domain.copy(state), request, context);
+        return { changes: preview.changes, errors: preview.errors, skipped: preview.skipped || [], revision: preview.revision, batchRows: domain.DUTY_IMPORT_BATCH_ROWS };
+      }
+      const result = domain[request.action](state, request, context);
+      await store.save(baseline, result.state, domain.projectPublic(result.state), access);
+      return domain.dutyWorkspaceProjection(result.state);
+    }
+    if (promoActions.has(request.action)) {
+      const next = domain.copy(state);
+      const context = { actor: email, now: now(), uuid };
+      const application = request.action === 'promoAppSave' ? domain.promoAppSave(next, request, context) : domain.promoAppRemove(next, request, context);
+      await store.save(baseline, next, domain.projectPublic(next), access);
+      return { application, applications: next.promoApplications.filter(row => !row.archived), revision: next.revision };
     }
     if (request.action === 'serviceSummary') return { ...domain.serviceSummary(state), changeKey: 'fast-services.' + state.revision };
     const projection = domain.projectForActor(state, actor);
