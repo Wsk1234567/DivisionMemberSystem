@@ -94,3 +94,70 @@ test('letter tools are Owner-only in the admin sidebar', () => {
   assert.match(admin, /user && user\.owner && \(mode === 'owner'/);
   assert.match(admin, /function letterToolView\(kind\) \{\n\s+if \(!user \|\| !user\.owner\) return/);
 });
+
+// ---------- Cadet Leader Application ----------
+const promoBases = async () => ({
+  letter: await fakeBase(L.PROMO_LETTER_LAYOUT, 'Letter'),
+  adm1: await fakeBase(L.PROMO_ADM1_LAYOUT, 'ADM-01'),
+  adm2: await fakeBase(L.PROMO_ADM2_LAYOUT, 'ADM-02')
+});
+const promoApplicant = (recommendFor, extra) => ({ recommendFor, name: 'Contoh Fiksyen', ic: '000101019999', gender: 'Male', currentRank: 'Sergeant', dutyHours: '121.5', sss: 200, certNo: '2026-1', contributions: 'Line one.\nLine two.', ...extra });
+
+test('promotion application date formats follow the Owner samples', () => {
+  assert.equal(L.promoLetterDate('2026-12-10'), '10/12/26');
+  assert.equal(L.promoChecklistDate('2025-02-06'), '6 February 2025');
+  assert.equal(L.promoFormDate('2025-02-06'), '6/2/2025');
+  assert.equal(L.promoJoinDate('2020-02-05'), '05/02/2020');
+  assert.equal(L.promoCertRef('2026-03-01', 2), '2026-2');
+});
+
+test('promotion helpers read gender from NRIC, SSS tier and next rank', () => {
+  assert.equal(L.genderFromIc('091021102281'), 'Male');
+  assert.equal(L.genderFromIc('080101-06-0002'), 'Female');
+  assert.equal(L.genderFromIc('123'), '');
+  const awards = [
+    { memberId: 'm1', category: 'Special Service Shield', level: 'SSS 100 - Green' },
+    { memberId: 'm1', category: 'Special Service Shield', level: 'SSS 200 - Blue' },
+    { memberId: 'm1', category: 'Special Service Shield', level: 'SSS 500 - Purple', archived: true },
+    { memberId: 'm2', category: 'Special Service Shield', level: 'SSS 1000 - Emas' }
+  ];
+  assert.equal(L.currentSssTier(awards, 'm1'), 200);
+  assert.equal(L.currentSssTier(awards, 'm2'), 1000);
+  assert.equal(L.currentSssTier(awards, 'm3'), null);
+  assert.equal(L.promoTarget('Sergeant'), 'Cadet Leader');
+  assert.equal(L.promoTarget('Corporal'), 'Cadet Sergeant');
+  assert.equal(L.promoTarget('Lance Corporal'), '');
+});
+
+test('covering letter sentence names 1 Cadet NCO per rank, Cadet Leader first', () => {
+  const v = L.promotionValues({ date: '2026-12-10', applicants: [promoApplicant('Cadet Sergeant'), promoApplicant('Cadet Leader')] });
+  assert.deepEqual(v.applicants.map(a => a.recommendFor), ['Cadet Leader', 'Cadet Sergeant']);
+  assert.equal(L.promoSentence(v.applicants), '1 Cadet NCO for Cadet Leader and 1 Cadet NCO for Cadet Sergeant');
+  assert.equal(L.promoSentence([v.applicants[0]]), '1 Cadet NCO for Cadet Leader');
+});
+
+test('promotion PDF merges letter, checklist and one form per applicant', async () => {
+  const bases = await promoBases();
+  const one = await L.buildPromotionPdf(bases, { date: '2026-12-10', applicants: [promoApplicant('Cadet Leader', { name: 'Ahmad' })] });
+  assert.equal(await pageCount(one), 3);
+  const two = await L.buildPromotionPdf(bases, { date: '2026-12-10', applicants: [promoApplicant('Cadet Leader'), promoApplicant('Cadet Sergeant', { name: 'Siti', gender: 'Female', currentRank: 'Corporal', sss: '' })], extraItems: [{ label: 'Extra', answer: 'YES' }] });
+  const doc = await global.PDFLib.PDFDocument.load(two);
+  assert.equal(doc.getPageCount(), 4);
+  assert.deepEqual(doc.getPages().map(p => Math.round(p.getWidth())), [612, 595, 595, 595]);
+});
+
+test('promotion PDF refuses two applicants for the same rank, missing bases and bad data', async () => {
+  const bases = await promoBases();
+  await assert.rejects(L.buildPromotionPdf(bases, { date: '2026-12-10', applicants: [promoApplicant('Cadet Leader'), promoApplicant('Cadet Leader')] }), /Only 1 applicant/);
+  await assert.rejects(L.buildPromotionPdf(bases, { date: '2026-12-10', applicants: [] }), /at least one/);
+  await assert.rejects(L.buildPromotionPdf({ ...bases, adm2: null }, { date: '2026-12-10', applicants: [promoApplicant('Cadet Leader')] }), /all 3 base PDFs/);
+  await assert.rejects(L.buildPromotionPdf({ ...bases, adm1: bases.letter }, { date: '2026-12-10', applicants: [promoApplicant('Cadet Leader')] }), /does not look like/);
+  await assert.rejects(L.buildPromotionPdf(bases, { date: '2026-12-10', applicants: [promoApplicant('Cadet Leader', { name: '陈' })] }), /English letters only/);
+  await assert.rejects(L.buildPromotionPdf(bases, { date: '2026-12-10', applicants: [promoApplicant('Cadet Leader', { contributions: 'word '.repeat(400) })] }), /too long/);
+});
+
+test('Cadet Leader Application is an Owner-only tool', () => {
+  const admin = fs.readFileSync(path.join(__dirname, '..', 'src', 'admin.js'), 'utf8');
+  assert.match(admin, /\['CadetLeaderApp', 'Cadet Leader Application'\]/);
+  assert.match(admin, /CadetLeaderApp: \(\) => letterToolView\('renderPromotionApp'\)/);
+});

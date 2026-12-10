@@ -347,11 +347,300 @@
     return doc.save();
   }
 
+  // ---------- Cadet NCO Promotion Application (Covering Letter + ADM-01 + ADM-02) ----------
+  // Three Owner Word templates saved as PDF. The empties already carry the
+  // Divisional Officer's signature and the committee sidebar, so they are
+  // uploaded once per browser (IndexedDB), never bundled into the public repo.
+
+  const PROMO_RANKS = ['Cadet Leader', 'Cadet Sergeant'];
+  const PROMO_CURRENT = ['Sergeant', 'Corporal', 'Lance Corporal'];
+  const PROMO_SSS = [100, 200, 500, 750, 1000];
+  const PROMO_ITEMS = ['Division Covering Letter', 'Support Document & Letter (eg: Certificate)', 'Recommendation Letter From School', 'Application Form (SJAMKPT/CADET/ADM-02)', 'Copies of BFC4 (Updated)'];
+
+  const PROMO_LETTER_LAYOUT = {
+    pageCount: 1,
+    pageSize: [612, 792],
+    size: 11.04,
+    // "Date :" sits right-aligned at the end of the line in the Word file.
+    date: { right: 532.6, baseline: 613.08, gap: 9.2, cover: [495, 609.5, 540, 625] },
+    // Paragraph 2 lines 2..4 are re-typeset (line 1 "2. We are pleased ... would like to" is kept).
+    para: { left: 147.36, right: 593.1, baseline: 406.96, lineHeight: 12.65, maxLines: 3, cover: [144, 378.6, 600, 416.6] }
+  };
+
+  const PROMO_ADM1_LAYOUT = {
+    pageCount: 1,
+    pageSize: [595.32, 841.92],
+    dateBox: { x: 450, baseline: 625.68, size: 11, right: 536 },
+    dateLine: { x: 151.32, baseline: 281.76, size: 12 },
+    yesX: 371.8, noX: 407.2,
+    commentX: 428, commentRight: 539,
+    itemX: 113.75, numberX: 85.68,
+    rows: [572.52, 550.2, 527.76, 505.44, 483.12, 460.8, 438.48]
+  };
+
+  const PROMO_ADM2_LAYOUT = {
+    pageCount: 1,
+    pageSize: [595.44, 841.68],
+    boxes: {
+      'Cadet Leader': [153, 624.49, 178.5, 646.24],
+      'Cadet Sergeant': [261.75, 624.49, 287.25, 646.24],
+      Male: [480.75, 551.05, 495, 567.45],
+      Female: [534.25, 551, 548.5, 567.4],
+      Sergeant: [144.75, 499.65, 170.25, 514.25],
+      Corporal: [354.75, 496.65, 380.25, 514],
+      'Lance Corporal': [144.75, 474.8, 170.25, 491.85],
+      100: [175.2, 361.01, 190.2, 379.01],
+      200: [261.75, 361.62, 276.15, 380.81],
+      500: [342.15, 359.26, 357.6, 379.12],
+      750: [430.2, 359.81, 445.65, 380.21],
+      1000: [174, 336.22, 188.7, 355.62]
+    },
+    name: { backing: true, x: 174.6, baseline: 584.04, size: 12, right: 536 },
+    ic: { backing: true, x: 152.6, baseline: 558.96, size: 10, right: 272 },
+    sjamId: { backing: true, x: 330.7, baseline: 558.96, size: 10, right: 402 },
+    position: { backing: true, x: 162.8, baseline: 448.32, size: 12, right: 342 },
+    joinDate: { x: 439.23, baseline: 451.34, size: 11.04, right: 540 },
+    phone: { backing: true, x: 181.6, baseline: 417.96, size: 12, right: 334 },
+    email: { backing: true, x: 384.2, baseline: 420.96, size: 12, right: 540 },
+    hours: { x: 340.6, baseline: 392.16, size: 10, right: 408 },
+    cert: { x: 285.71, baseline: 314.52, size: 11.04, right: 540 },
+    contrib: { x: 65.16, right: 500, baseline: 261.6, lineHeight: 23, minLineHeight: 11.5, size: 9.96, bottom: 184 },
+    date: { x: 130.34, baseline: 78.25, size: 11.04 }
+  };
+
+  const pad2 = n => String(n).padStart(2, '0');
+  function requireDate(iso, label) {
+    const d = parseDate(iso);
+    if (!d) throw new Error('Enter a valid ' + label + '.');
+    return d;
+  }
+  // Formats copied from the Owner's samples.
+  const promoLetterDate = iso => { const d = requireDate(iso, 'application date'); return pad2(d.getUTCDate()) + '/' + pad2(d.getUTCMonth() + 1) + '/' + String(d.getUTCFullYear()).slice(-2); };
+  const promoChecklistDate = iso => { const d = requireDate(iso, 'application date'); return d.getUTCDate() + ' ' + EN_MONTHS[d.getUTCMonth()] + ' ' + d.getUTCFullYear(); };
+  const promoFormDate = iso => { const d = requireDate(iso, 'application date'); return d.getUTCDate() + '/' + (d.getUTCMonth() + 1) + '/' + d.getUTCFullYear(); };
+  const promoJoinDate = iso => { const d = parseDate(iso); return d ? pad2(d.getUTCDate()) + '/' + pad2(d.getUTCMonth() + 1) + '/' + d.getUTCFullYear() : latin(iso, 'Join date'); };
+
+  // Malaysian NRIC: last digit odd = male, even = female.
+  function genderFromIc(ic) {
+    const digits = String(ic || '').replace(/\D/g, '');
+    if (digits.length !== 12) return '';
+    return Number(digits[11]) % 2 ? 'Male' : 'Female';
+  }
+  // Highest SSS award ("SSS 200 - Blue") -> 200; none -> null.
+  function currentSssTier(awards, memberId) {
+    let best = null;
+    (awards || []).forEach(a => {
+      if (!a || a.archived || a.memberId !== memberId || a.category !== 'Special Service Shield') return;
+      const m = /(\d{3,4})/.exec(String(a.level || '') + ' ' + String(a.name || ''));
+      const tier = m ? Number(m[1]) : NaN;
+      if (PROMO_SSS.includes(tier) && (best == null || tier > best)) best = tier;
+    });
+    return best;
+  }
+  // Current rank (from Promotion awards) -> the ADM-02 "Recommend For" choice.
+  function promoTarget(rank) {
+    if (rank === 'Sergeant') return 'Cadet Leader';
+    if (rank === 'Corporal') return 'Cadet Sergeant';
+    return '';
+  }
+  function promoCertRef(dateIso, seq) {
+    const d = parseDate(dateIso);
+    return d ? d.getUTCFullYear() + '-' + seq : '';
+  }
+
+  function promoSentence(applicants) {
+    return applicants.map(a => '1 Cadet NCO for ' + a.recommendFor).join(' and ');
+  }
+
+  function promotionValues(data) {
+    const d = data || {};
+    const date = d.date;
+    requireDate(date, 'application date');
+    const applicants = (d.applicants || []).filter(Boolean);
+    if (!applicants.length) throw new Error('Add at least one applicant.');
+    if (applicants.length > 2) throw new Error('One application can hold at most 1 Cadet Leader and 1 Cadet Sergeant.');
+    const seen = new Set();
+    const list = applicants.map((a, i) => {
+      const label = 'Applicant ' + (i + 1);
+      const recommendFor = String(a.recommendFor || '');
+      if (!PROMO_RANKS.includes(recommendFor)) throw new Error(label + ': choose Cadet Leader or Cadet Sergeant.');
+      if (seen.has(recommendFor)) throw new Error('Only 1 applicant can be recommended for ' + recommendFor + '.');
+      seen.add(recommendFor);
+      const name = latin(a.name, label + ' name');
+      if (!name) throw new Error(label + ': enter the name.');
+      const gender = ['Male', 'Female'].includes(a.gender) ? a.gender : '';
+      const currentRank = PROMO_CURRENT.includes(a.currentRank) ? a.currentRank : '';
+      const sss = a.sss === '' || a.sss == null ? null : Number(a.sss);
+      if (sss != null && !PROMO_SSS.includes(sss)) throw new Error(label + ': SSS must be 100, 200, 500, 750 or 1000.');
+      const hoursText = a.dutyHours === '' || a.dutyHours == null ? '' : String(a.dutyHours).trim();
+      if (hoursText && !(Number(hoursText) >= 0)) throw new Error(label + ': Duty hours must be a number.');
+      return {
+        recommendFor, name, gender, currentRank, sss,
+        ic: latin(a.ic, label + ' NRIC').replace(/[\s-]/g, ''),
+        sjamId: latin(a.sjamId, label + ' SJAM ID'),
+        position: latin(a.position, label + ' position'),
+        joinDate: a.joinDate ? promoJoinDate(a.joinDate) : '',
+        phone: latin(a.phone, label + ' contact no.'),
+        email: latin(a.email, label + ' email'),
+        dutyHours: hoursText ? String(Math.round(Number(hoursText) * 100) / 100) : '',
+        certNo: latin(a.certNo, label + ' certificate number'),
+        contributions: String(a.contributions == null ? '' : a.contributions).split(/\r?\n/).map(line => latin(line, label + ' contributions')).filter(Boolean)
+      };
+    });
+    // Cadet Leader first, as in the covering letter.
+    list.sort((x, y) => PROMO_RANKS.indexOf(x.recommendFor) - PROMO_RANKS.indexOf(y.recommendFor));
+    const items = PROMO_ITEMS.map((label, i) => {
+      const item = (d.checklist || [])[i] || {};
+      return { label, answer: ['YES', 'NO'].includes(item.answer) ? item.answer : '', comment: latin(item.comment, 'Checklist comment') };
+    });
+    const extra = (d.extraItems || []).slice(0, 2).map(item => ({
+      label: latin(item && item.label, 'Checklist item'),
+      answer: item && ['YES', 'NO'].includes(item.answer) ? item.answer : '',
+      comment: latin(item && item.comment, 'Checklist comment')
+    })).filter(item => item.label || item.answer || item.comment);
+    return { date, applicants: list, items, extra };
+  }
+
+  // Shrink text until it fits [x, right].
+  function fitSize(font, text, size, width, min) {
+    let s = size;
+    while (s > (min || 6) && font.widthOfTextAtSize(text, s) > width) s -= 0.25;
+    return s;
+  }
+  function drawFit(page, text, box, font, color) {
+    if (!text) return;
+    const size = fitSize(font, text, box.size, box.right - box.x);
+    if (box.backing) {
+      const { rgb } = getLib();
+      page.drawRectangle({ x: box.x - 1, y: box.baseline - size * 0.25, width: font.widthOfTextAtSize(text, size) + 2, height: size * 1.05, color: rgb(1, 1, 1) });
+    }
+    page.drawText(text, { x: box.x, y: box.baseline, size, font, color });
+  }
+  function drawCross(page, rect, font, color) {
+    if (!rect) return;
+    const [x0, y0, x1, y1] = rect;
+    const size = Math.min(11, (y1 - y0) * 0.75);
+    const w = font.widthOfTextAtSize('X', size);
+    page.drawText('X', { x: (x0 + x1) / 2 - w / 2, y: (y0 + y1) / 2 - size * 0.33, size, font, color });
+  }
+  // Draw the base page as a Form XObject on a fresh page, so the Word PDF's own
+  // graphics state (clips, transforms) cannot shift or hide what we add.
+  async function clonePage(out, base) {
+    const src = base.getPages()[0];
+    const { width, height } = src.getSize();
+    const embedded = await out.embedPage(src);
+    const page = out.addPage([width, height]);
+    page.drawPage(embedded, { x: 0, y: 0 });
+    return page;
+  }
+  const whiteOut = (page, rgb, [x0, y0, x1, y1]) => page.drawRectangle({ x: x0, y: y0, width: x1 - x0, height: y1 - y0, color: rgb(1, 1, 1) });
+
+  async function drawPromoLetter(out, base, v) {
+    const L = PROMO_LETTER_LAYOUT;
+    const { StandardFonts, rgb } = getLib();
+    const page = await clonePage(out, base);
+    const font = await out.embedFont(StandardFonts.Helvetica);
+    const black = rgb(0, 0, 0);
+    // Date line.
+    whiteOut(page, rgb, L.date.cover);
+    const value = promoLetterDate(v.date);
+    const valueX = L.date.right - font.widthOfTextAtSize(value, L.size);
+    const label = 'Date :';
+    page.drawText(label, { x: valueX - L.date.gap - font.widthOfTextAtSize(label, L.size), y: L.date.baseline, size: L.size, font, color: black });
+    page.drawText(value, { x: valueX, y: L.date.baseline, size: L.size, font, color: black });
+    // Paragraph 2, from "recommend promotion of ..." to "attention.".
+    whiteOut(page, rgb, L.para.cover);
+    const text = 'recommend promotion of ' + promoSentence(v.applicants) + ' from our division. Herewith enclosed item / document as requested in checklist (SJAMKPT/CADET/ADM-01) to your attention.';
+    const lines = layoutParagraph([{ text }], font, L.size, L.para.left, L.para.left, L.para.right);
+    if (lines.length > L.para.maxLines) throw new Error('The covering letter paragraph is too long.');
+    lines.forEach((pieces, i) => pieces.forEach(p => page.drawText(p.text, { x: p.x, y: L.para.baseline - i * L.para.lineHeight, size: L.size, font, color: black })));
+  }
+
+  async function drawPromoChecklist(out, base, v) {
+    const L = PROMO_ADM1_LAYOUT;
+    const { StandardFonts, rgb } = getLib();
+    const page = await clonePage(out, base);
+    const font = await out.embedFont(StandardFonts.Helvetica);
+    const bold = await out.embedFont(StandardFonts.HelveticaBold);
+    const black = rgb(0, 0, 0);
+    const checklistDate = promoChecklistDate(v.date);
+    drawFit(page, checklistDate, { x: L.dateBox.x, baseline: L.dateBox.baseline, size: L.dateBox.size, right: L.dateBox.right }, font, black);
+    page.drawText(checklistDate, { x: L.dateLine.x, y: L.dateLine.baseline, size: L.dateLine.size, font: bold, color: black });
+    const rows = v.items.concat(v.extra);
+    rows.forEach((item, i) => {
+      const y = L.rows[i];
+      if (i >= PROMO_ITEMS.length) { // the template numbers its 5 rows 1, 2, 3, 3, 4
+        page.drawText(i + '.', { x: L.numberX, y, size: 11.04, font, color: black });
+        drawFit(page, item.label, { x: L.itemX, baseline: y, size: 11.04, right: 350 }, font, black);
+      }
+      if (item.answer) {
+        const cx = item.answer === 'YES' ? L.yesX : L.noX;
+        page.drawText('/', { x: cx - font.widthOfTextAtSize('/', 11.04) / 2, y, size: 11.04, font, color: black });
+      }
+      drawFit(page, item.comment, { x: L.commentX, baseline: y, size: 10, right: L.commentRight }, font, black);
+    });
+  }
+
+  async function drawPromoForm(out, base, v, a) {
+    const L = PROMO_ADM2_LAYOUT;
+    const { StandardFonts, rgb } = getLib();
+    const page = await clonePage(out, base);
+    const times = await out.embedFont(StandardFonts.TimesRoman);
+    const timesBold = await out.embedFont(StandardFonts.TimesRomanBold);
+    const helv = await out.embedFont(StandardFonts.Helvetica);
+    const black = rgb(0, 0, 0);
+    drawCross(page, L.boxes[a.recommendFor], times, black);
+    drawFit(page, a.name, L.name, times, black);
+    drawFit(page, a.ic, L.ic, helv, black);
+    drawFit(page, a.sjamId, L.sjamId, helv, black);
+    if (a.gender) drawCross(page, L.boxes[a.gender], times, black);
+    if (a.currentRank) drawCross(page, L.boxes[a.currentRank], times, black);
+    drawFit(page, a.position, L.position, times, black);
+    drawFit(page, a.joinDate, L.joinDate, times, black);
+    drawFit(page, a.phone, L.phone, times, black);
+    drawFit(page, a.email, L.email, times, black);
+    drawFit(page, a.dutyHours, L.hours, times, black);
+    if (a.sss) drawCross(page, L.boxes[a.sss], times, black);
+    drawFit(page, a.certNo, L.cert, times, black);
+    // Contributions: wrap each typed paragraph; squeeze line spacing if long.
+    const c = L.contrib;
+    const lines = [];
+    a.contributions.forEach(par => wrapText(par, times, c.size, c.right - c.x).forEach(line => lines.push(line)));
+    if (lines.length) {
+      const room = c.baseline - c.bottom;
+      const lineHeight = lines.length > 1 ? Math.min(c.lineHeight, room / (lines.length - 1)) : c.lineHeight;
+      if (lineHeight < c.minLineHeight) throw new Error(a.name + ': Contributions & Achievement is too long for the box. Shorten it.');
+      lines.forEach((line, i) => page.drawText(line, { x: c.x, y: c.baseline - i * lineHeight, size: c.size, font: times, color: black }));
+    }
+    page.drawText(promoFormDate(v.date), { x: L.date.x, y: L.date.baseline, size: L.date.size, font: timesBold, color: black });
+  }
+
+  // templates: { letter, adm1, adm2 } base PDF bytes. Returns one merged PDF:
+  // Covering Letter, ADM-01 checklist, then one ADM-02 per applicant (Cadet Leader first).
+  async function buildPromotionPdf(templates, data) {
+    const v = promotionValues(data);
+    const t = templates || {};
+    if (!t.letter || !t.adm1 || !t.adm2) throw new Error('Upload all 3 base PDFs first.');
+    const { PDFDocument } = getLib();
+    const letter = await loadBase(t.letter, PROMO_LETTER_LAYOUT, 'Covering Letter');
+    const adm1 = await loadBase(t.adm1, PROMO_ADM1_LAYOUT, 'ADM-01 Checklist');
+    const adm2 = await loadBase(t.adm2, PROMO_ADM2_LAYOUT, 'ADM-02 Application Form');
+    const out = await PDFDocument.create();
+    await drawPromoLetter(out, letter, v);
+    await drawPromoChecklist(out, adm1, v);
+    for (const a of v.applicants) await drawPromoForm(out, adm2, v, a);
+    out.setTitle('Cadet NCO Promotion Application - ' + v.applicants.map(a => a.name).join(', '));
+    return out.save();
+  }
+
   const api = {
     CONSENT_LAYOUT, NCO_LAYOUT, RANKS,
     formatTime, formatConsentRow, ordinalSuffix, letterDateParts, letterDateText, formatRef, formatIc, titleCase,
     currentRank, nextRank, wrapText, layoutParagraph, consentValues, ncoValues,
-    buildConsentPdf, buildNcoPdf
+    buildConsentPdf, buildNcoPdf,
+    PROMO_RANKS, PROMO_CURRENT, PROMO_SSS, PROMO_ITEMS, PROMO_LETTER_LAYOUT, PROMO_ADM1_LAYOUT, PROMO_ADM2_LAYOUT,
+    promoLetterDate, promoChecklistDate, promoFormDate, promoJoinDate, genderFromIc, currentSssTier, promoTarget, promoCertRef, promoSentence,
+    promotionValues, buildPromotionPdf
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.KPTLetterPDF = api;
