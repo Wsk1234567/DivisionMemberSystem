@@ -15,7 +15,7 @@
     oc: []
   };
   const ocNav = [['Documents', 'Documents']];
-  const ownerTools = [['ConsentLetter', 'Parent Consent Letter'], ['NcoLetter', 'NCO Letter']];
+  const ownerTools = [['ConsentLetter', 'Parent Consent Letter'], ['NcoLetter', 'NCO Letter'], ['CadetLeaderApp', 'Cadet Leader Application']];
   const navLabel = key => t('nav.' + key);
   const workspaceNav = mode => {
     if (mode === 'portal') return nav.portal;
@@ -91,7 +91,7 @@
     { title: '奖项、权限、备份与正式使用', owner: 'Owner', goal: '完成最后检查，再放入真实完整资料。', steps: ['整理 Awards，并检查公开页面没有 IC、证书编号或内部备注。', '确认 Owner 与 Secretary 权限，以及每日 Backup。', '完成手机、Excel 导入、同步失败和恢复测试后正式使用。'] }
   ];
   const icon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h4"/></svg>';
-  const navIcons = {"Overview": "<path d=\"M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z\"/>", "Portal": "<path d=\"M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z\"/>", "Members": "<circle cx=\"12\" cy=\"8\" r=\"3.5\"/><path d=\"M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5\"/>", "Activities": "<rect x=\"4\" y=\"4\" width=\"16\" height=\"16\" rx=\"3\"/><path d=\"M8 12l2.5 2.5L16 9\"/>", "Exams": "<path d=\"M7 3h7l4 4v14H7z\"/><path d=\"M14 3v4h4M10 13h5M10 17h5\"/>", "Duty": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M12 8v4l3 2\"/>", "DutyRecord": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M12 8v4l3 2\"/><path d=\"M4 4l2 2\"/>", "Documents": "<rect x=\"4\" y=\"5\" width=\"16\" height=\"15\" rx=\"2\"/><path d=\"M4 10h16M9 3v4M15 3v4\"/>", "Promotion": "<path d=\"M6 14l6-5 6 5M6 19l6-5 6 5\"/>", "Service": "<path d=\"M12 4l2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z\"/>", "SpecialServiceShield": "<path d=\"M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z\"/>", "Awards": "<circle cx=\"12\" cy=\"9\" r=\"5\"/><path d=\"M9 13.5L7.5 21l4.5-2.5 4.5 2.5-1.5-7.5\"/>", "Finance": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M14.5 9.5c-.5-1-1.4-1.5-2.5-1.5-1.5 0-2.5.8-2.5 2 0 2.8 5 1.4 5 4 0 1.2-1.1 2-2.5 2-1.2 0-2.1-.5-2.6-1.5M12 6.5V8M12 16v1.5\"/>", "ConsentLetter": "<rect x=\"3.5\" y=\"6\" width=\"17\" height=\"12\" rx=\"2\"/><path d=\"M4 7l8 6 8-6\"/>", "NcoLetter": "<rect x=\"3.5\" y=\"6\" width=\"17\" height=\"12\" rx=\"2\"/><path d=\"M4 7l8 6 8-6\"/>", "Owner": "<circle cx=\"8\" cy=\"12\" r=\"3.5\"/><path d=\"M11.5 12H20M17 12v3M20 12v2\"/>", "Data": "<path d=\"M5 20V10M10 20V5M15 20v-7M20 20V8\"/>", "Import": "<path d=\"M12 4v11M8 11l4 4 4-4M5 20h14\"/>", "Phase": "<path d=\"M6 21V4M6 4h11l-2 4 2 4H6\"/>", "Setup": "<path d=\"M5 7h14M5 12h14M5 17h14\"/><circle cx=\"9\" cy=\"7\" r=\"1.6\"/><circle cx=\"15\" cy=\"12\" r=\"1.6\"/><circle cx=\"8\" cy=\"17\" r=\"1.6\"/>", "Trash": "<path d=\"M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13\"/>", "Settings": "<circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8\"/>", "Telegram": "<path d=\"M20 5L3.5 11.5l5 1.8L18 7.5l-7.5 7v4.5l3-3 4 3z\"/>", "Lang": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M4 12h16M12 4c2.5 2.5 2.5 13.5 0 16M12 4c-2.5 2.5-2.5 13.5 0 16\"/>"};
+  const navIcons = {"Overview": "<path d=\"M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z\"/>", "Portal": "<path d=\"M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z\"/>", "Members": "<circle cx=\"12\" cy=\"8\" r=\"3.5\"/><path d=\"M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5\"/>", "Activities": "<rect x=\"4\" y=\"4\" width=\"16\" height=\"16\" rx=\"3\"/><path d=\"M8 12l2.5 2.5L16 9\"/>", "Exams": "<path d=\"M7 3h7l4 4v14H7z\"/><path d=\"M14 3v4h4M10 13h5M10 17h5\"/>", "Duty": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M12 8v4l3 2\"/>", "DutyRecord": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M12 8v4l3 2\"/><path d=\"M4 4l2 2\"/>", "Documents": "<rect x=\"4\" y=\"5\" width=\"16\" height=\"15\" rx=\"2\"/><path d=\"M4 10h16M9 3v4M15 3v4\"/>", "Promotion": "<path d=\"M6 14l6-5 6 5M6 19l6-5 6 5\"/>", "Service": "<path d=\"M12 4l2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z\"/>", "SpecialServiceShield": "<path d=\"M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z\"/>", "Awards": "<circle cx=\"12\" cy=\"9\" r=\"5\"/><path d=\"M9 13.5L7.5 21l4.5-2.5 4.5 2.5-1.5-7.5\"/>", "Finance": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M14.5 9.5c-.5-1-1.4-1.5-2.5-1.5-1.5 0-2.5.8-2.5 2 0 2.8 5 1.4 5 4 0 1.2-1.1 2-2.5 2-1.2 0-2.1-.5-2.6-1.5M12 6.5V8M12 16v1.5\"/>", "ConsentLetter": "<rect x=\"3.5\" y=\"6\" width=\"17\" height=\"12\" rx=\"2\"/><path d=\"M4 7l8 6 8-6\"/>", "NcoLetter": "<rect x=\"3.5\" y=\"6\" width=\"17\" height=\"12\" rx=\"2\"/><path d=\"M4 7l8 6 8-6\"/>", "CadetLeaderApp": "<path d=\"M7 3h7l4 4v14H7z\"/><path d=\"M10 15l2-2 2 2M12 13v5\"/>", "Owner": "<circle cx=\"8\" cy=\"12\" r=\"3.5\"/><path d=\"M11.5 12H20M17 12v3M20 12v2\"/>", "Data": "<path d=\"M5 20V10M10 20V5M15 20v-7M20 20V8\"/>", "Import": "<path d=\"M12 4v11M8 11l4 4 4-4M5 20h14\"/>", "Phase": "<path d=\"M6 21V4M6 4h11l-2 4 2 4H6\"/>", "Setup": "<path d=\"M5 7h14M5 12h14M5 17h14\"/><circle cx=\"9\" cy=\"7\" r=\"1.6\"/><circle cx=\"15\" cy=\"12\" r=\"1.6\"/><circle cx=\"8\" cy=\"17\" r=\"1.6\"/>", "Trash": "<path d=\"M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13\"/>", "Settings": "<circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8\"/>", "Telegram": "<path d=\"M20 5L3.5 11.5l5 1.8L18 7.5l-7.5 7v4.5l3-3 4 3z\"/>", "Lang": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M4 12h16M12 4c2.5 2.5 2.5 13.5 0 16M12 4c-2.5 2.5-2.5 13.5 0 16\"/>"};
   const iconFor = key => navIcons[key] ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + navIcons[key] + '</svg>' : icon;
   const memberOptions = () => state.Members.map(row => [row.id, row.name + ' · ' + (row.sjamId || row.id)]);
   const standardOptions = (values, current) => ['', ...values, ...(current && !values.includes(current) ? [[current, current + ' (Legacy)']] : [])];
@@ -507,12 +507,18 @@
     }, 0);
     return host;
   }
+  // Lifetime Duty hours (same total as the SSS recommendation); blank if the data is not loaded.
+  function memberDutyHours(memberId) {
+    try {
+      return KPT.memberLifetimeDutyHours(Object.assign({}, state, { Duty: state.Duty || [], DutyRecords: state.DutyRecords || [], DutyPrevious: state.DutyPrevious || [], Activities: state.Activities || [] }), memberId);
+    } catch (error) { return null; }
+  }
   function letterToolView(kind) {
     if (!user || !user.owner) return '<div class="card"><p>Owner only.</p></div>';
     setTimeout(() => {
       const el = byId('letter-tool-host');
       if (!el || !window.KPTLetterUI) return;
-      window.KPTLetterUI[kind](el, { owner: !!user.owner, members: state.Members || [], awards: state.Awards || [] });
+      window.KPTLetterUI[kind](el, { owner: !!user.owner, members: state.Members || [], awards: state.Awards || [], dutyHours: memberDutyHours });
     }, 0);
     return '<div id="letter-tool-host"></div>';
   }
@@ -894,13 +900,13 @@
     };
     const groups = workspaceMode === 'owner' ? [
       ['申请', 'Applications', ['Promotion', 'Service', 'SpecialServiceShield']],
-      ['工具', 'Tools', ['ConsentLetter', 'NcoLetter']],
+      ['工具', 'Tools', ['ConsentLetter', 'NcoLetter', 'CadetLeaderApp']],
       ['系统', 'System', ['Owner', 'Settings']]
     ] : [
       ['会员资料', 'Member records', ['Members', 'Activities', 'Exams', 'DutyRecord']],
       ['活动与奖励', 'Activities & awards', ['Documents', 'Promotion', 'Service', 'SpecialServiceShield', 'Awards']],
       ['财政', 'Finance', ['Finance']],
-      ['工具', 'Tools', ['ConsentLetter', 'NcoLetter']],
+      ['工具', 'Tools', ['ConsentLetter', 'NcoLetter', 'CadetLeaderApp']],
       ['资料与设置', 'Data & settings', ['Owner', 'Data', 'Import', 'Phase', 'Setup', 'Trash', 'Settings']]
     ];
     let html = ['Overview', 'Portal'].filter(key => allowed.has(key)).map(navButton).join('');
@@ -1615,6 +1621,7 @@
       Promotion: promotionView,
       ConsentLetter: () => letterToolView('renderConsent'),
       NcoLetter: () => letterToolView('renderNco'),
+      CadetLeaderApp: () => letterToolView('renderPromotionApp'),
       Settings: settingsView,
       Portal: portalView
     };

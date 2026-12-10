@@ -275,5 +275,164 @@
     refreshTemplate();
   }
 
-  root.KPTLetterUI = { renderConsent, renderNco };
+  // ---------- Cadet Leader Application (Covering Letter + ADM-01 + ADM-02) ----------
+
+  const PROMO_TEMPLATES = [
+    ['promoLetter', 'Covering Letter', 'Cadet Promotion Application Letter (Empty)'],
+    ['promoAdm1', 'ADM-01 Checklist', 'SJAMKPT ADM-1 (Empty)'],
+    ['promoAdm2', 'ADM-02 Application Form', 'SJAMKPT ADM-2 TCCD (Empty)']
+  ];
+
+  function renderPromotionApp(host, ctx) {
+    if (!ctx || !ctx.owner) { host.innerHTML = '<div class="card"><p>Owner only.</p></div>'; return; }
+    const L = root.KPTLetterPDF;
+    const members = (ctx.members || []).filter(m => m && m.name);
+    const awards = ctx.awards || [];
+    const blankApplicant = recommendFor => ({ memberId: '', recommendFor, name: '', ic: '', sjamId: '', gender: '', currentRank: '', position: '', joinDate: '', phone: '', email: '', dutyHours: '', sss: '', certNo: '', contributions: '' });
+    const state = {
+      date: today(),
+      applicants: [blankApplicant('Cadet Leader')],
+      checklist: L.PROMO_ITEMS.map((label, i) => ({ answer: i === 0 || i === 3 ? 'YES' : 'NO', comment: '' })),
+      extraItems: [{ label: '', answer: '', comment: '' }, { label: '', answer: '', comment: '' }]
+    };
+    const templates = {};
+    let message = '';
+    let isError = false;
+    const opt = (list, value, blank) => (blank ? '<option value="">' + escape(blank) + '</option>' : '') + list.map(v => '<option value="' + escape(v) + '"' + (String(v) === String(value) ? ' selected' : '') + '>' + escape(v) + '</option>').join('');
+    // Cert No: year-1 for the first form (Cadet Leader first), year-2 for the second.
+    function autoCert() {
+      const ordered = state.applicants.slice().sort((x, y) => L.PROMO_RANKS.indexOf(x.recommendFor) - L.PROMO_RANKS.indexOf(y.recommendFor));
+      ordered.forEach((a, i) => { if (!a.certTouched) a.certNo = L.promoCertRef(state.date, i + 1); });
+    }
+
+    const field = (i, key, label, attrs) => '<label class="field"><span>' + escape(label) + '</span><input type="' + ((attrs && attrs.type) || 'text') + '" data-a="' + i + '" data-k="' + key + '" value="' + escape(state.applicants[i][key]) + '"' + (attrs && attrs.placeholder ? ' placeholder="' + escape(attrs.placeholder) + '"' : '') + '></label>';
+    function applicantHtml(a, i) {
+      return '<div class="card promo-applicant" data-applicant="' + i + '"><div class="section-heading" style="margin-top:0"><strong>Applicant ' + (i + 1) + '</strong>' +
+        (state.applicants.length > 1 ? '<button type="button" class="button small" data-remove-applicant="' + i + '">Remove</button>' : '') + '</div>' +
+        '<label class="field"><span>Find member</span><input type="search" list="promo-members" data-member-pick="' + i + '" placeholder="Type a name, then pick"></label>' +
+        '<label class="field"><span>Recommend For</span><select data-a="' + i + '" data-k="recommendFor">' + opt(L.PROMO_RANKS, a.recommendFor) + '</select></label>' +
+        field(i, 'name', 'Name (as in NRIC)') + field(i, 'ic', 'N.R.I.C No.', { placeholder: '000000000000' }) + field(i, 'sjamId', 'SJAM ID') +
+        '<label class="field"><span>Gender</span><select data-a="' + i + '" data-k="gender">' + opt(['Male', 'Female'], a.gender, '—') + '</select></label>' +
+        '<label class="field"><span>Current Rank</span><select data-a="' + i + '" data-k="currentRank">' + opt(L.PROMO_CURRENT, a.currentRank, '—') + '</select></label>' +
+        field(i, 'position', 'Position in Division', { placeholder: 'Divisional Treasurer' }) + field(i, 'joinDate', 'Join Date SJAM', { type: 'date' }) +
+        field(i, 'phone', 'Contact No. (M)', { placeholder: '012-3456789' }) + field(i, 'email', 'Email') +
+        field(i, 'dutyHours', 'Total Duty Hours', { type: 'number' }) +
+        '<label class="field"><span>Current SSS Achieved</span><select data-a="' + i + '" data-k="sss">' + opt(L.PROMO_SSS, a.sss, 'None') + '</select></label>' +
+        '<label class="field"><span>Certificate Number/Reference: SJAM/KPT/CNCO/</span><input type="text" data-a="' + i + '" data-k="certNo" value="' + escape(a.certNo) + '"></label>' +
+        '<label class="field"><span>Contributions &amp; Achievement</span><textarea rows="5" data-a="' + i + '" data-k="contributions">' + escape(a.contributions) + '</textarea></label></div>';
+    }
+    function checklistHtml() {
+      const answer = (attr, value) => '<select ' + attr + '>' + opt(['YES', 'NO'], value, '—') + '</select>';
+      const rows = L.PROMO_ITEMS.map((label, i) => '<tr><td>' + escape(label) + '</td><td>' + answer('data-c="' + i + '" data-ck="answer"', state.checklist[i].answer) + '</td><td><input type="text" data-c="' + i + '" data-ck="comment" value="' + escape(state.checklist[i].comment) + '"></td></tr>').join('') +
+        state.extraItems.map((item, i) => '<tr><td><input type="text" data-x="' + i + '" data-ck="label" placeholder="Extra item (optional)" value="' + escape(item.label) + '"></td><td>' + answer('data-x="' + i + '" data-ck="answer"', item.answer) + '</td><td><input type="text" data-x="' + i + '" data-ck="comment" value="' + escape(item.comment) + '"></td></tr>').join('');
+      return '<div class="card"><strong>ADM-01 Checklist</strong><table class="promo-checklist"><thead><tr><th>Item</th><th>YES / NO</th><th>Comment</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+    }
+    function templatesHtml() {
+      return '<div class="card letter-template"><strong>Base PDFs</strong><p class="hint">Choose the 3 Empty PDFs once. They stay in this browser only (they carry your signature and committee contacts).</p>' +
+        PROMO_TEMPLATES.map(([kind, label, file]) => {
+          const info = templates[kind];
+          const status = info ? '<span class="pill">Saved' + (info.name ? ': ' + escape(info.name) : '') + '</span>' : '<span class="pill warn">Not uploaded</span>';
+          return '<div class="promo-template"><span>' + escape(label) + ' <small class="muted">(' + escape(file) + ')</small></span> ' + status + ' <input type="file" accept="application/pdf" data-letter-template="' + kind + '"></div>';
+        }).join('') + '</div>';
+    }
+    const ready = () => PROMO_TEMPLATES.every(([kind]) => templates[kind]);
+
+    function draw() {
+      autoCert();
+      host.innerHTML = '<div class="letter-tool promo-tool">' + templatesHtml() +
+        '<div class="card"><label class="field"><span>Application date</span><input type="date" data-date value="' + escape(state.date) + '"></label>' +
+        '<p class="hint">Pick a member to fill in what the system has (name, IC, SJAM ID, gender, join date, rank, Duty hours, SSS). Type anything still empty yourself. At most 1 Cadet Leader and 1 Cadet Sergeant per application.</p></div>' +
+        '<datalist id="promo-members">' + members.map(m => '<option value="' + escape(m.name) + (m.sjamId ? ' · ' + escape(m.sjamId) : '') + '"></option>').join('') + '</datalist>' +
+        state.applicants.map(applicantHtml).join('') +
+        (state.applicants.length < 2 ? '<button type="button" class="button" data-add-applicant>+ Add applicant (' + escape(otherRank(state.applicants[0].recommendFor)) + ')</button>' : '') +
+        checklistHtml() +
+        '<div class="card"><button type="button" class="button primary" data-generate' + (ready() ? '' : ' disabled') + '>Generate PDF</button>' +
+        '<p class="hint">One PDF: Covering Letter, ADM-01 Checklist, then one ADM-02 form per applicant.</p>' + msgHtml(message, isError) + '</div></div>';
+      PROMO_TEMPLATES.forEach(([kind]) => bindTemplateInput(host, kind, refreshTemplates, setMessage));
+    }
+    // Redraw after the change/blur event has finished (redrawing inside it breaks the DOM).
+    const redraw = () => setTimeout(draw, 0);
+    const otherRank = rank => L.PROMO_RANKS.find(r => r !== rank) || L.PROMO_RANKS[0];
+    function setMessage(text, error) { message = text; isError = !!error; showMessage(host, message, isError); }
+    async function refreshTemplates() {
+      for (const [kind] of PROMO_TEMPLATES) templates[kind] = await loadTemplate(kind).catch(() => null);
+      message = '';
+      draw();
+    }
+
+    function pickMember(i, text) {
+      const name = String(text || '').split(' · ')[0].trim().toLowerCase();
+      const member = members.find(m => String(m.name).trim().toLowerCase() === name);
+      if (!member) return;
+      const a = state.applicants[i];
+      const rank = L.currentRank(awards, member.id);
+      const hours = ctx.dutyHours ? ctx.dutyHours(member.id) : null;
+      const sss = L.currentSssTier(awards, member.id);
+      Object.assign(a, {
+        memberId: member.id,
+        name: L.titleCase(member.name),
+        ic: String(member.ic || '').replace(/[\s-]/g, ''),
+        sjamId: member.sjamId || '',
+        gender: L.genderFromIc(member.ic) || a.gender,
+        joinDate: member.joined || '',
+        currentRank: L.PROMO_CURRENT.includes(rank) ? rank : a.currentRank,
+        dutyHours: hours == null || !Number.isFinite(Number(hours)) ? '' : String(Math.round(Number(hours) * 100) / 100),
+        sss: sss == null ? '' : sss
+      });
+      const target = L.promoTarget(rank);
+      const taken = state.applicants.some((b, j) => j !== i && b.recommendFor === target);
+      if (target && !taken) a.recommendFor = target;
+      redraw();
+    }
+
+    host.addEventListener('input', event => {
+      const el = event.target;
+      if (el.dataset.a != null && el.dataset.k && el.tagName !== 'SELECT') {
+        const a = state.applicants[+el.dataset.a];
+        a[el.dataset.k] = el.value;
+        if (el.dataset.k === 'certNo') a.certTouched = true;
+      } else if (el.dataset.c != null && el.tagName !== 'SELECT') state.checklist[+el.dataset.c][el.dataset.ck] = el.value;
+      else if (el.dataset.x != null && el.tagName !== 'SELECT') state.extraItems[+el.dataset.x][el.dataset.ck] = el.value;
+    });
+    host.addEventListener('change', event => {
+      const el = event.target;
+      if (el.dataset.memberPick != null) return pickMember(+el.dataset.memberPick, el.value);
+      if (el.hasAttribute('data-date')) { state.date = el.value; redraw(); return; }
+      if (el.tagName !== 'SELECT') return;
+      if (el.dataset.c != null) state.checklist[+el.dataset.c].answer = el.value;
+      else if (el.dataset.x != null) state.extraItems[+el.dataset.x].answer = el.value;
+      else if (el.dataset.a != null) {
+        const i = +el.dataset.a;
+        state.applicants[i][el.dataset.k] = el.dataset.k === 'sss' && el.value ? Number(el.value) : el.value;
+        if (el.dataset.k === 'recommendFor') {
+          // Only one applicant per rank: the other one swaps over.
+          state.applicants.forEach((b, j) => { if (j !== i && b.recommendFor === el.value) b.recommendFor = otherRank(el.value); });
+          redraw();
+        }
+      }
+    });
+    host.addEventListener('click', async event => {
+      const el = event.target.closest('button');
+      if (!el || !host.contains(el)) return;
+      if (el.hasAttribute('data-add-applicant')) {
+        state.applicants.push(blankApplicant(otherRank(state.applicants[0].recommendFor)));
+        draw();
+      } else if (el.hasAttribute('data-remove-applicant')) {
+        state.applicants.splice(+el.dataset.removeApplicant, 1);
+        draw();
+      } else if (el.hasAttribute('data-generate')) {
+        try {
+          el.disabled = true;
+          const bytes = await L.buildPromotionPdf({ letter: templates.promoLetter.bytes, adm1: templates.promoAdm1.bytes, adm2: templates.promoAdm2.bytes }, state);
+          download(bytes, 'Cadet NCO Promotion Application - ' + safeFile(state.applicants.map(a => a.name).join(', ')) + '.pdf');
+          setMessage('PDF downloaded. Print it, attach the support documents, and send.');
+        } catch (error) { setMessage(error.message, true); }
+        el.disabled = false;
+      }
+    });
+    draw();
+    refreshTemplates();
+  }
+
+  root.KPTLetterUI = { renderConsent, renderNco, renderPromotionApp };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
