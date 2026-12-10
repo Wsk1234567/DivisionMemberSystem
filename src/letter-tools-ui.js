@@ -346,8 +346,8 @@
         state.applicants.map(applicantHtml).join('') +
         (state.applicants.length < 2 ? '<button type="button" class="button" data-add-applicant>+ Add applicant (' + escape(otherRank(state.applicants[0].recommendFor)) + ')</button>' : '') +
         checklistHtml() +
-        '<div class="card"><button type="button" class="button primary" data-generate' + (ready() ? '' : ' disabled') + '>Generate PDF</button>' +
-        '<p class="hint">One PDF: Covering Letter, ADM-01 Checklist, then one ADM-02 form per applicant.</p>' + msgHtml(message, isError) + '</div></div>';
+        '<div class="card"><button type="button" class="button primary" data-generate' + (ready() ? '' : ' disabled') + '>Generate 3 PDFs</button>' +
+        '<p class="hint">Downloads 3 files: Cadet Promotion Application Letter TCCD - (name), SJAMKPT ADM-1, SJAMKPT ADM-2 (one form per applicant).</p>' + msgHtml(message, isError) + '</div></div>';
       PROMO_TEMPLATES.forEach(([kind]) => bindTemplateInput(host, kind, refreshTemplates, setMessage));
     }
     // Redraw after the change/blur event has finished (redrawing inside it breaks the DOM).
@@ -423,9 +423,14 @@
       } else if (el.hasAttribute('data-generate')) {
         try {
           el.disabled = true;
-          const bytes = await L.buildPromotionPdf({ letter: templates.promoLetter.bytes, adm1: templates.promoAdm1.bytes, adm2: templates.promoAdm2.bytes }, state);
-          download(bytes, 'Cadet NCO Promotion Application - ' + safeFile(state.applicants.map(a => a.name).join(', ')) + '.pdf');
-          setMessage('PDF downloaded. Print it, attach the support documents, and send.');
+          const files = await L.buildPromotionFiles({ letter: templates.promoLetter.bytes, adm1: templates.promoAdm1.bytes, adm2: templates.promoAdm2.bytes }, state);
+          // 3 separate files, named like the Owner's Word files.
+          download(files.letter, 'Cadet Promotion Application Letter TCCD - ' + safeFile(files.names) + '.pdf');
+          await new Promise(resolve => setTimeout(resolve, 400));
+          download(files.adm1, 'SJAMKPT ADM-1.pdf');
+          await new Promise(resolve => setTimeout(resolve, 400));
+          download(files.adm2, 'SJAMKPT ADM-2.pdf');
+          setMessage('3 PDFs downloaded: Covering Letter, SJAMKPT ADM-1, SJAMKPT ADM-2. If only 1 file came down, allow multiple downloads for this site in the browser and press Generate again.');
         } catch (error) { setMessage(error.message, true); }
         el.disabled = false;
       }

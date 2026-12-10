@@ -136,24 +136,28 @@ test('covering letter sentence names 1 Cadet NCO per rank, Cadet Leader first', 
   assert.equal(L.promoSentence([v.applicants[0]]), '1 Cadet NCO for Cadet Leader');
 });
 
-test('promotion PDF merges letter, checklist and one form per applicant', async () => {
+test('promotion tool returns 3 separate PDFs, ADM-2 holds one form per applicant', async () => {
   const bases = await promoBases();
-  const one = await L.buildPromotionPdf(bases, { date: '2026-12-10', applicants: [promoApplicant('Cadet Leader', { name: 'Ahmad' })] });
-  assert.equal(await pageCount(one), 3);
-  const two = await L.buildPromotionPdf(bases, { date: '2026-12-10', applicants: [promoApplicant('Cadet Leader'), promoApplicant('Cadet Sergeant', { name: 'Siti', gender: 'Female', currentRank: 'Corporal', sss: '' })], extraItems: [{ label: 'Extra', answer: 'YES' }] });
-  const doc = await global.PDFLib.PDFDocument.load(two);
-  assert.equal(doc.getPageCount(), 4);
-  assert.deepEqual(doc.getPages().map(p => Math.round(p.getWidth())), [612, 595, 595, 595]);
+  const one = await L.buildPromotionFiles(bases, { date: '2026-12-10', applicants: [promoApplicant('Cadet Leader', { name: 'Ahmad' })] });
+  assert.equal(one.names, 'Ahmad');
+  assert.deepEqual([await pageCount(one.letter), await pageCount(one.adm1), await pageCount(one.adm2)], [1, 1, 1]);
+  const two = await L.buildPromotionFiles(bases, { date: '2026-12-10', applicants: [promoApplicant('Cadet Sergeant', { name: 'Siti', gender: 'Female', currentRank: 'Corporal', sss: '' }), promoApplicant('Cadet Leader', { name: 'Ahmad' })], extraItems: [{ label: 'Extra', answer: 'YES' }] });
+  assert.equal(two.names, 'Ahmad, Siti');
+  const letter = await global.PDFLib.PDFDocument.load(two.letter);
+  assert.equal(Math.round(letter.getPages()[0].getWidth()), 612);
+  assert.equal(letter.getTitle(), 'Cadet Promotion Application Letter TCCD - Ahmad, Siti');
+  assert.equal(await pageCount(two.adm1), 1);
+  assert.equal(await pageCount(two.adm2), 2);
 });
 
 test('promotion PDF refuses two applicants for the same rank, missing bases and bad data', async () => {
   const bases = await promoBases();
-  await assert.rejects(L.buildPromotionPdf(bases, { date: '2026-12-10', applicants: [promoApplicant('Cadet Leader'), promoApplicant('Cadet Leader')] }), /Only 1 applicant/);
-  await assert.rejects(L.buildPromotionPdf(bases, { date: '2026-12-10', applicants: [] }), /at least one/);
-  await assert.rejects(L.buildPromotionPdf({ ...bases, adm2: null }, { date: '2026-12-10', applicants: [promoApplicant('Cadet Leader')] }), /all 3 base PDFs/);
-  await assert.rejects(L.buildPromotionPdf({ ...bases, adm1: bases.letter }, { date: '2026-12-10', applicants: [promoApplicant('Cadet Leader')] }), /does not look like/);
-  await assert.rejects(L.buildPromotionPdf(bases, { date: '2026-12-10', applicants: [promoApplicant('Cadet Leader', { name: '陈' })] }), /English letters only/);
-  await assert.rejects(L.buildPromotionPdf(bases, { date: '2026-12-10', applicants: [promoApplicant('Cadet Leader', { contributions: 'word '.repeat(400) })] }), /too long/);
+  await assert.rejects(L.buildPromotionFiles(bases, { date: '2026-12-10', applicants: [promoApplicant('Cadet Leader'), promoApplicant('Cadet Leader')] }), /Only 1 applicant/);
+  await assert.rejects(L.buildPromotionFiles(bases, { date: '2026-12-10', applicants: [] }), /at least one/);
+  await assert.rejects(L.buildPromotionFiles({ ...bases, adm2: null }, { date: '2026-12-10', applicants: [promoApplicant('Cadet Leader')] }), /all 3 base PDFs/);
+  await assert.rejects(L.buildPromotionFiles({ ...bases, adm1: bases.letter }, { date: '2026-12-10', applicants: [promoApplicant('Cadet Leader')] }), /does not look like/);
+  await assert.rejects(L.buildPromotionFiles(bases, { date: '2026-12-10', applicants: [promoApplicant('Cadet Leader', { name: '陈' })] }), /English letters only/);
+  await assert.rejects(L.buildPromotionFiles(bases, { date: '2026-12-10', applicants: [promoApplicant('Cadet Leader', { contributions: 'word '.repeat(400) })] }), /too long/);
 });
 
 test('Cadet Leader Application is an Owner-only tool', () => {
