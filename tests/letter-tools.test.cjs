@@ -209,3 +209,15 @@ test('saved promotion applications stay Owner-only and out of the public directo
   const code = fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'admin', 'Code.gs'), 'utf8');
   assert.match(code, /ownerOnlyActions = \[[^\]]*'promoAppSave', 'promoAppRemove'\]/);
 });
+
+test('letter base PDFs live in a private Drive folder served only to the Owner', () => {
+  const code = fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'admin', 'Code.gs'), 'utf8');
+  assert.match(code, /\['letterTemplateList', 'letterTemplateGet', 'letterTemplateSave'\]\.includes\(request\.action\)\) \{\n\s+identity_\(true, true, apiEmail\);/);
+  assert.match(code, /setSharing\(DriveApp\.Access\.PRIVATE, DriveApp\.Permission\.NONE\)/);
+  assert.match(code, /LETTER_TEMPLATE_KINDS = \['consent', 'nco', 'promoLetter', 'promoAdm1', 'promoAdm2'\]/);
+  const ui = fs.readFileSync(path.join(__dirname, '..', 'src', 'letter-tools-ui.js'), 'utf8');
+  assert.match(ui, /action: 'letterTemplateGet'/);
+  assert.match(ui, /action: 'letterTemplateSave'/);
+  // No base PDF bytes are bundled into the public site.
+  assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', 'src', 'letter-pdf.js'), 'utf8'), /JVBERi0/);
+});

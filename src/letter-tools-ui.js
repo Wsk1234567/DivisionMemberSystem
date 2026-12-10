@@ -59,21 +59,71 @@
     setTimeout(() => URL.revokeObjectURL(url), 10000);
   }
 
-  // Base PDF: bundled one (consent only, if shipped) or the one uploaded on this device.
+  // ---------- Base PDFs ----------
+  // Order: the Owner's Google Drive copy (served by Apps Script to the signed-in
+  // Owner, cached in this browser), then a copy uploaded on this device only,
+  // then a bundled one. Signature + committee contacts never go in the public repo.
+  let serverCall = null;
+  let serverList = null;
+  function useServer(ctx) { if (ctx && typeof ctx.call === 'function') serverCall = ctx.call; }
+  function listServerTemplates() {
+    if (!serverCall) return Promise.resolve(null);
+    if (!serverList) serverList = serverCall({ action: 'letterTemplateList' }).then(data => (data && data.templates) || {}).catch(error => { serverList = null; throw error; });
+    return serverList;
+  }
+  function bytesToB64(bytes) {
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(bin);
+  }
+
   async function loadTemplate(kind) {
     const saved = await dbGet(kind).catch(() => null);
-    if (saved && saved.bytes) return { bytes: new Uint8Array(saved.bytes), source: 'device', name: saved.name, savedAt: saved.savedAt };
+    let driveError = '';
+    try {
+      const list = await listServerTemplates();
+      const meta = list && list[kind];
+      if (meta) {
+        if (saved && saved.bytes && saved.serverUpdatedAt === meta.updatedAt) return { bytes: new Uint8Array(saved.bytes), source: 'drive', name: meta.name };
+        const got = await serverCall({ action: 'letterTemplateGet', kind });
+        const bytes = b64ToBytes(got.base64);
+        await dbPut(kind, { bytes: bytes.buffer, name: got.name, savedAt: new Date().toISOString(), serverUpdatedAt: got.updatedAt }).catch(() => {});
+        return { bytes, source: 'drive', name: got.name };
+      }
+    } catch (error) { driveError = error.message || String(error); }
+    if (saved && saved.bytes) return { bytes: new Uint8Array(saved.bytes), source: saved.serverUpdatedAt ? 'drive' : 'device', name: saved.name, savedAt: saved.savedAt, driveError };
     const bundled = root.LETTER_TEMPLATES && root.LETTER_TEMPLATES[kind];
     if (bundled) return { bytes: b64ToBytes(bundled), source: 'bundled' };
     return null;
   }
 
+  // Keep the file on this device, and put it in the Owner's Google Drive for every other device.
+  async function saveTemplate(kind, bytes, name) {
+    await dbPut(kind, { bytes: bytes.buffer, name, savedAt: new Date().toISOString() });
+    if (!serverCall) return 'Saved on this device.';
+    try {
+      const meta = await serverCall({ action: 'letterTemplateSave', kind, name, base64: bytesToB64(bytes) });
+      await dbPut(kind, { bytes: bytes.buffer, name: meta.name, savedAt: new Date().toISOString(), serverUpdatedAt: meta.updatedAt });
+      serverList = null;
+      return '';
+    } catch (error) {
+      return 'Saved on this device only. Google Drive save failed: ' + (error.message || error);
+    }
+  }
+
+  function templateStatus(info) {
+    if (!info) return '<span class="pill warn">Not uploaded</span>';
+    if (info.source === 'bundled') return '<span class="pill">Built-in base PDF</span>';
+    if (info.source === 'drive') return '<span class="pill">In Google Drive' + (info.name ? ': ' + escape(info.name) : '') + '</span>';
+    return '<span class="pill warn">This device only' + (info.name ? ': ' + escape(info.name) : '') + '</span>';
+  }
+  const pushButton = (kind, info) => info && info.source === 'device' && serverCall ? ' <button type="button" class="button small" data-push-template="' + kind + '">Copy to Google Drive</button>' : '';
+
   function templateBlock(kind, label, info) {
-    const status = !info ? '<span class="pill warn">No base PDF yet</span>'
-      : info.source === 'bundled' ? '<span class="pill">Built-in base PDF</span>'
-        : '<span class="pill">Saved on this device' + (info.name ? ': ' + escape(info.name) : '') + '</span>';
-    return '<div class="card letter-template"><strong>Base PDF</strong> ' + status +
-      '<p class="hint">Open the ' + escape(label) + ' Word file, Save As PDF, then choose it here. It stays in this browser only.</p>' +
+    return '<div class="card letter-template"><strong>Base PDF</strong> ' + templateStatus(info) + pushButton(kind, info) +
+      '<p class="hint">' + (info && info.source === 'drive'
+        ? 'Kept in your Google Drive, so no upload is needed on other computers. To change it, choose a new PDF.'
+        : 'Open the ' + escape(label) + ' Word file, Save As PDF, then choose it here. It is kept in your private Google Drive, so you upload it only once.') + '</p>' +
       '<input type="file" accept="application/pdf" data-letter-template="' + kind + '"></div>';
   }
 
@@ -88,16 +138,28 @@
 
   function bindTemplateInput(host, kind, onSaved, setMessage) {
     const input = host.querySelector('[data-letter-template="' + kind + '"]');
-    if (!input) return;
-    input.addEventListener('change', async () => {
+    if (input) input.addEventListener('change', async () => {
       const file = input.files && input.files[0];
       if (!file) return;
       try {
         const bytes = new Uint8Array(await file.arrayBuffer());
         if (String.fromCharCode.apply(null, bytes.subarray(0, 5)) !== '%PDF-') throw new Error('That file is not a PDF.');
-        await dbPut(kind, { bytes: bytes.buffer, name: file.name, savedAt: new Date().toISOString() });
-        onSaved();
+        setMessage('Saving the base PDF…');
+        const warning = await saveTemplate(kind, bytes, file.name);
+        await onSaved();
+        if (warning) setMessage(warning, true);
       } catch (error) { setMessage(error.message, true); }
+    });
+    const push = host.querySelector('[data-push-template="' + kind + '"]');
+    if (push) push.addEventListener('click', async () => {
+      try {
+        push.disabled = true;
+        const saved = await dbGet(kind);
+        if (!saved || !saved.bytes) throw new Error('No base PDF on this device.');
+        const warning = await saveTemplate(kind, new Uint8Array(saved.bytes), saved.name || kind + '.pdf');
+        await onSaved();
+        if (warning) setMessage(warning, true);
+      } catch (error) { push.disabled = false; setMessage(error.message, true); }
     });
   }
 
@@ -105,6 +167,7 @@
 
   function renderConsent(host, ctx) {
     if (!ctx || !ctx.owner) { host.innerHTML = '<div class="card"><p>Owner only.</p></div>'; return; }
+    useServer(ctx);
     const L = root.KPTLetterPDF;
     const state = { rows: [{ date: today(), start: '09:00', end: '17:00' }], program: '', venue: '' };
     let template = null;
@@ -187,6 +250,7 @@
 
   function renderNco(host, ctx) {
     if (!ctx || !ctx.owner) { host.innerHTML = '<div class="card"><p>Owner only.</p></div>'; return; }
+    useServer(ctx);
     const L = root.KPTLetterPDF;
     const members = (ctx.members || []).filter(m => m && m.name);
     const awards = ctx.awards || [];
@@ -289,6 +353,7 @@
 
   function renderPromotionApp(host, ctx) {
     if (!ctx || !ctx.owner) { host.innerHTML = '<div class="card"><p>Owner only.</p></div>'; return; }
+    useServer(ctx);
     const L = root.KPTLetterPDF;
     const members = (ctx.members || []).filter(m => m && m.name);
     const awards = ctx.awards || [];
@@ -336,12 +401,11 @@
       return '<div class="card"><strong>ADM-01 Checklist</strong><table class="promo-checklist"><thead><tr><th>Item</th><th>YES / NO</th><th>Comment</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
     }
     function templatesHtml() {
-      return '<div class="card letter-template"><strong>Base PDFs</strong><p class="hint">Choose the 3 Empty PDFs once. They stay in this browser only (they carry your signature and committee contacts).</p>' +
-        PROMO_TEMPLATES.map(([kind, label, file]) => {
-          const info = templates[kind];
-          const status = info ? '<span class="pill">Saved' + (info.name ? ': ' + escape(info.name) : '') + '</span>' : '<span class="pill warn">Not uploaded</span>';
-          return '<div class="promo-template"><span>' + escape(label) + ' <small class="muted">(' + escape(file) + ')</small></span> ' + status + ' <input type="file" accept="application/pdf" data-letter-template="' + kind + '"></div>';
-        }).join('') + '</div>';
+      const allDrive = PROMO_TEMPLATES.every(([kind]) => templates[kind] && templates[kind].source === 'drive');
+      return '<div class="card letter-template"><strong>Base PDFs</strong><p class="hint">' + (allDrive
+        ? 'All 3 are kept in your private Google Drive, so no upload is needed on other computers. To change one, choose a new PDF.'
+        : 'Choose the 3 Empty PDFs once. They are kept in your private Google Drive (they carry your signature and committee contacts), so other computers need no upload.') + '</p>' +
+        PROMO_TEMPLATES.map(([kind, label, file]) => '<div class="promo-template"><span>' + escape(label) + ' <small class="muted">(' + escape(file) + ')</small></span> ' + templateStatus(templates[kind]) + pushButton(kind, templates[kind]) + ' <input type="file" accept="application/pdf" data-letter-template="' + kind + '"></div>').join('') + '</div>';
     }
     const ready = () => PROMO_TEMPLATES.every(([kind]) => templates[kind]);
     const appNames = app => (app.applicants || []).map(a => a.name + ' (' + a.recommendFor + ')').join(', ');

@@ -582,6 +582,44 @@ function configureFastDataService() {
   console.log('Fast data access configuration updated. No member records were changed.');
 }
 function context_(actor) { return { actor, now: new Date().toISOString(), uuid: () => Utilities.getUuid() }; }
+const LETTER_TEMPLATE_KINDS = ['consent', 'nco', 'promoLetter', 'promoAdm1', 'promoAdm2'];
+function letterTemplates_() {
+  try { return JSON.parse(properties_().getProperty('LETTER_TEMPLATES') || '{}'); } catch (error) { return {}; }
+}
+function letterTemplateKind_(kind) {
+  if (LETTER_TEMPLATE_KINDS.indexOf(String(kind)) < 0) throw new Error('Unknown letter template.');
+  return String(kind);
+}
+function letterTemplateGet_(kind) {
+  kind = letterTemplateKind_(kind);
+  const meta = letterTemplates_()[kind];
+  if (!meta || !meta.fileId) throw new Error('No base PDF saved for this tool yet.');
+  const bytes = DriveApp.getFileById(meta.fileId).getBlob().getBytes();
+  return { kind: kind, name: meta.name, updatedAt: meta.updatedAt, base64: Utilities.base64Encode(bytes) };
+}
+function letterTemplateSave_(request) {
+  const kind = letterTemplateKind_(request.kind);
+  const bytes = Utilities.base64Decode(String(request.base64 || ''));
+  if (bytes.length < 5 || bytes.length > 5 * 1024 * 1024) throw new Error('Base PDF must be under 5 MB.');
+  if (String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3], bytes[4]) !== '%PDF-') throw new Error('That file is not a PDF.');
+  const props = properties_();
+  let folderId = props.getProperty('LETTER_TEMPLATES_FOLDER');
+  let folder = null;
+  try { folder = folderId ? DriveApp.getFolderById(folderId) : null; } catch (error) { folder = null; }
+  if (!folder) {
+    folder = DriveApp.createFolder('TCCD Letter Templates (private)');
+    folder.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
+    props.setProperty('LETTER_TEMPLATES_FOLDER', folder.getId());
+  }
+  const name = String(request.name || kind + '.pdf').replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 120);
+  const file = folder.createFile(Utilities.newBlob(bytes, 'application/pdf', name));
+  const all = letterTemplates_();
+  const old = all[kind];
+  all[kind] = { fileId: file.getId(), name: name, bytes: bytes.length, updatedAt: new Date().toISOString() };
+  props.setProperty('LETTER_TEMPLATES', JSON.stringify(all));
+  if (old && old.fileId) { try { DriveApp.getFileById(old.fileId).setTrashed(true); } catch (error) { /* old copy already gone */ } }
+  return { kind: kind, name: all[kind].name, updatedAt: all[kind].updatedAt, bytes: all[kind].bytes };
+}
 function docMime_(fileName) {
   const ext = String(fileName || '').slice(String(fileName || '').lastIndexOf('.')).toLowerCase();
   const map = { '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', '.pdf': 'application/pdf', '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.zip': 'application/zip' };
@@ -869,6 +907,14 @@ function rpcInternal_(request, apiEmail) {
           }
         };
       });
+    }
+    // Owner letter-tool base PDFs (signature + committee contacts): kept in a private
+    // Drive folder and served only to the signed-in Owner, so no device needs an upload.
+    if (['letterTemplateList', 'letterTemplateGet', 'letterTemplateSave'].includes(request.action)) {
+      identity_(true, true, apiEmail);
+      if (request.action === 'letterTemplateList') return { ok: true, data: { templates: letterTemplates_() } };
+      if (request.action === 'letterTemplateGet') return { ok: true, data: letterTemplateGet_(request.kind) };
+      return withLock_(() => ({ ok: true, data: letterTemplateSave_(request) }));
     }
     if (request.action === 'listBackups') {
       const listActor = identity_(false, true, apiEmail);
