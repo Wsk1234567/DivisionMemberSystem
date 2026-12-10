@@ -25,6 +25,15 @@ var TCCDFirestoreStore = (function () {
       return short;
     }
     let baseline = null;
+    // Row names are SHA-256 of "Table:id"; a save lays out both the baseline and the
+    // next state, so remember each name for the rest of this execution.
+    const names = new Map();
+    function rowName(key, id) {
+      const material = key + ':' + id;
+      let name = names.get(material);
+      if (!name) { name = rowPrefix + options.hash(material); names.set(material, name); }
+      return name;
+    }
     // Optional snapshot cache keyed by the manifest updateTime. Every save rewrites the
     // manifest, so a matching updateTime means the cached rows are exactly the stored
     // rows: a hit costs 1 document read instead of one read per record.
@@ -36,6 +45,17 @@ var TCCDFirestoreStore = (function () {
     function rememberState(updateTime, state) {
       if (!snapshots || !updateTime) return;
       try { snapshots.put(updateTime, JSON.stringify(state)); } catch (error) { /* cache is best-effort */ }
+    }
+    // The newest snapshot this script holds, even when another writer (the fast data
+    // service) has saved since. Its change log then names the few rows to read again.
+    function previousState(updateTime) {
+      if (!snapshots || typeof snapshots.latest !== 'function') return null;
+      try {
+        const key = snapshots.latest();
+        if (!key || key === updateTime) return null;
+        const text = snapshots.get(key);
+        return text ? { updateTime: key, state: JSON.parse(text) } : null;
+      } catch (error) { return null; }
     }
     function document(name, value) {
       const json = JSON.stringify(value);
@@ -53,7 +73,7 @@ var TCCDFirestoreStore = (function () {
         if (Array.isArray(value) && value.length && value.every(row => row && typeof row.id === 'string' && row.id)) {
           groups[key] = [];
           value.forEach(row => {
-            const name = rowPrefix + options.hash(key + ':' + row.id);
+            const name = rowName(key, row.id);
             if (Object.prototype.hasOwnProperty.call(records, name)) throw new Error('Duplicate migration record.');
             groups[key].push(name);
             records[name] = row;
@@ -76,15 +96,25 @@ var TCCDFirestoreStore = (function () {
         const cached = cachedState(manifest.updateTime);
         if (cached) {
           options.validate(cached);
-          baseline = { state: JSON.parse(JSON.stringify(cached)), updateTime: manifest.updateTime };
+          baseline = { state: JSON.parse(JSON.stringify(cached)), updateTime: manifest.updateTime, log: manifest.data.log };
           return cached;
         }
         const groups = {};
         Object.keys(manifest.data.groups).forEach(key => { groups[key] = manifest.data.groups[key].map(entry => recordName(entry, schema)); });
         const names = Object.keys(groups).reduce((all, key) => all.concat(groups[key]), []);
         const rows = {};
-        for (let start = 0; start < names.length; start += 100) {
-          const response = options.request('post', base + ':batchGet', { documents: names.slice(start, start + 100) });
+        // Delta read: when the change log links our newest snapshot to this manifest,
+        // read only the rows written since then instead of every record.
+        let known = null, wanted = names;
+        const previous = previousState(manifest.updateTime);
+        const changed = previous && changedSince(manifest.data.log, previous.updateTime);
+        if (changed) {
+          known = layout(previous.state).records;
+          wanted = names.filter(name => !Object.prototype.hasOwnProperty.call(known, name) || changed.has(name.slice(rowPrefix.length)));
+          wanted.forEach(name => { delete known[name]; });
+        }
+        for (let start = 0; start < wanted.length; start += 100) {
+          const response = options.request('post', base + ':batchGet', { documents: wanted.slice(start, start + 100) });
           if (!Array.isArray(response)) throw new Error('Invalid Firestore batch read.');
           response.forEach(item => { if (item.found) rows[item.found.name] = decode(item.found); });
         }
@@ -93,12 +123,13 @@ var TCCDFirestoreStore = (function () {
         const state = Object.assign({}, manifest.data.meta);
         Object.keys(groups).forEach(key => {
           state[key] = groups[key].map(name => {
-            if (!Object.prototype.hasOwnProperty.call(rows, name)) throw new Error('Firestore record missing. Do not initialize or restore without review.');
-            return rows[name];
+            if (Object.prototype.hasOwnProperty.call(rows, name)) return rows[name];
+            if (known && Object.prototype.hasOwnProperty.call(known, name)) return known[name];
+            throw new Error('Firestore record missing. Do not initialize or restore without review.');
           });
         });
         options.validate(state);
-        baseline = { state: JSON.parse(JSON.stringify(state)), updateTime: manifest.updateTime };
+        baseline = { state: JSON.parse(JSON.stringify(state)), updateTime: manifest.updateTime, log: manifest.data.log };
         rememberState(manifest.updateTime, state);
         return state;
       }
@@ -109,17 +140,19 @@ var TCCDFirestoreStore = (function () {
       if (!initializing && !baseline) throw new Error('Load Firestore state before saving.');
       const next = layout(state);
       const previous = initializing ? { records: {} } : layout(baseline.state);
-      const writes = [];
+      const writes = [], written = [];
       Object.keys(next.records).forEach(name => {
         if (JSON.stringify(next.records[name]) !== JSON.stringify(previous.records[name])) {
           writes.push({ update: document(name, next.records[name]) });
+          written.push(name.slice(rowPrefix.length));
         }
       });
       Object.keys(previous.records).forEach(name => {
         if (!Object.prototype.hasOwnProperty.call(next.records, name)) writes.push({ delete: name });
       });
       writes.push({
-        update: document(manifestName, { schema: writeSchema, meta: next.meta, groups: manifestGroups(next.groups) }),
+        update: document(manifestName, Object.assign({ schema: writeSchema, meta: next.meta, groups: manifestGroups(next.groups) },
+          initializing ? {} : { log: appendLog(baseline.log, baseline.updateTime, written) })),
         currentDocument: initializing ? { exists: false } : { updateTime: baseline.updateTime }
       });
       if (writes.length > 450) throw new Error('Change is too large for one atomic save. No records were written; split the import.');
@@ -187,8 +220,39 @@ var TCCDFirestoreStore = (function () {
         for (let start = 0; start < text.length; start += CHUNK) values[key + ':' + count++] = text.slice(start, start + CHUNK);
         cache.putAll(values, 21600);
         cache.put(key + ':n', String(count), 21600);
-      }
+        cache.put(prefix + 'latest', updateTime, 21600);
+      },
+      latest: function () { return cache.get(prefix + 'latest'); }
     };
+  }
+  // Change log kept in the manifest (outside meta, so older readers ignore it). Each
+  // entry is one save: the manifest updateTime it replaced and the row hashes it wrote.
+  // Saves are linear (each one is preconditioned on the manifest it replaced), so a
+  // reader holding the snapshot at updateTime U needs only the rows of the entry whose
+  // prev is U and of every entry after it. A writer without the log breaks the chain,
+  // and readers then fall back to a full read. Keep this in step with fast-data-store.mjs.
+  const LOG_MAX_ENTRIES = 40, LOG_MAX_ROWS = 400;
+  function appendLog(log, prev, rows) {
+    let entries = (log && Array.isArray(log.entries) ? log.entries : []).concat([{ prev: String(prev), rows: rows.slice() }]);
+    const size = list => list.reduce((sum, entry) => sum + entry.rows.length, 0);
+    while (entries.length && (entries.length > LOG_MAX_ENTRIES || size(entries) > LOG_MAX_ROWS)) entries = entries.slice(1);
+    return { v: 1, entries };
+  }
+  function changedSince(log, updateTime) {
+    if (!log || log.v !== 1 || !Array.isArray(log.entries) || !updateTime) return null;
+    let index = -1;
+    for (let i = 0; i < log.entries.length; i++) if (log.entries[i] && log.entries[i].prev === updateTime) { index = i; break; }
+    if (index < 0) return null;
+    const changed = new Set();
+    for (let i = index; i < log.entries.length; i++) {
+      const rows = log.entries[i] && log.entries[i].rows;
+      if (!Array.isArray(rows)) return null;
+      for (let j = 0; j < rows.length; j++) {
+        if (typeof rows[j] !== 'string' || !/^[0-9a-f]{64}$/.test(rows[j])) return null;
+        changed.add(rows[j]);
+      }
+    }
+    return changed;
   }
   let store;
   function enabled() {
@@ -221,5 +285,5 @@ var TCCDFirestoreStore = (function () {
     });
     return store;
   }
-  return { create, enabled, load: () => instance().load(), revision: () => instance().revision(), publicRevision: () => instance().publicRevision(), configure: config => instance().configure(config), save: state => instance().save(state), initialize: state => instance().initialize(state), publish: payload => instance().publish(payload) };
+  return { create, appendLog, changedSince, enabled, load: () => instance().load(), revision: () => instance().revision(), publicRevision: () => instance().publicRevision(), configure: config => instance().configure(config), save: state => instance().save(state), initialize: state => instance().initialize(state), publish: payload => instance().publish(payload) };
 })();

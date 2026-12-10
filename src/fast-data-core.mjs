@@ -1,6 +1,9 @@
 const ordinaryTables = new Set(['Members', 'Activities', 'Exams', 'Duty', 'Awards', 'Enrolments', 'Catalog']);
+// Service Stripe & Star form saves change only application/batch records (no Drive
+// files), so they run here instead of the slower Apps Script round trip.
+const serviceSaves = new Set(['serviceSave', 'serviceSaveBatch']);
 export function isFastDataAction(request) {
-  return ['bootstrap', 'portalLogin', 'liveProbe', 'liveSnapshot', 'attendance', 'serviceList', 'serviceSummary'].includes(request.action)
+  return ['bootstrap', 'portalLogin', 'liveProbe', 'liveSnapshot', 'attendance', 'serviceList', 'serviceSummary', ...serviceSaves].includes(request.action)
     || (request.action === 'save' && ordinaryTables.has(request.table));
 }
 export function createFastDataCore({ domain, store, verify, hash, now, uuid }) {
@@ -34,12 +37,22 @@ export function createFastDataCore({ domain, store, verify, hash, now, uuid }) {
     const changeKey = async revision => 'fast.' + await hash(JSON.stringify([email, revision, config]));
     if (request.action === 'portalLogin') return { user };
     if (request.action === 'liveProbe') return { changeKey: await changeKey(await store.revision()), serverTime: now() };
-    if (['serviceList', 'serviceSummary'].includes(request.action) && !actor.admin) throw new Error('Access denied. Administrator access is required.');
+    if (['serviceList', 'serviceSummary', ...serviceSaves].includes(request.action) && !actor.admin) throw new Error('Access denied. Administrator access is required.');
     baseline = baseline || await store.load();
     const state = baseline.state;
     if (request.action === 'serviceList') {
       const services = domain.serviceListProjection(state);
       return { ...services, summary: domain.serviceSummary(state), unreadCount: services.applications.filter(app => ['PendingSecretary', 'NeedsInfo'].includes(app.status)).length };
+    }
+    if (serviceSaves.has(request.action)) {
+      // Same domain calls as the Apps Script serviceSave/serviceSaveBatch actions; like
+      // there, the revision does not change, and the result is the refreshed list.
+      const next = domain.copy(state);
+      if (request.action === 'serviceSave') domain.serviceSave(next, request, { actor: email, now: now(), uuid });
+      else domain.serviceSaveBatch(next, request, { actor: email, now: now(), uuid });
+      await store.save(baseline, next, domain.projectPublic(next), access);
+      const services = domain.serviceListProjection(next);
+      return { ...services, unreadCount: services.applications.filter(app => ['PendingSecretary', 'NeedsInfo'].includes(app.status)).length };
     }
     if (request.action === 'serviceSummary') return { ...domain.serviceSummary(state), changeKey: 'fast-services.' + state.revision };
     const projection = domain.projectForActor(state, actor);
