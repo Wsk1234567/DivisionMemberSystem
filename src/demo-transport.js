@@ -441,6 +441,13 @@
         }
         return { state: copy(state), sync: { ok: true, revision: state.revision } };
       }
+      if (request.action === 'promoAppSave' || request.action === 'promoAppRemove') {
+        requireOwner(actor);
+        const next = copy(state);
+        const application = request.action === 'promoAppSave' ? KPT.promoAppSave(next, request, context(actor)) : KPT.promoAppRemove(next, request, context(actor));
+        state = next;
+        return { application: copy(application), applications: copy(state.promoApplications.filter(row => !row.archived)), revision: state.revision };
+      }
       if (request.action === 'initDocFolders') {
         requireOwner(actor);
         docFolders = { templates: 'demo-templates', submissions: 'demo-submissions' };
