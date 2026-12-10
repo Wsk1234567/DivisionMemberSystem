@@ -615,9 +615,9 @@
     page.drawText(promoFormDate(v.date), { x: L.date.x, y: L.date.baseline, size: L.date.size, font: timesBold, color: black });
   }
 
-  // templates: { letter, adm1, adm2 } base PDF bytes. Returns one merged PDF:
-  // Covering Letter, ADM-01 checklist, then one ADM-02 per applicant (Cadet Leader first).
-  async function buildPromotionPdf(templates, data) {
+  // templates: { letter, adm1, adm2 } base PDF bytes. Returns 3 separate PDFs:
+  // { letter, adm1, adm2 }; adm2 holds one form per applicant (Cadet Leader first).
+  async function buildPromotionFiles(templates, data) {
     const v = promotionValues(data);
     const t = templates || {};
     if (!t.letter || !t.adm1 || !t.adm2) throw new Error('Upload all 3 base PDFs first.');
@@ -625,12 +625,22 @@
     const letter = await loadBase(t.letter, PROMO_LETTER_LAYOUT, 'Covering Letter');
     const adm1 = await loadBase(t.adm1, PROMO_ADM1_LAYOUT, 'ADM-01 Checklist');
     const adm2 = await loadBase(t.adm2, PROMO_ADM2_LAYOUT, 'ADM-02 Application Form');
-    const out = await PDFDocument.create();
-    await drawPromoLetter(out, letter, v);
-    await drawPromoChecklist(out, adm1, v);
-    for (const a of v.applicants) await drawPromoForm(out, adm2, v, a);
-    out.setTitle('Cadet NCO Promotion Application - ' + v.applicants.map(a => a.name).join(', '));
-    return out.save();
+    const names = v.applicants.map(a => a.name).join(', ');
+    const letterOut = await PDFDocument.create();
+    await drawPromoLetter(letterOut, letter, v);
+    letterOut.setTitle('Cadet Promotion Application Letter TCCD - ' + names);
+    const adm1Out = await PDFDocument.create();
+    await drawPromoChecklist(adm1Out, adm1, v);
+    adm1Out.setTitle('SJAMKPT ADM-1');
+    const adm2Out = await PDFDocument.create();
+    for (const a of v.applicants) await drawPromoForm(adm2Out, adm2, v, a);
+    adm2Out.setTitle('SJAMKPT ADM-2');
+    return {
+      names,
+      letter: await letterOut.save(),
+      adm1: await adm1Out.save(),
+      adm2: await adm2Out.save()
+    };
   }
 
   const api = {
@@ -640,7 +650,7 @@
     buildConsentPdf, buildNcoPdf,
     PROMO_RANKS, PROMO_CURRENT, PROMO_SSS, PROMO_ITEMS, PROMO_LETTER_LAYOUT, PROMO_ADM1_LAYOUT, PROMO_ADM2_LAYOUT,
     promoLetterDate, promoChecklistDate, promoFormDate, promoJoinDate, genderFromIc, currentSssTier, promoTarget, promoCertRef, promoSentence,
-    promotionValues, buildPromotionPdf
+    promotionValues, buildPromotionFiles
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.KPTLetterPDF = api;
