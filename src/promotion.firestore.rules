@@ -255,12 +255,18 @@ service cloud.firestore {
       allow update: if (quizTrainer()
           && request.resource.data.id == resource.data.id
           && request.resource.data.uploaderUid == resource.data.uploaderUid
-          && request.resource.data.driveUrl == resource.data.driveUrl
           && request.resource.data.createdAt == resource.data.createdAt
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'chapter', 'chapterOrder', 'itemOrder', 'title', 'status', 'publishedAt', 'updatedAt'
+            'chapter', 'chapterOrder', 'itemOrder', 'title', 'status', 'publishedAt', 'updatedAt',
+            'driveUrl', 'fileType'
           ])
           && request.resource.data.status in ['pending', 'published', 'hidden']
+          && text(request.resource.data.driveUrl, 20, 2000)
+          && request.resource.data.driveUrl.matches(
+            '^https://(drive|docs)[.]google[.]com/.*$'
+          )
+          && (!request.resource.data.keys().hasAny(['fileType'])
+            || request.resource.data.fileType in ['PDF', 'PPT'])
           && text(request.resource.data.chapter, 1, 200)
           && (!request.resource.data.keys().hasAny(['chapterOrder'])
             || (request.resource.data.chapterOrder is int
