@@ -235,7 +235,7 @@ service cloud.firestore {
         && text(request.resource.data.chapter, 1, 200)
         && (!request.resource.data.keys().hasAny(['chapterOrder'])
           || (request.resource.data.chapterOrder is int
-            && request.resource.data.chapterOrder >= 1
+            && request.resource.data.chapterOrder >= 0
             && request.resource.data.chapterOrder <= 9999))
         && (!request.resource.data.keys().hasAny(['itemOrder'])
           || (request.resource.data.itemOrder is int
@@ -270,7 +270,7 @@ service cloud.firestore {
           && text(request.resource.data.chapter, 1, 200)
           && (!request.resource.data.keys().hasAny(['chapterOrder'])
             || (request.resource.data.chapterOrder is int
-              && request.resource.data.chapterOrder >= 1
+              && request.resource.data.chapterOrder >= 0
               && request.resource.data.chapterOrder <= 9999))
           && (!request.resource.data.keys().hasAny(['itemOrder'])
             || (request.resource.data.itemOrder is int
