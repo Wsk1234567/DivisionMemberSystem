@@ -441,6 +441,22 @@
         }
         return { state: copy(state), sync: { ok: true, revision: state.revision } };
       }
+      if (['letterTemplateList', 'letterTemplateGet', 'letterTemplateSave'].includes(request.action)) {
+        requireOwner(actor);
+        // Preview stand-in for the Owner's private Drive folder (memory only).
+        const store = window.__demoLetterTemplates = window.__demoLetterTemplates || {};
+        if (request.action === 'letterTemplateList') {
+          const templates = {};
+          Object.keys(store).forEach(kind => { templates[kind] = { name: store[kind].name, updatedAt: store[kind].updatedAt, bytes: store[kind].base64.length }; });
+          return { templates };
+        }
+        if (request.action === 'letterTemplateGet') {
+          if (!store[request.kind]) throw new Error('No base PDF saved for this tool yet.');
+          return Object.assign({ kind: request.kind }, store[request.kind]);
+        }
+        store[request.kind] = { name: request.name, base64: request.base64, updatedAt: new Date().toISOString() };
+        return { kind: request.kind, name: request.name, updatedAt: store[request.kind].updatedAt };
+      }
       if (request.action === 'promoAppSave' || request.action === 'promoAppRemove') {
         requireOwner(actor);
         const next = copy(state);
