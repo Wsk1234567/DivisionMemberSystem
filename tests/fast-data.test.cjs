@@ -385,3 +385,119 @@ test('fast store reads a schema 2 manifest written by Apps Script and can write 
   const fresh = createFastDataStore({ projectId: 'fake-project', request: f.request, hash, byteLength: value => Buffer.byteLength(value), validate: domain.validateState });
   assert.equal((await fresh.load()).state.Members[0].name, 'Fictional Student');
 });
+
+// --- Service Stripe & Star saves on the fast service + manifest change log ---
+async function serviceFixture(rows = 300) {
+  const f = await fixture();
+  const state = f.backend.load();
+  for (let i = 0; i < rows; i++) state.Members.push({ id: 'STU-' + String(i + 1).padStart(6, '0'), version: 1, name: 'Fictional ' + i, ic: '', sjamId: 'F-' + i, race: 'Cina', form: 'Form 1', joined: '2020-01-01', status: 'Active' });
+  state.serviceApplications = [];
+  domain.serviceSubmit(state, { applicant: { name: 'Fictional Applicant', ic: 'FAKE-IC' }, declaredYear: 1, clientRequestId: 'req-1' }, { actor: 'x', now: '2026-11-29T00:00:00.000Z', uuid: () => 'svc-1' });
+  // A large seed goes in through several saves (one commit allows 450 writes).
+  for (let start = 0; start <= state.Members.length; start += 200) {
+    const step = f.backend.load();
+    step.Members = state.Members.slice(0, start + 200);
+    step.serviceApplications = state.serviceApplications;
+    step.revision += 1;
+    step.sequence = Math.max(step.sequence, rows + 1);
+    f.backend.save(step);
+  }
+  return f;
+}
+test('service form saves run on the fast service with the same result as the Apps Script action', async () => {
+  const f = await serviceFixture(5);
+  f.as('secretary@example.test');
+  const list = await f.execute({ action: 'serviceList' });
+  const app = list.applications[0];
+  const revision = f.backend.load().revision;
+  const saved = await f.execute({ action: 'serviceSave', application: { id: app.id, version: app.version, memberId: 'STU-000001', remarks: 'Fictional note' } });
+  const stored = f.backend.load();
+  const expected = copy(stored);
+  assert.equal(stored.revision, revision, 'service saves keep the revision, like Apps Script');
+  assert.equal(stored.serviceApplications[0].memberId, 'STU-000001');
+  assert.equal(stored.serviceApplications[0].version, app.version + 1);
+  assert.deepEqual(saved.applications, domain.serviceListProjection(expected).applications);
+  assert.equal(typeof saved.unreadCount, 'number');
+  await assert.rejects(f.execute({ action: 'serviceSave', application: { id: app.id, version: app.version, remarks: 'stale' } }), /Conflict/);
+  f.as('treasurer@example.test');
+  await assert.rejects(f.execute({ action: 'serviceSave', application: { id: app.id, version: app.version + 1, remarks: 'x' } }), /Administrator/);
+  f.as('secretary@example.test');
+  const batch = await f.execute({ action: 'serviceSaveBatch', batch: { title: 'Fictional batch', year: 2026, applicationIds: [] } });
+  assert.equal(f.backend.load().serviceBatches.length, 1);
+  assert.equal(batch.batches.length, 1);
+});
+test('after another writer saves, each side reads only the changed rows from the change log', async () => {
+  const f = await serviceFixture(300);
+  f.as('secretary@example.test');
+  const warm = await f.execute({ action: 'serviceList' });
+  // Apps Script (e.g. a file upload) saves one row: the fast service reads that row only.
+  const legacy = f.backend.load();
+  legacy.serviceApplications[0].remarks = 'Changed by Apps Script';
+  legacy.serviceApplications[0].version += 1;
+  f.backend.save(legacy);
+  let before = f.reads.documents;
+  const app = (await f.execute({ action: 'serviceList' })).applications[0];
+  assert.equal(app.remarks, 'Changed by Apps Script');
+  assert.ok(f.reads.documents - before <= 4, 'delta read, not ' + (f.reads.documents - before) + ' reads');
+  assert.notEqual(warm.applications[0].remarks, app.remarks);
+  // Fast save, then Apps Script with a cached snapshot reads only the changed rows.
+  const cache = new Map(); let latest = null;
+  const sandbox = vm.createContext({});
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../apps-script/admin/FirestoreStore.gs'), 'utf8'), sandbox);
+  const cached = sandbox.TCCDFirestoreStore.create({ projectId: 'fake-project', request: f.request, hash: value => crypto.createHash('sha256').update(value).digest('hex'), byteLength: value => Buffer.byteLength(value), validate: domain.validateState,
+    cache: { get: key => cache.get(key) || null, put: (key, text) => { cache.set(key, text); latest = key; }, latest: () => latest } });
+  const full = cached.load();
+  assert.equal(full.Members.length, 300);
+  await f.execute({ action: 'serviceSave', application: { id: app.id, version: app.version, memberId: 'STU-000007' } });
+  before = f.reads.documents;
+  const delta = cached.load();
+  assert.ok(f.reads.documents - before <= 4, 'Apps Script delta read, not ' + (f.reads.documents - before) + ' reads');
+  assert.equal(delta.serviceApplications[0].memberId, 'STU-000007');
+  assert.equal(JSON.stringify(delta), JSON.stringify(f.backend.load()), 'delta state equals a full read');
+  // Saving from the delta-loaded baseline keeps working (precondition + log chain).
+  delta.serviceApplications[0].remarks = 'Back on Apps Script'; delta.serviceApplications[0].version += 1;
+  cached.save(delta);
+  const again = (await f.execute({ action: 'serviceList' })).applications[0];
+  assert.equal(again.remarks, 'Back on Apps Script');
+});
+test('a writer without the change log, deleted rows and a broken chain fall back safely', async () => {
+  const f = await serviceFixture(20);
+  f.as('secretary@example.test');
+  await f.execute({ action: 'serviceList' });
+  // Simulate an older writer: manifest without log.
+  const key = 'projects/fake-project/databases/(default)/documents/tccdPrivate/state';
+  const state = f.backend.load();
+  state.Members = state.Members.filter(member => member.id !== 'STU-000003');
+  state.Members[0].name = 'Changed by an older writer';
+  state.revision += 1;
+  f.backend.save(state);
+  const doc = f.documents.get(key), data = JSON.parse(doc.fields.json.stringValue);
+  delete data.log;
+  f.documents.set(key, { ...doc, fields: { json: { stringValue: JSON.stringify(data) } }, updateTime: 'older-writer' });
+  const before = f.reads.documents;
+  const boot = await f.execute({ action: 'bootstrap' });
+  assert.ok(f.reads.documents - before > 20, 'full read when the chain is broken');
+  assert.equal(boot.state.Members[0].name, 'Changed by an older writer');
+  assert.ok(!boot.state.Members.some(member => member.id === 'STU-000003'));
+  // Next fast save starts a new log; a delete then a delta read still drops the row.
+  const sandbox = vm.createContext({});
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../apps-script/admin/FirestoreStore.gs'), 'utf8'), sandbox);
+  const { appendLog, changedSince } = sandbox.TCCDFirestoreStore;
+  const log = appendLog(null, 'a', ['0'.repeat(64)]);
+  assert.equal(changedSince(log, 'a').size, 1);
+  assert.equal(changedSince(log, 'b'), null);
+  assert.equal(changedSince({ v: 1, entries: [{ prev: 'a', rows: ['../x'] }] }, 'a'), null);
+  let big = null;
+  for (let i = 0; i < 60; i++) big = appendLog(big, 'p' + i, ['1'.repeat(64)]);
+  assert.equal(big.entries.length, 40);
+  assert.equal(changedSince(big, 'p0'), null, 'old snapshots past the window read everything');
+  assert.equal(appendLog(null, 'x', Array.from({ length: 401 }, () => '2'.repeat(64))).entries.length, 0);
+  const { appendLog: workerAppend, changedSince: workerChanged } = await import('../src/fast-data-store.mjs');
+  assert.equal(JSON.stringify(workerAppend(big, 'p60', ['3'.repeat(64)])), JSON.stringify(appendLog(big, 'p60', ['3'.repeat(64)])));
+  assert.equal(workerChanged(big, 'p59').size, 1);
+});
+test('the browser sends service saves to the fast service and falls back only when it refuses the action', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/transport.js'), 'utf8');
+  assert.match(source, /'serviceSave', 'serviceSaveBatch'\]\.includes\(request\.action\)/);
+  assert.match(source, /Unsupported fast data action/);
+});

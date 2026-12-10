@@ -280,7 +280,7 @@
     }
   };
   function isFastRequest(request) {
-    return ['bootstrap', 'liveProbe', 'liveSnapshot', 'attendance', 'serviceList', 'serviceSummary'].includes(request.action)
+    return ['bootstrap', 'liveProbe', 'liveSnapshot', 'attendance', 'serviceList', 'serviceSummary', 'serviceSave', 'serviceSaveBatch'].includes(request.action)
       || (request.action === 'save' && ['Members', 'Activities', 'Exams', 'Duty', 'Awards', 'Enrolments', 'Catalog'].includes(request.table));
   }
   async function fastRequest(request, idToken) {
@@ -304,7 +304,14 @@
         if (!uploadOperations.has(digest)) uploadOperations.set(digest, root.crypto.randomUUID());
         request = Object.assign({}, request, { operationId: uploadOperations.get(digest) });
       }
-      if (readConfig().fastApiUrl && isFastRequest(request)) return fastRequest(request);
+      if (readConfig().fastApiUrl && isFastRequest(request)) {
+        // An older fast service refuses actions it does not know before reading or
+        // writing anything, so those can safely go to Apps Script instead.
+        try { return await fastRequest(request); }
+        catch (error) {
+          if (!/Unsupported fast data action/.test(String(error && error.message || error))) throw error;
+        }
+      }
       if (root.google && root.google.script && root.google.script.run && !apiUrl()) {
         return new Promise((resolve, reject) => {
           root.google.script.run.withSuccessHandler(response => {
