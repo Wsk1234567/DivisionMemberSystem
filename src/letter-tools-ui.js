@@ -283,18 +283,26 @@
     ['promoAdm2', 'ADM-02 Application Form', 'SJAMKPT ADM-2 TCCD (Empty)']
   ];
 
+  // Kept outside the render so a live data refresh (which re-renders the page)
+  // does not wipe what the Owner is typing. Cleared on page reload.
+  let promoDraft = null;
+
   function renderPromotionApp(host, ctx) {
     if (!ctx || !ctx.owner) { host.innerHTML = '<div class="card"><p>Owner only.</p></div>'; return; }
     const L = root.KPTLetterPDF;
     const members = (ctx.members || []).filter(m => m && m.name);
     const awards = ctx.awards || [];
     const blankApplicant = recommendFor => ({ memberId: '', recommendFor, name: '', ic: '', sjamId: '', gender: '', currentRank: '', position: '', joinDate: '', phone: '', email: '', dutyHours: '', sss: '', certNo: '', contributions: '' });
-    const state = {
+    const freshDraft = () => ({
+      id: '', version: 0,
       date: today(),
       applicants: [blankApplicant('Cadet Leader')],
       checklist: L.PROMO_ITEMS.map((label, i) => ({ answer: i === 0 || i === 3 ? 'YES' : 'NO', comment: '' })),
       extraItems: [{ label: '', answer: '', comment: '' }, { label: '', answer: '', comment: '' }]
-    };
+    });
+    let state = promoDraft || freshDraft();
+    promoDraft = state;
+    let saved = (ctx.applications || []).filter(row => row && !row.archived);
     const templates = {};
     let message = '';
     let isError = false;
@@ -336,10 +344,22 @@
         }).join('') + '</div>';
     }
     const ready = () => PROMO_TEMPLATES.every(([kind]) => templates[kind]);
+    const appNames = app => (app.applicants || []).map(a => a.name + ' (' + a.recommendFor + ')').join(', ');
+    function savedHtml() {
+      const rows = saved.slice().sort((x, y) => String(y.date + y.updatedAt).localeCompare(String(x.date + x.updatedAt)));
+      return '<div class="card"><div class="section-heading" style="margin-top:0"><strong>Saved applications</strong>' +
+        '<button type="button" class="button small" data-new-app>+ New application</button></div>' +
+        (rows.length ? '<table class="promo-checklist promo-saved"><thead><tr><th>Date</th><th>Applicants</th><th></th></tr></thead><tbody>' +
+          rows.map(app => '<tr' + (app.id === state.id ? ' class="active"' : '') + '><td>' + escape(app.date) + '</td><td>' + escape(appNames(app)) + '</td><td class="row-tools">' +
+            '<button type="button" class="button small" data-open-app="' + escape(app.id) + '">Open</button>' +
+            '<button type="button" class="button small danger" data-delete-app="' + escape(app.id) + '">Delete</button></td></tr>').join('') + '</tbody></table>'
+          : '<p class="hint">Nothing saved yet. Each time you press Generate, the application is saved here.</p>') +
+        (state.id ? '<p class="hint">Editing the saved application from ' + escape(state.date) + '. Generate again to save the changes.</p>' : '') + '</div>';
+    }
 
     function draw() {
       autoCert();
-      host.innerHTML = '<div class="letter-tool promo-tool">' + templatesHtml() +
+      host.innerHTML = '<div class="letter-tool promo-tool">' + templatesHtml() + savedHtml() +
         '<div class="card"><label class="field"><span>Application date</span><input type="date" data-date value="' + escape(state.date) + '"></label>' +
         '<p class="hint">Pick a member to fill in what the system has (name, IC, SJAM ID, gender, join date, rank, Duty hours, SSS). Type anything still empty yourself. At most 1 Cadet Leader and 1 Cadet Sergeant per application.</p></div>' +
         '<datalist id="promo-members">' + members.map(m => '<option value="' + escape(m.name) + (m.sjamId ? ' · ' + escape(m.sjamId) : '') + '"></option>').join('') + '</datalist>' +
@@ -349,6 +369,18 @@
         '<div class="card"><button type="button" class="button primary" data-generate' + (ready() ? '' : ' disabled') + '>Generate 3 PDFs</button>' +
         '<p class="hint">Downloads 3 files: Cadet Promotion Application Letter TCCD - (name), SJAMKPT ADM-1, SJAMKPT ADM-2 (one form per applicant).</p>' + msgHtml(message, isError) + '</div></div>';
       PROMO_TEMPLATES.forEach(([kind]) => bindTemplateInput(host, kind, refreshTemplates, setMessage));
+    }
+    function setSaved(list) {
+      saved = (list || []).filter(row => row && !row.archived);
+      if (ctx.onApplications) ctx.onApplications(saved);
+    }
+    async function saveRecord() {
+      if (!ctx.call) throw new Error('Saving is not available here.');
+      const application = { id: state.id, version: state.version, date: state.date, applicants: state.applicants, checklist: state.checklist, extraItems: state.extraItems };
+      const data = await ctx.call({ action: 'promoAppSave', application });
+      state.id = data.application.id;
+      state.version = data.application.version;
+      setSaved(data.applications);
     }
     // Redraw after the change/blur event has finished (redrawing inside it breaks the DOM).
     const redraw = () => setTimeout(draw, 0);
@@ -420,17 +452,50 @@
       } else if (el.hasAttribute('data-remove-applicant')) {
         state.applicants.splice(+el.dataset.removeApplicant, 1);
         draw();
+      } else if (el.hasAttribute('data-new-app')) {
+        state = promoDraft = freshDraft();
+        message = '';
+        draw();
+      } else if (el.hasAttribute('data-open-app')) {
+        const app = saved.find(row => row.id === el.dataset.openApp);
+        if (!app) return;
+        const copy = JSON.parse(JSON.stringify(app));
+        state = promoDraft = Object.assign(freshDraft(), {
+          id: copy.id, version: copy.version, date: copy.date,
+          applicants: copy.applicants.map(a => Object.assign(blankApplicant(a.recommendFor), a, { sss: a.sss === '' || a.sss == null ? '' : Number(a.sss) })),
+          checklist: L.PROMO_ITEMS.map((label, i) => Object.assign({ answer: '', comment: '' }, copy.checklist && copy.checklist[i])),
+          extraItems: [0, 1].map(i => Object.assign({ label: '', answer: '', comment: '' }, copy.extraItems && copy.extraItems[i]))
+        });
+        message = 'Opened. Change what you need, then Generate to save and download again.';
+        isError = false;
+        draw();
+      } else if (el.hasAttribute('data-delete-app')) {
+        const app = saved.find(row => row.id === el.dataset.deleteApp);
+        if (!app || !root.confirm('Delete the saved application of ' + appNames(app) + '?')) return;
+        try {
+          el.disabled = true;
+          const data = await ctx.call({ action: 'promoAppRemove', id: app.id, version: app.version });
+          setSaved(data.applications);
+          if (state.id === app.id) state = promoDraft = freshDraft();
+          message = 'Deleted.'; isError = false;
+          draw();
+        } catch (error) { el.disabled = false; setMessage(error.message, true); }
       } else if (el.hasAttribute('data-generate')) {
         try {
           el.disabled = true;
           const files = await L.buildPromotionFiles({ letter: templates.promoLetter.bytes, adm1: templates.promoAdm1.bytes, adm2: templates.promoAdm2.bytes }, state);
+          // Save the record first; a save failure must not stop the download.
+          let saveError = '';
+          try { await saveRecord(); } catch (error) { saveError = error.message || String(error); }
           // 3 separate files, named like the Owner's Word files.
           download(files.letter, 'Cadet Promotion Application Letter TCCD - ' + safeFile(files.names) + '.pdf');
           await new Promise(resolve => setTimeout(resolve, 400));
           download(files.adm1, 'SJAMKPT ADM-1.pdf');
           await new Promise(resolve => setTimeout(resolve, 400));
           download(files.adm2, 'SJAMKPT ADM-2.pdf');
-          setMessage('3 PDFs downloaded: Covering Letter, SJAMKPT ADM-1, SJAMKPT ADM-2. If only 1 file came down, allow multiple downloads for this site in the browser and press Generate again.');
+          draw();
+          if (saveError) setMessage('3 PDFs downloaded, but NOT saved in the system: ' + saveError, true);
+          else setMessage('Saved, and 3 PDFs downloaded: Covering Letter, SJAMKPT ADM-1, SJAMKPT ADM-2. If only 1 file came down, allow multiple downloads for this site in the browser and press Generate again.');
         } catch (error) { setMessage(error.message, true); }
         el.disabled = false;
       }

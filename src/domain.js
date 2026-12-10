@@ -63,7 +63,7 @@
   const yearOf = value => Number(str(value).slice(0, 4));
   const tables = Object.keys(fields);
   function empty() {
-    const state = { schema: 1, revision: 0, sequence: 0, updatedAt: '', publishedRevision: -1, audit: [], trash: [], notificationEvents: [], finAttachments: [], serviceApplications: [], serviceBatches: [] };
+    const state = { schema: 1, revision: 0, sequence: 0, updatedAt: '', publishedRevision: -1, audit: [], trash: [], notificationEvents: [], finAttachments: [], serviceApplications: [], serviceBatches: [], promoApplications: [] };
     tables.forEach(table => { state[table] = []; });
     ['EFA', 'BFA', 'Home Nursing', 'AFA'].forEach((name, index) => state.Catalog.push({ id: 'CAT-' + (index + 1), version: 1, code: '', sortOrder: index + 1, kind: 'Exam', category: '', name, level: '', eligibilityMetric: '', eligibilityThreshold: null, archived: false }));
     return state;
@@ -75,6 +75,7 @@
     state.finAttachments = Array.isArray(state.finAttachments) ? state.finAttachments : [];
     state.serviceApplications = Array.isArray(state.serviceApplications) ? state.serviceApplications : [];
     state.serviceBatches = Array.isArray(state.serviceBatches) ? state.serviceBatches : [];
+    state.promoApplications = Array.isArray(state.promoApplications) ? state.promoApplications : [];
     state.serviceApplications = state.serviceApplications.map(row => Object.assign({ awardType: 'ServiceStripeStar', declaredTier: null, confirmedTier: null, confirmedDutyHours: null, dutyConfirmed: false }, row));
     state.serviceBatches = state.serviceBatches.map(row => Object.assign({ awardType: 'ServiceStripeStar', includeCoverLetter: true, coverLetter: {} }, row));
     tables.forEach(table => { if (!Array.isArray(state[table])) state[table] = []; });
@@ -127,6 +128,7 @@
     tables.forEach(table => { if (!Array.isArray(state[table])) fail('Missing table: ' + table); });
     if (state.notificationEvents != null && !Array.isArray(state.notificationEvents)) fail('notificationEvents must be an array.');
     if (state.finAttachments != null && !Array.isArray(state.finAttachments)) fail('finAttachments must be an array.');
+    if (state.promoApplications != null && !Array.isArray(state.promoApplications)) fail('promoApplications must be an array.');
     if (Array.isArray(state.finAttachments)) {
       state.finAttachments.forEach(row => {
         if (!row || typeof row !== 'object') fail('Invalid finance attachment record.');
@@ -2316,7 +2318,73 @@
     finish(state, context.actor, 'Save duty proof: ' + proof.id, context.now);
     return { state, proof };
   }
-  const api = { fields, tables, categories, statuses, results, forms, races, recommendedCatalog, docActivityTypes, docItemStatuses, docPackageStatuses, defaultDocItems, empty, upgradeState, normalize, validateState, mutate, summary, setupPreview, applyRecommendedSetup, awardEligibility, memberLifetimeDutyHours, projectPublic, projectForActor, publicSearch, importRows, recycleBundle, recycleDelete, allMembersBundle, recycleDeleteAllMembers, restoreTrash, purgeTrash, copy, finish, norm, icKey, saveFinanceBook, money, appendHubEvents, hubNotificationFeed, hubKinds, uploadFinanceAttachment, removeFinanceAttachment, dutyWorkspaceProjection, dutyReportBundle, dutyImportRows, DUTY_IMPORT_BATCH_ROWS, dutyRecordSave, dutyRecordRemove, dutyPreviousSave, dutyPreviousRemove, dutyProofSave, SERVICE_STATUSES, SERVICE_TRANSITIONS, SERVICE_AWARD_TYPES, SSS_TIERS, highestSssTier, serviceSubmit, serviceListProjection, serviceSave, serviceSaveBatch, serviceTransition, serviceUploadMeta, serviceRemoveAttachment, serviceAward, serviceRequiredSignedKinds, serviceSummary, servicePreserveReferenceCounters, serviceGenerateReference, serviceAttachGenerated };
+
+  // ---------- Cadet NCO Promotion Applications (Owner tool, Owner-only data) ----------
+  // Saved form data of the Cadet Leader Application tool. The PDFs are rebuilt
+  // from this data in the browser, so no files are stored.
+  const PROMO_APP_RANKS = ['Cadet Leader', 'Cadet Sergeant'];
+  function promoText(value, max) { return str(value).replace(/\r\n?/g, '\n').slice(0, max || 200); }
+  function promoAppClean(input) {
+    if (!input || typeof input !== 'object') fail('Application data is required.');
+    const date = str(input.date);
+    if (!dateValid(date)) fail('Application date must be YYYY-MM-DD.');
+    const list = Array.isArray(input.applicants) ? input.applicants : [];
+    if (!list.length || list.length > 2) fail('An application holds 1 or 2 applicants.');
+    const ranks = new Set();
+    const applicants = list.map(a => {
+      a = a || {};
+      const recommendFor = str(a.recommendFor);
+      if (!PROMO_APP_RANKS.includes(recommendFor)) fail('Recommend For must be Cadet Leader or Cadet Sergeant.');
+      if (ranks.has(recommendFor)) fail('Only 1 applicant can be recommended for ' + recommendFor + '.');
+      ranks.add(recommendFor);
+      const row = { recommendFor };
+      ['memberId', 'name', 'ic', 'sjamId', 'gender', 'currentRank', 'position', 'joinDate', 'phone', 'email', 'dutyHours', 'sss', 'certNo'].forEach(key => { row[key] = promoText(a[key], 120); });
+      row.certTouched = a.certTouched === true;
+      row.contributions = promoText(a.contributions, 3000);
+      if (!row.name.trim()) fail('Each applicant needs a name.');
+      return row;
+    });
+    const item = (row, withLabel) => {
+      row = row || {};
+      const out = { answer: ['YES', 'NO'].includes(str(row.answer)) ? str(row.answer) : '', comment: promoText(row.comment, 120) };
+      if (withLabel) out.label = promoText(row.label, 120);
+      return out;
+    };
+    return {
+      date,
+      applicants,
+      checklist: (Array.isArray(input.checklist) ? input.checklist : []).slice(0, 5).map(row => item(row, false)),
+      extraItems: (Array.isArray(input.extraItems) ? input.extraItems : []).slice(0, 2).map(row => item(row, true))
+    };
+  }
+  function promoAppSave(state, request, context) {
+    const input = request && request.application;
+    const clean = promoAppClean(input);
+    state.promoApplications = Array.isArray(state.promoApplications) ? state.promoApplications : [];
+    const id = str(input.id);
+    let row;
+    if (id) {
+      row = state.promoApplications.find(item => item.id === id);
+      if (!row || row.archived) fail('Application not found. Reload first.');
+      if (Number(input.version) !== row.version) fail('Conflict: this application changed. Reload first.');
+      Object.assign(row, clean, { version: row.version + 1, updatedBy: str(context.actor), updatedAt: context.now });
+    } else {
+      row = Object.assign({ id: 'PROMO-' + context.uuid(), version: 1 }, clean, { archived: false, createdBy: str(context.actor), createdAt: context.now, updatedBy: str(context.actor), updatedAt: context.now });
+      state.promoApplications.push(row);
+    }
+    finish(state, context.actor, 'Save promotion application: ' + row.id, context.now);
+    return row;
+  }
+  // Delete = hide (archived). The record stays in backups.
+  function promoAppRemove(state, request, context) {
+    const row = (state.promoApplications || []).find(item => item.id === str(request && request.id));
+    if (!row || row.archived) fail('Application not found. Reload first.');
+    if (Number(request.version) !== row.version) fail('Conflict: this application changed. Reload first.');
+    Object.assign(row, { archived: true, version: row.version + 1, updatedBy: str(context.actor), updatedAt: context.now });
+    finish(state, context.actor, 'Delete promotion application: ' + row.id, context.now);
+    return row;
+  }
+  const api = { fields, tables, categories, statuses, results, forms, races, recommendedCatalog, docActivityTypes, docItemStatuses, docPackageStatuses, defaultDocItems, empty, upgradeState, normalize, validateState, mutate, summary, setupPreview, applyRecommendedSetup, awardEligibility, memberLifetimeDutyHours, projectPublic, projectForActor, publicSearch, importRows, recycleBundle, recycleDelete, allMembersBundle, recycleDeleteAllMembers, restoreTrash, purgeTrash, copy, finish, norm, icKey, saveFinanceBook, money, appendHubEvents, hubNotificationFeed, hubKinds, uploadFinanceAttachment, removeFinanceAttachment, dutyWorkspaceProjection, dutyReportBundle, dutyImportRows, DUTY_IMPORT_BATCH_ROWS, dutyRecordSave, dutyRecordRemove, dutyPreviousSave, dutyPreviousRemove, dutyProofSave, SERVICE_STATUSES, SERVICE_TRANSITIONS, SERVICE_AWARD_TYPES, SSS_TIERS, highestSssTier, serviceSubmit, serviceListProjection, serviceSave, serviceSaveBatch, serviceTransition, serviceUploadMeta, serviceRemoveAttachment, serviceAward, serviceRequiredSignedKinds, serviceSummary, servicePreserveReferenceCounters, serviceGenerateReference, serviceAttachGenerated, promoAppClean, promoAppSave, promoAppRemove };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.KPT = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

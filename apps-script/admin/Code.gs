@@ -790,7 +790,7 @@ function rpcForEmail_(request, apiEmail) {
 function rpcInternal_(request, apiEmail) {
   try {
     if (!request || typeof request !== 'object') throw new Error('Invalid request.');
-    const ownerOnlyActions = ['restore', 'setAdmins', 'setAccess', 'installBackup', 'setCurrentPhase', 'previewDelete', 'deleteRecord', 'previewDeleteAllMembers', 'deleteAllMembers', 'restoreTrash', 'purgeTrash', 'initDocFolders'];
+    const ownerOnlyActions = ['restore', 'setAdmins', 'setAccess', 'installBackup', 'setCurrentPhase', 'previewDelete', 'deleteRecord', 'previewDeleteAllMembers', 'deleteAllMembers', 'restoreTrash', 'purgeTrash', 'initDocFolders', 'promoAppSave', 'promoAppRemove'];
     const adminOnlyActions = ['previewImport', 'commitImport', 'previewSetupDefaults', 'applySetupDefaults'];
     const dutyActions = ['dutyBootstrap', 'dutyImportPreview', 'dutyImportCommit', 'dutyRecordSave', 'dutyRecordRemove', 'dutyPreviousSave', 'dutyPreviousRemove', 'dutyProofUpload', 'dutyReportBundle', 'dutyProofDownload'];
     const financeActions = ['saveFinanceBook', 'submitFinBook', 'checkFinBook', 'forwardFinBook', 'reviewFinBook', 'reopenFinBook', 'uploadFinanceAttachment', 'removeFinanceAttachment'];
@@ -1113,6 +1113,14 @@ function rpcInternal_(request, apiEmail) {
         return { ok: true, data: { currentPhase: phase } };
       }
       if (request.action === 'installBackup') { installDailyBackup_(); return { ok: true, data: { message: 'Daily backup scheduled in Asia/Kuala_Lumpur.' } }; }
+      // --- Cadet Leader Application records (Owner only; ownerOnlyActions above) ---
+      if (request.action === 'promoAppSave' || request.action === 'promoAppRemove') {
+        if (!actor.owner) throw new Error('Only the owner can perform this action.');
+        const next = KPT.copy(state);
+        const application = request.action === 'promoAppSave' ? KPT.promoAppSave(next, request, context) : KPT.promoAppRemove(next, request, context);
+        commit_(next);
+        return { ok: true, data: { application, applications: next.promoApplications.filter(row => !row.archived), revision: next.revision } };
+      }
       // --- Service Stripe & Star actions (Owner/Admin only) ---
       if (request.action === 'serviceList') {
         if (!actor.owner && !actor.admin) throw new Error('Access denied.');

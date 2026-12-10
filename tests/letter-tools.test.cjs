@@ -165,3 +165,47 @@ test('Cadet Leader Application is an Owner-only tool', () => {
   assert.match(admin, /\['CadetLeaderApp', 'Cadet Leader Application'\]/);
   assert.match(admin, /CadetLeaderApp: \(\) => letterToolView\('renderPromotionApp'\)/);
 });
+
+// ---------- Saved Cadet Leader Applications (Owner-only records) ----------
+const KPT = require('../src/domain.js');
+const promoCtx = () => { let n = 0; return { actor: 'owner@example.test', now: '2026-12-10T10:00:00.000Z', uuid: () => 'u' + ++n }; };
+const promoRecord = extra => ({ date: '2026-12-10', applicants: [promoApplicant('Cadet Leader', { name: 'Ahmad', phone: '012-0000000' })], checklist: [{ answer: 'YES' }], extraItems: [], ...extra });
+
+test('promotion applications save, edit with version check, and delete (hide)', () => {
+  const state = KPT.empty();
+  const ctx = promoCtx();
+  const row = KPT.promoAppSave(state, { application: promoRecord() }, ctx);
+  assert.equal(row.version, 1);
+  assert.equal(state.promoApplications.length, 1);
+  assert.equal(state.revision, 1);
+  assert.equal(state.promoApplications[0].applicants[0].phone, '012-0000000');
+  const edited = KPT.promoAppSave(state, { application: promoRecord({ id: row.id, version: 1, date: '2026-12-11' }) }, ctx);
+  assert.equal(edited.version, 2);
+  assert.equal(state.promoApplications.length, 1);
+  assert.throws(() => KPT.promoAppSave(state, { application: promoRecord({ id: row.id, version: 1 }) }, ctx), /Conflict/);
+  assert.throws(() => KPT.promoAppRemove(state, { id: row.id, version: 1 }, ctx), /Conflict/);
+  KPT.promoAppRemove(state, { id: row.id, version: 2 }, ctx);
+  assert.equal(state.promoApplications[0].archived, true);
+  assert.throws(() => KPT.promoAppSave(state, { application: promoRecord({ id: row.id, version: 3 }) }, ctx), /not found/);
+});
+
+test('promotion applications reject bad data', () => {
+  const state = KPT.empty();
+  const ctx = promoCtx();
+  assert.throws(() => KPT.promoAppSave(state, { application: promoRecord({ date: '10/12/2026' }) }, ctx), /YYYY-MM-DD/);
+  assert.throws(() => KPT.promoAppSave(state, { application: promoRecord({ applicants: [] }) }, ctx), /1 or 2/);
+  assert.throws(() => KPT.promoAppSave(state, { application: promoRecord({ applicants: [promoApplicant('Cadet Leader'), promoApplicant('Cadet Leader')] }) }, ctx), /Only 1 applicant/);
+  assert.throws(() => KPT.promoAppSave(state, { application: promoRecord({ applicants: [promoApplicant('Cadet Leader', { name: ' ' })] }) }, ctx), /needs a name/);
+});
+
+test('saved promotion applications stay Owner-only and out of the public directory', () => {
+  const state = KPT.empty();
+  KPT.promoAppSave(state, { application: promoRecord() }, promoCtx());
+  assert.equal(KPT.projectForActor(state, { owner: true }).promoApplications.length, 1);
+  assert.equal(KPT.projectForActor(state, { admin: true, email: 'sec@example.test' }).promoApplications, undefined);
+  assert.equal(KPT.projectForActor(state, { treasurer: true, email: 't@example.test' }).promoApplications, undefined);
+  assert.doesNotMatch(JSON.stringify(KPT.projectPublic(state)), /012-0000000|promo/i);
+  assert.deepEqual(KPT.upgradeState({ ...KPT.empty(), promoApplications: undefined }).promoApplications, []);
+  const code = fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'admin', 'Code.gs'), 'utf8');
+  assert.match(code, /ownerOnlyActions = \[[^\]]*'promoAppSave', 'promoAppRemove'\]/);
+});

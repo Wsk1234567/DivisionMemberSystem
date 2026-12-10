@@ -518,7 +518,12 @@
     setTimeout(() => {
       const el = byId('letter-tool-host');
       if (!el || !window.KPTLetterUI) return;
-      window.KPTLetterUI[kind](el, { owner: !!user.owner, members: state.Members || [], awards: state.Awards || [], dutyHours: memberDutyHours });
+      window.KPTLetterUI[kind](el, {
+        owner: !!user.owner, members: state.Members || [], awards: state.Awards || [], dutyHours: memberDutyHours,
+        applications: state.promoApplications || [],
+        call: request => window.KPTTransport.call(request),
+        onApplications: list => { state.promoApplications = list; }
+      });
     }, 0);
     return '<div id="letter-tool-host"></div>';
   }
