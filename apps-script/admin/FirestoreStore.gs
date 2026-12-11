@@ -5,6 +5,8 @@ var TCCDFirestoreStore = (function () {
     const root = base + '/tccdPrivate';
     const manifestName = root + '/state';
     const rowPrefix = root + '/state/rows/';
+    const snapPrefix = root + '/state/snapshot/p';
+    const packedSnapshots = options.packedSnapshots !== false;
     // Manifest schema 1 lists every record by its full document path (~137 bytes each),
     // which caps a store at roughly 6,000 records under the 850 KB guard. Schema 2 lists
     // only the 64-character hash. Both are always readable; schema 2 is written only
@@ -82,6 +84,40 @@ var TCCDFirestoreStore = (function () {
       });
       return { meta, groups, records };
     }
+    // Packed snapshot: see SNAP_PART_CHARS below and fast-data-store.mjs (keep in step).
+    // Returns the state stored in the parts named by snap, or null when any part is
+    // missing, belongs to another save, or does not match its hash.
+    function readSnap(snap) {
+      try {
+        const documents = [];
+        for (let i = 0; i < snap.parts; i++) documents.push(snapPrefix + i);
+        const response = options.request('post', base + ':batchGet', { documents });
+        if (!Array.isArray(response)) return null;
+        const parts = {};
+        response.forEach(item => { if (item.found) parts[item.found.name] = item.found.fields || {}; });
+        let text = '';
+        for (let i = 0; i < snap.parts; i++) {
+          const fields = parts[documents[i]];
+          if (!fields || !fields.id || fields.id.stringValue !== snap.id || !fields.part || Number(fields.part.integerValue) !== i
+            || !fields.data || typeof fields.data.stringValue !== 'string') return null;
+          text += fields.data.stringValue;
+        }
+        if (options.hash(text) !== snap.id) return null;
+        const state = JSON.parse(text);
+        return state && typeof state === 'object' ? state : null;
+      } catch (error) { return null; }
+    }
+    function packSnap(state) {
+      if (!packedSnapshots) return null;
+      const text = JSON.stringify(state);
+      const pieces = splitSnap(text);
+      if (pieces.length > SNAP_MAX_PARTS) return null;
+      const id = options.hash(text);
+      const writes = pieces.map((data, index) => ({ update: { name: snapPrefix + index, fields: {
+        id: { stringValue: id }, part: { integerValue: String(index) }, parts: { integerValue: String(pieces.length) }, data: { stringValue: data }
+      } } }));
+      return { snap: { v: 1, id, parts: pieces.length }, writes };
+    }
     function getManifest() {
       const result = options.request('get', manifestName);
       if (result === null) return null;
@@ -112,6 +148,24 @@ var TCCDFirestoreStore = (function () {
           known = layout(previous.state).records;
           wanted = names.filter(name => !Object.prototype.hasOwnProperty.call(known, name) || changed.has(name.slice(rowPrefix.length)));
           wanted.forEach(name => { delete known[name]; });
+        }
+        // The packed snapshot costs snap.parts reads; use it unless the delta is even smaller.
+        const snap = manifest.data.snap;
+        if (packedSnapshots && validSnap(snap) && wanted.length > snap.parts) {
+          const stored = readSnap(snap);
+          // Same shape and key order as a row read: meta from the manifest, then each
+          // group, whose length must match the manifest.
+          let packed = null;
+          if (stored && Object.keys(groups).every(key => Array.isArray(stored[key]) && stored[key].length === groups[key].length)) {
+            packed = Object.assign({}, JSON.parse(JSON.stringify(manifest.data.meta)));
+            Object.keys(groups).forEach(key => { packed[key] = stored[key]; });
+          }
+          if (packed) {
+            options.validate(packed);
+            baseline = { state: JSON.parse(JSON.stringify(packed)), updateTime: manifest.updateTime, log: manifest.data.log };
+            rememberState(manifest.updateTime, packed);
+            return packed;
+          }
         }
         for (let start = 0; start < wanted.length; start += 100) {
           const response = options.request('post', base + ':batchGet', { documents: wanted.slice(start, start + 100) });
@@ -150,9 +204,12 @@ var TCCDFirestoreStore = (function () {
       Object.keys(previous.records).forEach(name => {
         if (!Object.prototype.hasOwnProperty.call(next.records, name)) writes.push({ delete: name });
       });
+      let packed = packSnap(state);
+      if (packed && writes.length + packed.writes.length + 1 > 450) packed = null;
+      if (packed) packed.writes.forEach(item => writes.push(item));
       writes.push({
         update: document(manifestName, Object.assign({ schema: writeSchema, meta: next.meta, groups: manifestGroups(next.groups) },
-          initializing ? {} : { log: appendLog(baseline.log, baseline.updateTime, written) })),
+          initializing ? {} : { log: appendLog(baseline.log, baseline.updateTime, written) }, packed ? { snap: packed.snap } : {})),
         currentDocument: initializing ? { exists: false } : { updateTime: baseline.updateTime }
       });
       if (writes.length > 450) throw new Error('Change is too large for one atomic save. No records were written; split the import.');
@@ -254,6 +311,29 @@ var TCCDFirestoreStore = (function () {
     }
     return changed;
   }
+  // Every save also stores the whole state as JSON text split over a few parts documents
+  // (tccdPrivate/state/snapshot/p0, p1, ...), and the manifest names them as snap
+  // {v, id, parts}; id is the SHA-256 of the text, written in the same commit as the
+  // manifest. A load that misses CacheService then reads a few parts instead of one
+  // document per record. The rows stay the source of truth: a manifest without snap or
+  // parts that do not match fall back to the rows. A part holds at most 250,000 UTF-16
+  // units (at most 750 KB of UTF-8, under the 1 MiB document limit).
+  const SNAP_PART_CHARS = 250000, SNAP_MAX_PARTS = 40;
+  function splitSnap(text) {
+    const parts = [];
+    for (let start = 0; start < text.length;) {
+      let end = Math.min(text.length, start + SNAP_PART_CHARS);
+      const code = text.charCodeAt(end - 1);
+      if (end < text.length && code >= 0xd800 && code <= 0xdbff) end -= 1;
+      parts.push(text.slice(start, end));
+      start = end;
+    }
+    return parts.length ? parts : [''];
+  }
+  function validSnap(snap) {
+    return !!snap && snap.v === 1 && typeof snap.id === 'string' && /^[0-9a-f]{64}$/.test(snap.id)
+      && Number.isInteger(snap.parts) && snap.parts >= 1 && snap.parts <= SNAP_MAX_PARTS;
+  }
   let store;
   function enabled() {
     const value = String(properties_().getProperty('DATA_BACKEND') || 'sheets');
@@ -285,5 +365,5 @@ var TCCDFirestoreStore = (function () {
     });
     return store;
   }
-  return { create, appendLog, changedSince, enabled, load: () => instance().load(), revision: () => instance().revision(), publicRevision: () => instance().publicRevision(), configure: config => instance().configure(config), save: state => instance().save(state), initialize: state => instance().initialize(state), publish: payload => instance().publish(payload) };
+  return { create, appendLog, changedSince, splitSnap, enabled, load: () => instance().load(), revision: () => instance().revision(), publicRevision: () => instance().publicRevision(), configure: config => instance().configure(config), save: state => instance().save(state), initialize: state => instance().initialize(state), publish: payload => instance().publish(payload) };
 })();

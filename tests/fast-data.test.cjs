@@ -474,6 +474,7 @@ test('a writer without the change log, deleted rows and a broken chain fall back
   f.backend.save(state);
   const doc = f.documents.get(key), data = JSON.parse(doc.fields.json.stringValue);
   delete data.log;
+  delete data.snap; // an older writer also writes no packed snapshot
   f.documents.set(key, { ...doc, fields: { json: { stringValue: JSON.stringify(data) } }, updateTime: 'older-writer' });
   const before = f.reads.documents;
   const boot = await f.execute({ action: 'bootstrap' });

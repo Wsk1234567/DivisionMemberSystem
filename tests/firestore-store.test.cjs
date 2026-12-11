@@ -31,12 +31,14 @@ function fixture() {
   });
   return { make, commits, documents };
 }
+// Writes other than the packed snapshot parts (tccdPrivate/state/snapshot/pN).
+const recordWrites = writes => writes.filter(write => !/\/state\/snapshot\/p\d+$/.test(write.update?.name || ''));
 const sample = () => ({ schema: 1, revision: 0, Members: [{ id: 'STU-1', version: 1, name: 'Fictional', ic: 'PRIVATE-EXAMPLE' }], Duty: [], audit: [] });
 test('Firestore stores private records separately and round trips without changing identifiers', () => {
   const f = fixture(), store = f.make(), state = sample();
   store.initialize(state);
   assert.deepEqual(JSON.parse(JSON.stringify(store.load())), state);
-  assert.equal(f.commits[0].length, 2);
+  assert.equal(recordWrites(f.commits[0]).length, 2);
   assert.ok([...f.documents.keys()].every(key => !key.includes('PRIVATE-EXAMPLE')));
   assert.throws(() => store.initialize(state), /Conflict/);
 });
@@ -44,10 +46,10 @@ test('Firestore writes only changed records and the manifest atomically', () => 
   const f = fixture(), store = f.make(); store.initialize(sample());
   const loaded = store.load(); loaded.revision++; loaded.audit.push('sample action');
   store.save(loaded);
-  assert.equal(f.commits[1].length, 1);
+  assert.equal(recordWrites(f.commits[1]).length, 1);
   const changed = store.load(); changed.Members[0].version++; changed.Members[0].name = 'Changed';
   store.save(changed);
-  assert.equal(f.commits[2].length, 2);
+  assert.equal(recordWrites(f.commits[2]).length, 2);
 });
 test('concurrent Firestore saves conflict without replacing the winning data', () => {
   const f = fixture(), first = f.make(), second = f.make(); first.initialize(sample());
@@ -94,7 +96,7 @@ test('manifest schema 2 stores short hashes and both schemas read each other', (
   assert.equal(after.schema, 2);
   assert.ok(after.groups.Members.every(entry => /^[0-9a-f]{64}$/.test(entry)));
   assert.ok(JSON.stringify(after.groups).length < JSON.stringify(before.groups).length / 2);
-  assert.equal(f.commits.at(-1).length, 1, 'switching schema rewrites only the manifest');
+  assert.equal(recordWrites(f.commits.at(-1)).length, 1, 'switching schema rewrites only the manifest');
   assert.deepEqual(JSON.parse(JSON.stringify(wide.load())).Members, state.Members);
   const again = wide.load(); again.revision++; wide.save(again);
   assert.equal(manifestOf(f).schema, 1);

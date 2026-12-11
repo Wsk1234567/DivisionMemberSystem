@@ -187,10 +187,11 @@ test('451-row Weekly Duty import: one commit exceeds the Firestore write cap, 15
     projectId: 'qa', hash: value => crypto.createHash('sha256').update(value).digest('hex'), byteLength: value => Buffer.byteLength(value), validate: value => KPT.validateState(value),
     request(method, resource, body) {
       if (method === 'get') return manifest ? { fields: { json: { stringValue: JSON.stringify(manifest) } }, updateTime: 't' + writes } : null;
-      if (resource.endsWith(':batchGet')) return body.documents.map(name => ({ found: { name, fields: { json: { stringValue: JSON.stringify(docs[name]) } } } }));
+      if (resource.endsWith(':batchGet')) return body.documents.map(name => docs[name] && docs[name].rawFields ? { found: { name, fields: docs[name].rawFields } } : docs[name] === undefined ? { missing: name } : ({ found: { name, fields: { json: { stringValue: JSON.stringify(docs[name]) } } } }));
       writes = body.writes.length;
       body.writes.forEach(write => {
         if (!write.update) return;
+        if (!write.update.fields.json) { docs[write.update.name] = { rawFields: write.update.fields }; return; }
         const value = JSON.parse(write.update.fields.json.stringValue);
         if (write.update.name.endsWith('/tccdPrivate/state')) manifest = value; else docs[write.update.name] = value;
       });
@@ -461,7 +462,7 @@ test('every admin nav key has an English and Chinese label', () => {
   }
 });
 
-function fakeFirestore(withCache) {
+function fakeFirestore(withCache, options = {}) {
   const crypto = require('node:crypto');
   const sandbox = {};
   vm.createContext(sandbox);
@@ -475,17 +476,19 @@ function fakeFirestore(withCache) {
   const store = sandbox.Store.create({
     projectId: 'qa', hash: value => crypto.createHash('sha256').update(value).digest('hex'), byteLength: value => Buffer.byteLength(value), validate: value => KPT.validateState(value),
     cache: withCache ? { get: key => memory.get(key) || null, put: (key, value) => memory.set(key, value) } : undefined,
+    packedSnapshots: options.packedSnapshots,
     request(method, resource, body) {
       if (method === 'get') { counter.reads += 1; return manifest ? { fields: { json: { stringValue: JSON.stringify(manifest) } }, updateTime } : null; }
       if (resource.endsWith(':batchGet')) {
         counter.reads += body.documents.length;
-        return body.documents.map(name => ({ found: { name, fields: { json: { stringValue: JSON.stringify(docs[name]) } } } }));
+        return body.documents.map(name => docs[name] && docs[name].rawFields ? { found: { name, fields: docs[name].rawFields } } : docs[name] === undefined ? { missing: name } : ({ found: { name, fields: { json: { stringValue: JSON.stringify(docs[name]) } } } }));
       }
       if (body.writes.length > 450) throw new Error('over cap');
       counter.writes += body.writes.length;
       updateTime = 'v' + ++commits;
       body.writes.forEach(write => {
         if (!write.update) return;
+        if (!write.update.fields.json) { docs[write.update.name] = { rawFields: write.update.fields }; return; }
         const value = JSON.parse(write.update.fields.json.stringValue);
         if (write.update.name.endsWith('/tccdPrivate/state')) manifest = value; else docs[write.update.name] = value;
       });
@@ -496,8 +499,8 @@ function fakeFirestore(withCache) {
 }
 
 test('Firestore snapshot cache: Duty import flow reads the whole database once instead of every request', () => {
-  const run = withCache => {
-    const { store, counter } = fakeFirestore(withCache);
+  const run = (withCache, options) => {
+    const { store, counter } = fakeFirestore(withCache, options);
     const full = KPT.upgradeState(bigDutyState(451));
     const seed = KPT.copy(full);
     seed.Members = full.Members.slice(0, 200);
@@ -519,11 +522,15 @@ test('Firestore snapshot cache: Duty import flow reads the whole database once i
     assert.equal(after.DutyRecords.length, 451);
     return counter.reads;
   };
-  const without = run(false);
+  const without = run(false, { packedSnapshots: false });
+  const packedOnly = run(false);
   const withCache = run(true);
-  if (process.env.SHOW_READS) console.log('reads without cache', without, 'with cache', withCache);
+  if (process.env.SHOW_READS) console.log('reads without cache', without, 'packed snapshot only', packedOnly, 'with cache', withCache);
   assert.ok(withCache <= 8, 'cached flow costs only manifest reads, got ' + withCache);
   assert.ok(without > 2000, 'uncached flow re-reads every record per request, got ' + without);
+  // No script cache at all (cache evicted, new Worker isolate): the packed snapshot
+  // costs a few reads per load instead of one read per record.
+  assert.ok(packedOnly <= 40, 'packed snapshot flow reads a few documents per load, got ' + packedOnly);
 });
 
 test('Firestore snapshot cache never serves stale data after another writer saves', () => {
