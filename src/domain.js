@@ -1494,6 +1494,15 @@
     if (tier != null && !SSS_TIERS.includes(tier)) fail((label || 'SSS tier') + ' must be 100, 200, 500, 750, 1000 or blank.');
     return tier;
   }
+  // Current SSS already held, as ticked on SSS-02: 0 = none, otherwise 100-750.
+  // null = not answered. 1000 Emas is the top tier, so it cannot be "current".
+  const CURRENT_SSS_TIERS = [0, 100, 200, 500, 750];
+  function currentSssValue(value) {
+    if (value == null || value === '') return null;
+    const tier = Number(value);
+    if (!CURRENT_SSS_TIERS.includes(tier)) fail('Current SSS Achieved must be None, 100, 200, 500, 750 or blank.');
+    return tier;
+  }
   function highestSssTier(hours) {
     const value = Number(hours);
     return SSS_TIERS.filter(tier => value >= tier).at(-1) || null;
@@ -1523,6 +1532,7 @@
     if (awardType === 'ServiceStripeStar' && declaredYear != null && ![1, 2, 3, 4, 5].includes(declaredYear)) fail('Declared year must be 1-5 or blank.');
     if (awardType === 'SpecialServiceShield') declaredYear = null;
     const declaredTier = awardType === 'SpecialServiceShield' ? sssTier(request.declaredTier, 'Declared SSS tier') : null;
+    const declaredCurrentSss = awardType === 'SpecialServiceShield' ? currentSssValue(request.declaredCurrentSss) : null;
     const clientRequestId = str(request.clientRequestId).slice(0, 100);
     if (!clientRequestId) fail('Request ID is required.');
     state.serviceApplications = Array.isArray(state.serviceApplications) ? state.serviceApplications : [];
@@ -1537,6 +1547,7 @@
       awardType,
       declaredYear,
       declaredTier,
+      declaredCurrentSss,
       confirmedYear: null,
       confirmedTier: null,
       confirmedDutyHours: null,
@@ -1597,6 +1608,11 @@
       if (tier !== app.declaredTier) contentChanged = true;
       draft.declaredTier = tier;
     }
+    if (input.currentSssTier !== undefined) {
+      const current = draft.awardType === 'SpecialServiceShield' ? currentSssValue(input.currentSssTier) : null;
+      if (current !== (app.currentSssTier ?? null)) contentChanged = true;
+      draft.currentSssTier = current;
+    }
     if (input.year !== undefined) {
       const y = Number(input.year);
       if (!Number.isInteger(y) || y < 2000 || y > 2100) fail('Year must be 2000-2100.');
@@ -1626,7 +1642,18 @@
       draft.confirmedTier = tier;
       draft.confirmedDutyHours = report.cumulative;
       draft.dutyConfirmed = report.confirmed;
-      draft.currentSSS = prior;
+      draft.recordedSSS = prior;
+    }
+    if (draft.awardType === 'SpecialServiceShield') {
+      // Which "Current SSS Achieved" box SSS-02 ticks. The Secretary's choice wins,
+      // then an SSS award already recorded in the system, then what the student declared.
+      const recorded = draft.memberId ? draft.recordedSSS || null : null;
+      const beforeTier = app.currentSSS ? Number(app.currentSSS.tier) : null;
+      if (draft.currentSssTier != null) draft.currentSSS = { tier: draft.currentSssTier, certificate: recorded && recorded.tier === draft.currentSssTier ? recorded.certificate : '', source: 'secretary' };
+      else if (recorded) draft.currentSSS = Object.assign({}, recorded, { source: 'record' });
+      else if (draft.declaredCurrentSss != null) draft.currentSSS = { tier: draft.declaredCurrentSss, certificate: '', source: 'student' };
+      else draft.currentSSS = null;
+      if ((draft.currentSSS ? draft.currentSSS.tier : null) !== beforeTier) contentChanged = true;
     }
     // Content change (not remarks) invalidates owner approval and demotes status
     if (contentChanged && ['Ready', 'Submitted'].includes(app.status)) {
@@ -1654,6 +1681,7 @@
       if (input.documentStatus === 'AwaitingOwner') {
         if (!draft.memberId) fail('Bind a member first.');
         if (draft.awardType === 'SpecialServiceShield' && (!draft.dutyConfirmed || draft.confirmedTier == null)) fail('Confirm the Duty Record previous balance and reach an SSS tier first.');
+        if (draft.awardType === 'SpecialServiceShield' && !draft.currentSSS) fail('Choose Current SSS Achieved (None, 100, 200, 500 or 750) first.');
         if (draft.awardType === 'ServiceStripeStar' && draft.confirmedYear == null) fail('Confirm the Efficient year first.');
         if (!(draft.attachments || []).some(a => a.active && a.kind === 'duty')) fail('Upload Duty Records first.');
         serviceValidateSigned(draft, true);
@@ -2384,7 +2412,7 @@
     finish(state, context.actor, 'Delete promotion application: ' + row.id, context.now);
     return row;
   }
-  const api = { fields, tables, categories, statuses, results, forms, races, recommendedCatalog, docActivityTypes, docItemStatuses, docPackageStatuses, defaultDocItems, empty, upgradeState, normalize, validateState, mutate, summary, setupPreview, applyRecommendedSetup, awardEligibility, memberLifetimeDutyHours, projectPublic, projectForActor, publicSearch, importRows, recycleBundle, recycleDelete, allMembersBundle, recycleDeleteAllMembers, restoreTrash, purgeTrash, copy, finish, norm, icKey, saveFinanceBook, money, appendHubEvents, hubNotificationFeed, hubKinds, uploadFinanceAttachment, removeFinanceAttachment, dutyWorkspaceProjection, dutyReportBundle, dutyImportRows, DUTY_IMPORT_BATCH_ROWS, dutyRecordSave, dutyRecordRemove, dutyPreviousSave, dutyPreviousRemove, dutyProofSave, SERVICE_STATUSES, SERVICE_TRANSITIONS, SERVICE_AWARD_TYPES, SSS_TIERS, highestSssTier, serviceSubmit, serviceListProjection, serviceSave, serviceSaveBatch, serviceTransition, serviceUploadMeta, serviceRemoveAttachment, serviceAward, serviceRequiredSignedKinds, serviceSummary, servicePreserveReferenceCounters, serviceGenerateReference, serviceAttachGenerated, promoAppClean, promoAppSave, promoAppRemove };
+  const api = { fields, tables, categories, statuses, results, forms, races, recommendedCatalog, docActivityTypes, docItemStatuses, docPackageStatuses, defaultDocItems, empty, upgradeState, normalize, validateState, mutate, summary, setupPreview, applyRecommendedSetup, awardEligibility, memberLifetimeDutyHours, projectPublic, projectForActor, publicSearch, importRows, recycleBundle, recycleDelete, allMembersBundle, recycleDeleteAllMembers, restoreTrash, purgeTrash, copy, finish, norm, icKey, saveFinanceBook, money, appendHubEvents, hubNotificationFeed, hubKinds, uploadFinanceAttachment, removeFinanceAttachment, dutyWorkspaceProjection, dutyReportBundle, dutyImportRows, DUTY_IMPORT_BATCH_ROWS, dutyRecordSave, dutyRecordRemove, dutyPreviousSave, dutyPreviousRemove, dutyProofSave, SERVICE_STATUSES, SERVICE_TRANSITIONS, SERVICE_AWARD_TYPES, SSS_TIERS, CURRENT_SSS_TIERS, highestSssTier, serviceSubmit, serviceListProjection, serviceSave, serviceSaveBatch, serviceTransition, serviceUploadMeta, serviceRemoveAttachment, serviceAward, serviceRequiredSignedKinds, serviceSummary, servicePreserveReferenceCounters, serviceGenerateReference, serviceAttachGenerated, promoAppClean, promoAppSave, promoAppRemove };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.KPT = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

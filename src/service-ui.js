@@ -333,6 +333,10 @@
     for (let i = 1; i <= 5; i++) opts.push([String(i), i + (i === 1 ? 'st' : i === 2 ? 'nd' : i === 3 ? 'rd' : 'th') + ' Efficient year']);
     return opts.map(([value, label]) => '<option value="' + escape(value) + '"' + (String(selected == null ? '' : selected) === value ? ' selected' : '') + '>' + escape(label) + '</option>').join('');
   }
+  function currentSssOptions(selected) {
+    const opts = [['', lang === 'zh' ? '— 请选择 —' : '— Choose —'], ['0', 'None'], ['100', '100 Hours - Green'], ['200', '200 Hours - Blue'], ['500', '500 Hours - Purple'], ['750', '750 Hours - Silver']];
+    return opts.map(([value, label]) => '<option value="' + value + '"' + (String(selected == null ? '' : selected) === value ? ' selected' : '') + '>' + escape(label) + '</option>').join('');
+  }
   function field(label, name, value, opts) {
     const o = opts || {};
     const required = o.required ? ' required' : '';
@@ -565,7 +569,8 @@
         + '<div class="svc-year-map" id="svc-year-map" role="status" aria-live="polite"></div>'
         + '<p class="hint">' + escape(t('hintFourth')) + '</p>'
         + '</fieldset>'
-        + '<fieldset id="svc-sss-fields" hidden><legend>Special Service Shield</legend><p class="hint">' + escape(lang === 'zh' ? '选择你预计申请的等级。秘书会按系统 Duty Record 的累计小时重新核对，并采用最高符合等级。' : 'Choose the tier you expect to apply for. The Secretary will verify the accumulated hours in the Duty Record and use the highest eligible tier.') + '</p><div class="field"><label for="svc-declared-tier">' + escape(lang === 'zh' ? '预计等级' : 'Expected tier') + '</label><select id="svc-declared-tier" name="declaredTier"><option value="100">100 Hours - Green</option><option value="200">200 Hours - Blue</option><option value="500">500 Hours - Purple</option><option value="750">750 Hours - Silver</option><option value="1000">1000 Hours - Emas</option></select></div></fieldset>'
+        + '<fieldset id="svc-sss-fields" hidden><legend>Special Service Shield</legend><p class="hint">' + escape(lang === 'zh' ? '选择你预计申请的等级。秘书会按系统 Duty Record 的累计小时重新核对，并采用最高符合等级。' : 'Choose the tier you expect to apply for. The Secretary will verify the accumulated hours in the Duty Record and use the highest eligible tier.') + '</p><div class="field"><label for="svc-declared-tier">' + escape(lang === 'zh' ? '预计等级' : 'Expected tier') + '</label><select id="svc-declared-tier" name="declaredTier"><option value="100">100 Hours - Green</option><option value="200">200 Hours - Blue</option><option value="500">500 Hours - Purple</option><option value="750">750 Hours - Silver</option><option value="1000">1000 Hours - Emas</option></select></div>'
+          + '<div class="field"><label for="svc-declared-current-sss">' + escape(lang === 'zh' ? '你现在已有的 SSS（Current SSS Achieved）' : 'SSS you already hold (Current SSS Achieved)') + '</label><select id="svc-declared-current-sss" name="declaredCurrentSss">' + currentSssOptions('') + '</select><p class="hint">' + escape(lang === 'zh' ? '还没拿过任何 SSS 就选 None。' : 'Choose None if you have never received an SSS.') + '</p></div></fieldset>'
         + '<div class="svc-actions">'
         + '<button class="button primary" type="submit" id="svc-submit">' + escape(t('submit')) + '</button>'
         + '<button class="button" type="reset" id="svc-reset">' + escape(t('clear')) + '</button>'
@@ -613,13 +618,22 @@
         const awardTypeValue = String(data.get('awardType') || 'ServiceStripeStar');
         const declaredYear = awardTypeValue === 'SpecialServiceShield' || declaredRaw === '' ? null : Number(declaredRaw);
         const declaredTier = awardTypeValue === 'SpecialServiceShield' ? Number(data.get('declaredTier')) : null;
+        const currentRaw = String(data.get('declaredCurrentSss') || '');
+        const declaredCurrentSss = awardTypeValue === 'SpecialServiceShield' && currentRaw !== '' ? Number(currentRaw) : null;
+        if (awardTypeValue === 'SpecialServiceShield' && declaredCurrentSss == null) {
+          result.hidden = false;
+          result.className = 'message error';
+          result.textContent = lang === 'zh' ? '请选择你现在已有的 SSS（没有就选 None）。' : 'Choose the SSS you already hold (None if you have none).';
+          container.querySelector('#svc-declared-current-sss').focus();
+          return;
+        }
         if (!applicant.name || !applicant.ic) {
           result.hidden = false;
           result.className = 'message error';
           result.textContent = t('needNameIc');
           return;
         }
-        const payload = { action: 'submitServiceApplication', applicant, awardType: awardTypeValue, declaredYear, declaredTier, clientRequestId: clientRequestId, website: '' };
+        const payload = { action: 'submitServiceApplication', applicant, awardType: awardTypeValue, declaredYear, declaredTier, declaredCurrentSss, clientRequestId: clientRequestId, website: '' };
         result.hidden = false;
         result.className = 'message working';
         result.textContent = t('sending');
@@ -752,6 +766,7 @@
           if (selection) selection.textContent = tr('已绑定：', 'Linked: ') + selectedMember.name + ' · ' + memberNumber;
         }
         if (!current || !current.reference) throw new Error(t('refMissing'));
+        if (payload.awardType === 'SpecialServiceShield' && !current.currentSSS) throw new Error(tr('请先选 Current SSS Achieved（没有就选 None），SSS-02 要勾这一格。', 'Choose Current SSS Achieved first (None if they have none). SSS-02 ticks this box.'));
         progress(tr('读取私人模板…', 'Loading private templates…'));
         if (kinds.some(kind => !cachedTemplates[kind])) {
           const result = await timed('template read', () => call({ action: 'serviceGetTemplates', applicationId: current.id, version: current.version }));
@@ -960,8 +975,23 @@
           + '<p>' + escape(tr('学生选的等级：', 'Student picked: ')) + '<strong>' + escape(sssTierLabel(app.declaredTier)) + '</strong></p>'
           + '<p>' + escape(tr('系统核对结果：', 'Checked result: ')) + '<strong id="svc-sss-eligibility">' + escape(sssEligibilityText(app)) + '</strong></p>'
           + '<p>' + escape(tr('累计 Duty 小时：', 'Total Duty hours: ')) + '<strong id="svc-sss-hours">' + escape(String(app.memberId && app.dutyConfirmed ? app.confirmedDutyHours ?? '—' : '—')) + '</strong></p>'
+          + currentSssField(app)
           + (app.memberId && !app.dutyConfirmed ? '<a href="?mode=admin&amp;view=DutyRecord" target="_blank" rel="noopener">' + escape(tr('打开 Duty Record（新分页）', 'Open Duty Record in a new tab')) + '</a>' : '')
           + '</section>' : '')
+        + '</div>';
+    }
+    // "Current SSS Achieved" on SSS-02. Pre-selects the value the form will tick:
+    // Secretary's choice, else a recorded SSS award, else what the student declared.
+    function currentSssField(app) {
+      const shown = app.currentSSS ? Number(app.currentSSS.tier) : '';
+      const recorded = app.memberId && app.recordedSSS ? currentSssLabel(app.recordedSSS.tier) + (app.recordedSSS.certificate ? ' (' + app.recordedSSS.certificate + ')' : '') : tr('没有', 'none');
+      const declared = app.declaredCurrentSss != null ? currentSssLabel(app.declaredCurrentSss) : tr('没填', 'not answered');
+      const higher = app.currentSSS && app.confirmedTier != null && Number(app.currentSSS.tier) >= Number(app.confirmedTier);
+      return '<div class="field"><label for="svc-current-sss">Current SSS Achieved</label>'
+        + '<select id="svc-current-sss" name="currentSssTier"' + (lockedApplication(app) ? ' disabled' : '') + '>' + currentSssOptions(shown) + '</select>'
+        + '<p class="hint">' + escape(tr('SSS-02 会勾这一格。系统奖项记录：', 'SSS-02 ticks this box. System award record: ') + recorded + tr('；学生填：', '; student answered: ') + declared + tr('。和学生确认后再选。', '. Check with the student before choosing.')) + '</p>'
+        + (shown === '' ? '<p class="hint svc-warn" role="alert">' + escape(tr('还没选，生成 SSS-02 前一定要选（没有就选 None）。', 'Not chosen yet. Choose before generating SSS-02 (None if they have none).')) + '</p>' : '')
+        + (higher ? '<p class="hint svc-warn" role="alert">' + escape(tr('注意：现有 SSS 已经等于或高于这次申请的等级，请再核对。', 'Check: the current SSS is already the same as or higher than the tier being applied for.')) + '</p>' : '')
         + '</div>';
     }
     function sssEligibilityText(app) {
@@ -970,6 +1000,7 @@
       if (app.confirmedDutyHours == null) return tr('还没算出小时，请再点一次确认。', 'Hours are not available yet. Click Confirm again.');
       return app.confirmedTier == null ? tr('不足 100 小时，还不能申请。', 'Under 100 hours; not eligible yet.') : sssTierLabel(app.confirmedTier);
     }
+    const currentSssLabel = tier => Number(tier) === 0 ? 'None' : sssTierLabel(Number(tier));
     const sssTierLabel = tier => ({ 100: '100 Green', 200: '200 Blue', 500: '500 Purple', 750: '750 Silver', 1000: '1000 Emas' })[tier] || '—';
     function statusButtons(app) {
       const flow = TRANSITIONS[app.status] || { next: [], back: [] };
@@ -1296,6 +1327,7 @@
         const get = n => { const el = form.querySelector('[name="' + n + '"]'); return el ? String(el.value || '').trim() : ''; };
         const confEl = container.querySelector('#svc-confYear');
         const memberEl = container.querySelector('#svc-member-pick');
+        const currentSssEl = container.querySelector('#svc-current-sss:not([disabled])');
         const payload = {
           id: app.id, version: app.version,
           documentStatus,
@@ -1303,6 +1335,7 @@
           awardType: app.awardType || 'ServiceStripeStar',
           declaredTier: app.declaredTier,
           declaredYear: app.declaredYear,
+          currentSssTier: currentSssEl ? (currentSssEl.value === '' ? null : Number(currentSssEl.value)) : undefined,
           confirmedYear: confEl && confEl.value !== '' ? Number(confEl.value) : null,
           memberId: memberEl ? String(memberEl.value || '').trim() : '',
           remarks: get('remarks')

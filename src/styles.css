@@ -316,6 +316,7 @@ body[data-mode="oc"] .nav .doc-package-link.active{background:var(--soft);color:
 .svc-feedback:empty { display: none; }
 .svc-feedback { margin: .7rem 0 0; font-size: 14px; color: var(--good); }
 .svc-feedback.error { color: #8a2339; }
+.svc-warn { color: #8a2339; font-weight: 600; }
 .svc-toast {
   position: fixed; z-index: 30; inset: auto 1rem 1rem auto; max-width: min(28rem, calc(100vw - 2rem));
   padding: .8rem 1rem; border-radius: 8px; background: #233c32; color: #fff;
