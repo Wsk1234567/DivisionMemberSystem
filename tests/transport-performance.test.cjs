@@ -110,8 +110,12 @@ test('fast route handles ordinary data while PDF, ZIP and Drive retain the origi
   await transport.call({ action: 'serviceList' });
   await transport.call({ action: 'serviceSummary' });
   assert.ok(calls.slice(0, 3).every(call => call.url === 'https://fake.example.test/api'));
-  for (const action of ['serviceGetTemplates', 'serviceAttachGenerated', 'serviceDownload', 'serviceBatchBundle', 'dutyReportBundle', 'backup', 'restore', 'commitImport']) await transport.call({ action });
-  assert.ok(calls.slice(3).every(call => call.url.startsWith('https://script.google.com/')));
+  for (const action of ['serviceRemoveAttachment', 'serviceAward', 'dutyReportBundle', 'dutyRecordSave', 'promoAppSave']) await transport.call({ action });
+  await transport.call({ action: 'serviceTransition', status: 'NeedsInfo' });
+  assert.ok(calls.slice(0, 9).every(call => call.url === 'https://fake.example.test/api'));
+  for (const action of ['serviceGetTemplates', 'serviceAttachGenerated', 'serviceUpload', 'serviceDownload', 'serviceBatchBundle', 'dutyImportCommit', 'dutyProofUpload', 'backup', 'restore', 'commitImport']) await transport.call({ action });
+  for (const status of ['Ready', 'Submitted', 'Approved']) await transport.call({ action: 'serviceTransition', status });
+  assert.ok(calls.slice(9).every(call => call.url.startsWith('https://script.google.com/')));
 });
 
 test('fast save failure is not replayed or silently sent to the old backend', async () => {

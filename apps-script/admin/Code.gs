@@ -921,7 +921,11 @@ function rpcInternal_(request, apiEmail) {
       requireAdmin_(listActor);
       return { ok: true, data: listBackups_() };
     }
-    return withLock_(() => {
+    // Downloads and previews change nothing, so they do not wait for the save lock;
+    // several files of one batch can then download side by side.
+    const readOnlyActions = ['serviceDownload', 'serviceGetTemplates', 'dutyReportBundle', 'dutyProofDownload', 'docDownload', 'downloadFinanceAttachment', 'dutyBootstrap', 'serviceList', 'serviceSummary', 'previewDelete', 'previewDeleteAllMembers', 'previewImport', 'previewSetupDefaults', 'dutyImportPreview'];
+    const guard = readOnlyActions.includes(request.action) ? function (work) { return work(); } : withLock_;
+    return guard(() => {
       const actor = identity_(ownerOnlyActions.includes(request.action), true, apiEmail);
       if (adminOnlyActions.includes(request.action)) requireAdmin_(actor);
       if (dutyActions.includes(request.action)) requireDuty_(actor);
