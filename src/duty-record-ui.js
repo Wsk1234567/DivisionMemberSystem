@@ -190,6 +190,7 @@
       importMode: 'records', importRows: [], importPreviewOk: false, importGeneralErrors: [], importPending: false, importProgress: null, importFailure: ''
     };
     let busy = false;
+    const onAnnualDuty = options && typeof options.onAnnualDuty === 'function' ? options.onAnnualDuty : null;
 
     // Floating bottom-right copy of every notice (plus import progress), so the
     // status is visible without scrolling back to the top of a long preview table.
@@ -880,6 +881,8 @@
         + '<div class="toolbar" aria-label="Duty Record">'
         + [['dashboard', tr('总览', 'Dashboard')], ['records', tr('记录与报表', 'Records & reports')], ['import', tr('导入导出', 'Import & export')]].map(([key, label]) =>
           '<button type="button" class="button' + (state.tab === key ? ' primary' : '') + '" aria-pressed="' + (state.tab === key) + '" data-duty-tab="' + key + '">' + escape(label) + '</button>').join('')
+        // Admin/Owner only: the old yearly-totals page (Annual Duty) opens from here as a fourth tab.
+        + (onAnnualDuty ? '<button type="button" class="button" data-duty-annual title="' + escape(tr('旧的年度总时数（Duty Record 之前）', 'Old yearly totals (before Duty Record)')) + '">' + escape(tr('Annual Duty（年度总时数）', 'Annual Duty (yearly totals)')) + '</button>' : '')
         + '</div>'
         + (state.tab === 'dashboard' ? dashboardHtml() : state.tab === 'import' ? importSectionHtml()
           : prevSectionHtml() + recSectionHtml() + reportSectionHtml())
@@ -908,6 +911,12 @@
         state.dirty = false;
         state.tab = btn.dataset.dutyTab;
         render();
+      });
+      on('[data-duty-annual]', () => {
+        if (busy || !onAnnualDuty) return;
+        if (state.dirty && !root.confirm(tr('离开后会失去未保存的修改。继续？', 'Discard unsaved changes and leave this page?'))) return;
+        state.dirty = false;
+        onAnnualDuty();
       });
       const rankingYear = container.querySelector('#duty-ranking-year');
       if (rankingYear) rankingYear.addEventListener('change', () => { state.rankingYear = rankingYear.value; render(); });

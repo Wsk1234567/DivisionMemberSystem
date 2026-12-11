@@ -71,7 +71,7 @@ try {
   // Annual Duty is no longer in the sidebar; it opens from a button on Duty Record.
   assert.equal(await page.locator('[data-nav="Duty"]').count(), 0);
   await navigate('DutyRecord');
-  await page.locator('[data-action="navigate"][data-id="Duty"]').click();
+  await page.locator('[data-duty-annual]').click();
   await page.getByText('Back to Duty Record').waitFor();
   assert.equal(await page.locator('[data-nav="DutyRecord"].active').count(), 1);
   await page.locator('#filter').fill('Browser Test Student');
