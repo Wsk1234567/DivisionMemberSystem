@@ -600,3 +600,37 @@ test('annual reference stays reserved after deletion or restore', () => {
   assert.equal(KPT.serviceGenerateReference(restored, 2026), '2026-G011');
   assert.equal(KPT.serviceGenerateReference(restored, 2025), '2025-G001');
 });
+
+test('SSS Current SSS Achieved: Secretary choice > recorded award > student answer, and is required before documents complete', () => {
+  const s = makeState();
+  s.DutyPrevious.push({ id: 'PREV-1', version: 1, memberId: 'STU-1', year: 2026, hours: 217, note: '' });
+  assert.throws(() => KPT.serviceSubmit(s, { awardType: 'SpecialServiceShield', applicant: { name: 'John', ic: '123456-78-9012' }, declaredTier: 200, declaredCurrentSss: 300, clientRequestId: 'bad' }, ctx()), /Current SSS/);
+  KPT.serviceSubmit(s, { awardType: 'SpecialServiceShield', applicant: { name: 'John', ic: '123456-78-9012' }, declaredTier: 200, declaredCurrentSss: 100, clientRequestId: 'sss-c1' }, ctx());
+  const app = () => s.serviceApplications[0];
+  assert.equal(app().declaredCurrentSss, 100);
+  KPT.serviceSave(s, { application: { id: app().id, version: app().version, memberId: 'STU-1', year: 2026 } }, ctx());
+  assert.deepEqual(app().currentSSS, { tier: 100, certificate: '', source: 'student' }, 'falls back to what the student declared');
+  // A recorded SSS award beats the student's answer.
+  s.Awards.push({ id: 'AWD-1', version: 1, memberId: 'STU-1', catalogId: 'CAT-SSS-100', date: '2025-01-01', certificate: '2025-G007' });
+  KPT.serviceSave(s, { application: { id: app().id, version: app().version, remarks: 'x' } }, ctx());
+  assert.equal(app().currentSSS.source, 'record');
+  assert.equal(app().currentSSS.certificate, '2025-G007');
+  // The Secretary's explicit choice beats both; None is a valid answer.
+  KPT.serviceSave(s, { application: { id: app().id, version: app().version, currentSssTier: 0 } }, ctx());
+  assert.deepEqual(app().currentSSS, { tier: 0, certificate: '', source: 'secretary' });
+  assert.throws(() => KPT.serviceSave(s, { application: { id: app().id, version: app().version, currentSssTier: 1000 } }, ctx()), /Current SSS/);
+});
+
+test('SSS documents complete is refused while Current SSS Achieved is unanswered', () => {
+  const s = makeState();
+  s.DutyPrevious.push({ id: 'PREV-1', version: 1, memberId: 'STU-1', year: 2026, hours: 217, note: '' });
+  KPT.serviceSubmit(s, { awardType: 'SpecialServiceShield', applicant: { name: 'John', ic: '123456-78-9012' }, declaredTier: 200, clientRequestId: 'sss-c2' }, ctx());
+  const app = () => s.serviceApplications[0];
+  KPT.serviceSave(s, { application: { id: app().id, version: app().version, memberId: 'STU-1', year: 2026 } }, ctx());
+  assert.equal(app().currentSSS, null);
+  KPT.serviceUploadMeta(s, { applicationId: app().id, kind: 'duty', fileName: 'duty.pdf', mime: 'application/pdf', bytes: 100 }, ctx());
+  KPT.serviceUploadMeta(s, { applicationId: app().id, kind: 'signedSSS', fileName: 'sss-02.pdf', mime: 'application/pdf', bytes: 100 }, ctx());
+  assert.throws(() => KPT.serviceSave(s, { application: { id: app().id, version: app().version, documentStatus: 'AwaitingOwner' } }, ctx()), /Current SSS Achieved/);
+  KPT.serviceSave(s, { application: { id: app().id, version: app().version, currentSssTier: 100, documentStatus: 'AwaitingOwner' } }, ctx());
+  assert.equal(app().status, 'AwaitingOwner');
+});
