@@ -63,7 +63,7 @@
   const yearOf = value => Number(str(value).slice(0, 4));
   const tables = Object.keys(fields);
   function empty() {
-    const state = { schema: 1, revision: 0, sequence: 0, updatedAt: '', publishedRevision: -1, audit: [], trash: [], notificationEvents: [], finAttachments: [], serviceApplications: [], serviceBatches: [], promoApplications: [] };
+    const state = { schema: 1, revision: 0, sequence: 0, updatedAt: '', publishedRevision: -1, audit: [], trash: [], notificationEvents: [], finAttachments: [], serviceApplications: [], serviceBatches: [], promoApplications: [], letterheads: [] };
     tables.forEach(table => { state[table] = []; });
     ['EFA', 'BFA', 'Home Nursing', 'AFA'].forEach((name, index) => state.Catalog.push({ id: 'CAT-' + (index + 1), version: 1, code: '', sortOrder: index + 1, kind: 'Exam', category: '', name, level: '', eligibilityMetric: '', eligibilityThreshold: null, archived: false }));
     return state;
@@ -76,6 +76,7 @@
     state.serviceApplications = Array.isArray(state.serviceApplications) ? state.serviceApplications : [];
     state.serviceBatches = Array.isArray(state.serviceBatches) ? state.serviceBatches : [];
     state.promoApplications = Array.isArray(state.promoApplications) ? state.promoApplications : [];
+    state.letterheads = Array.isArray(state.letterheads) ? state.letterheads : [];
     state.serviceApplications = state.serviceApplications.map(row => Object.assign({ awardType: 'ServiceStripeStar', declaredTier: null, confirmedTier: null, confirmedDutyHours: null, dutyConfirmed: false }, row));
     state.serviceBatches = state.serviceBatches.map(row => Object.assign({ awardType: 'ServiceStripeStar', includeCoverLetter: true, coverLetter: {} }, row));
     tables.forEach(table => { if (!Array.isArray(state[table])) state[table] = []; });
@@ -129,6 +130,7 @@
     if (state.notificationEvents != null && !Array.isArray(state.notificationEvents)) fail('notificationEvents must be an array.');
     if (state.finAttachments != null && !Array.isArray(state.finAttachments)) fail('finAttachments must be an array.');
     if (state.promoApplications != null && !Array.isArray(state.promoApplications)) fail('promoApplications must be an array.');
+    if (state.letterheads != null && !Array.isArray(state.letterheads)) fail('letterheads must be an array.');
     if (Array.isArray(state.finAttachments)) {
       state.finAttachments.forEach(row => {
         if (!row || typeof row !== 'object') fail('Invalid finance attachment record.');
@@ -1137,6 +1139,8 @@
       ['Members', 'Activities', 'Attendance', 'Exams', 'Duty', 'Awards', 'Enrolments', 'Catalog'].forEach(table => { view[table] = rows(table, () => true); });
       // Admins are Duty In Charge too; Efficient (F12) needs the Duty Record totals.
       view.DutyRecords = rows('DutyRecords', () => true);
+      // Letter Head (committee names + contacts) is an Admin tool.
+      view.letterheads = copy(state.letterheads || []);
     }
     view.DocItems = rows('DocItems', row => docPackages.has(row.packageId));
     const types = new Set(packages.filter(pkg => docPackages.has(pkg.id)).map(pkg => pkg.activityType));
@@ -2412,7 +2416,65 @@
     finish(state, context.actor, 'Delete promotion application: ' + row.id, context.now);
     return row;
   }
-  const api = { fields, tables, categories, statuses, results, forms, races, recommendedCatalog, docActivityTypes, docItemStatuses, docPackageStatuses, defaultDocItems, empty, upgradeState, normalize, validateState, mutate, summary, setupPreview, applyRecommendedSetup, awardEligibility, memberLifetimeDutyHours, projectPublic, projectForActor, publicSearch, importRows, recycleBundle, recycleDelete, allMembersBundle, recycleDeleteAllMembers, restoreTrash, purgeTrash, copy, finish, norm, icKey, saveFinanceBook, money, appendHubEvents, hubNotificationFeed, hubKinds, uploadFinanceAttachment, removeFinanceAttachment, dutyWorkspaceProjection, dutyReportBundle, dutyImportRows, DUTY_IMPORT_BATCH_ROWS, dutyRecordSave, dutyRecordRemove, dutyPreviousSave, dutyPreviousRemove, dutyProofSave, SERVICE_STATUSES, SERVICE_TRANSITIONS, SERVICE_AWARD_TYPES, SSS_TIERS, CURRENT_SSS_TIERS, highestSssTier, serviceSubmit, serviceListProjection, serviceSave, serviceSaveBatch, serviceTransition, serviceUploadMeta, serviceRemoveAttachment, serviceAward, serviceRequiredSignedKinds, serviceSummary, servicePreserveReferenceCounters, serviceGenerateReference, serviceAttachGenerated, promoAppClean, promoAppSave, promoAppRemove };
+
+  // ---------- Letter Head (Admin tool, one record per year) ----------
+  // President + Divisional Officer in the header, committee posts in the left column.
+  // Contacts are private: never published. Submit freezes a copy as the year's official version.
+  const LETTERHEAD_MAX_POSITIONS = 40;
+  const LETTERHEAD_MAX_PEOPLE = 6;
+  function letterheadContent(input) {
+    if (!input || typeof input !== 'object') fail('Letter Head data is required.');
+    const text = (value, max) => str(value).replace(/\s+/g, ' ').trim().slice(0, max);
+    const head = row => ({ title: text(row && row.title, 80), name: text(row && row.name, 80) });
+    const positions = (Array.isArray(input.positions) ? input.positions : []).map(pos => {
+      pos = pos || {};
+      const people = (Array.isArray(pos.people) ? pos.people : []).map(p => ({ name: text(p && p.name, 80), email: text(p && p.email, 120), phone: text(p && p.phone, 60) }))
+        .filter(p => p.name || p.email || p.phone);
+      if (people.length > LETTERHEAD_MAX_PEOPLE) fail('A committee post can hold up to ' + LETTERHEAD_MAX_PEOPLE + ' people.');
+      return { title: text(pos.title, 120), people };
+    }).filter(pos => pos.title || pos.people.length);
+    if (positions.length > LETTERHEAD_MAX_POSITIONS) fail('The Letter Head can hold up to ' + LETTERHEAD_MAX_POSITIONS + ' committee posts.');
+    positions.forEach(pos => { if (!pos.title) fail('Each committee post needs a title.'); });
+    return { president: head(input.president), officer: head(input.officer), positions };
+  }
+  function letterheadSave(state, request, context) {
+    const input = request && request.letterhead;
+    const year = Number(input && input.year);
+    if (!Number.isInteger(year) || year < 2020 || year > 2100) fail('Letter Head year must be between 2020 and 2100.');
+    const content = letterheadContent(input);
+    const submit = request.submit === true;
+    if (submit && !content.positions.length) fail('Add at least one committee post before submitting.');
+    state.letterheads = Array.isArray(state.letterheads) ? state.letterheads : [];
+    let row = state.letterheads.find(item => item.year === year);
+    if (row) {
+      if (Number(input.version) !== row.version) fail('Conflict: this Letter Head changed. Reload first.');
+      Object.assign(row, content, { version: row.version + 1, updatedBy: str(context.actor), updatedAt: context.now });
+    } else {
+      if (input.version != null && input.version !== '' && Number(input.version) !== 0) fail('Conflict: this Letter Head changed. Reload first.');
+      row = Object.assign({ id: 'LH-' + year, year, version: 1 }, content, { submitted: null, createdBy: str(context.actor), createdAt: context.now, updatedBy: str(context.actor), updatedAt: context.now });
+      state.letterheads.push(row);
+    }
+    if (submit) row.submitted = Object.assign(copy(content), { at: context.now, by: str(context.actor) });
+    finish(state, context.actor, (submit ? 'Submit' : 'Save') + ' Letter Head ' + year, context.now);
+    return row;
+  }
+  // Same content as the submitted copy? (false = there are changes not submitted yet)
+  function letterheadInSync(row) {
+    if (!row || !row.submitted) return false;
+    const pick = item => JSON.stringify({ president: item.president, officer: item.officer, positions: item.positions });
+    return pick(row) === pick(row.submitted);
+  }
+  // Official Letter Head for letters: the newest submitted year, never later than `year` when given.
+  function latestLetterhead(state, year) {
+    const rows = (state.letterheads || []).filter(row => row && row.submitted && (!year || row.year <= year)).sort((a, b) => b.year - a.year);
+    return rows.length ? Object.assign({ year: rows[0].year }, copy(rows[0].submitted)) : null;
+  }
+  // Home reminder: the year's Letter Head has never been submitted.
+  function letterheadDue(state, year) {
+    const row = (state.letterheads || []).find(item => item && item.year === year);
+    return !(row && row.submitted);
+  }
+  const api = { fields, tables, categories, statuses, results, forms, races, recommendedCatalog, docActivityTypes, docItemStatuses, docPackageStatuses, defaultDocItems, empty, upgradeState, normalize, validateState, mutate, summary, setupPreview, applyRecommendedSetup, awardEligibility, memberLifetimeDutyHours, projectPublic, projectForActor, publicSearch, importRows, recycleBundle, recycleDelete, allMembersBundle, recycleDeleteAllMembers, restoreTrash, purgeTrash, copy, finish, norm, icKey, saveFinanceBook, money, appendHubEvents, hubNotificationFeed, hubKinds, uploadFinanceAttachment, removeFinanceAttachment, dutyWorkspaceProjection, dutyReportBundle, dutyImportRows, DUTY_IMPORT_BATCH_ROWS, dutyRecordSave, dutyRecordRemove, dutyPreviousSave, dutyPreviousRemove, dutyProofSave, SERVICE_STATUSES, SERVICE_TRANSITIONS, SERVICE_AWARD_TYPES, SSS_TIERS, CURRENT_SSS_TIERS, highestSssTier, serviceSubmit, serviceListProjection, serviceSave, serviceSaveBatch, serviceTransition, serviceUploadMeta, serviceRemoveAttachment, serviceAward, serviceRequiredSignedKinds, serviceSummary, servicePreserveReferenceCounters, serviceGenerateReference, serviceAttachGenerated, promoAppClean, promoAppSave, promoAppRemove, letterheadContent, letterheadSave, letterheadInSync, latestLetterhead, letterheadDue };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.KPT = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

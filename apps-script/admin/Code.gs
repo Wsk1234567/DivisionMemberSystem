@@ -582,7 +582,16 @@ function configureFastDataService() {
   console.log('Fast data access configuration updated. No member records were changed.');
 }
 function context_(actor) { return { actor, now: new Date().toISOString(), uuid: () => Utilities.getUuid() }; }
-const LETTER_TEMPLATE_KINDS = ['consent', 'nco', 'promoLetter', 'promoAdm1', 'promoAdm2'];
+const LETTER_TEMPLATE_KINDS = ['consent', 'nco', 'promoLetter', 'promoAdm1', 'promoAdm2', 'letterhead'];
+// Admins may read/replace only the Letter Head Word template; the other kinds stay Owner-only.
+const LETTER_TEMPLATE_ADMIN_KINDS = ['letterhead'];
+function letterTemplatesFor_(actor) {
+  const all = letterTemplates_();
+  if (actor.owner) return all;
+  const out = {};
+  LETTER_TEMPLATE_ADMIN_KINDS.forEach(kind => { if (all[kind]) out[kind] = all[kind]; });
+  return out;
+}
 function letterTemplates_() {
   try { return JSON.parse(properties_().getProperty('LETTER_TEMPLATES') || '{}'); } catch (error) { return {}; }
 }
@@ -600,8 +609,11 @@ function letterTemplateGet_(kind) {
 function letterTemplateSave_(request) {
   const kind = letterTemplateKind_(request.kind);
   const bytes = Utilities.base64Decode(String(request.base64 || ''));
-  if (bytes.length < 5 || bytes.length > 5 * 1024 * 1024) throw new Error('Base PDF must be under 5 MB.');
-  if (String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3], bytes[4]) !== '%PDF-') throw new Error('That file is not a PDF.');
+  const isWord = kind === 'letterhead';
+  if (bytes.length < 5 || bytes.length > 5 * 1024 * 1024) throw new Error((isWord ? 'Word file' : 'Base PDF') + ' must be under 5 MB.');
+  if (isWord) {
+    if (bytes[0] !== 0x50 || bytes[1] !== 0x4B) throw new Error('That file is not a Word (.docx) file.');
+  } else if (String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3], bytes[4]) !== '%PDF-') throw new Error('That file is not a PDF.');
   const props = properties_();
   let folderId = props.getProperty('LETTER_TEMPLATES_FOLDER');
   let folder = null;
@@ -612,7 +624,7 @@ function letterTemplateSave_(request) {
     props.setProperty('LETTER_TEMPLATES_FOLDER', folder.getId());
   }
   const name = String(request.name || kind + '.pdf').replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 120);
-  const file = folder.createFile(Utilities.newBlob(bytes, 'application/pdf', name));
+  const file = folder.createFile(Utilities.newBlob(bytes, isWord ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : 'application/pdf', name));
   const all = letterTemplates_();
   const old = all[kind];
   all[kind] = { fileId: file.getId(), name: name, bytes: bytes.length, updatedAt: new Date().toISOString() };
@@ -911,8 +923,10 @@ function rpcInternal_(request, apiEmail) {
     // Owner letter-tool base PDFs (signature + committee contacts): kept in a private
     // Drive folder and served only to the signed-in Owner, so no device needs an upload.
     if (['letterTemplateList', 'letterTemplateGet', 'letterTemplateSave'].includes(request.action)) {
-      identity_(true, true, apiEmail);
-      if (request.action === 'letterTemplateList') return { ok: true, data: { templates: letterTemplates_() } };
+      const templateActor = identity_(false, true, apiEmail);
+      const adminKind = request.action !== 'letterTemplateList' && LETTER_TEMPLATE_ADMIN_KINDS.indexOf(String(request.kind)) >= 0;
+      if (!templateActor.owner && !(templateActor.admin && (adminKind || request.action === 'letterTemplateList'))) throw new Error('Only the owner can perform this action.');
+      if (request.action === 'letterTemplateList') return { ok: true, data: { templates: letterTemplatesFor_(templateActor) } };
       if (request.action === 'letterTemplateGet') return { ok: true, data: letterTemplateGet_(request.kind) };
       return withLock_(() => ({ ok: true, data: letterTemplateSave_(request) }));
     }
@@ -1170,6 +1184,14 @@ function rpcInternal_(request, apiEmail) {
         const application = request.action === 'promoAppSave' ? KPT.promoAppSave(next, request, context) : KPT.promoAppRemove(next, request, context);
         commit_(next);
         return { ok: true, data: { application, applications: next.promoApplications.filter(row => !row.archived), revision: next.revision } };
+      }
+      // --- Letter Head (Owner/Admin tool; one record per year) ---
+      if (request.action === 'letterheadSave') {
+        if (!actor.admin) throw new Error('Access denied. Administrator access is required.');
+        const next = KPT.copy(state);
+        const letterhead = KPT.letterheadSave(next, request, context);
+        commit_(next);
+        return { ok: true, data: { letterhead, letterheads: next.letterheads, revision: next.revision } };
       }
       // --- Service Stripe & Star actions (Owner/Admin only) ---
       if (request.action === 'serviceList') {

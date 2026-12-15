@@ -441,13 +441,20 @@
         }
         return { state: copy(state), sync: { ok: true, revision: state.revision } };
       }
+      if (request.action === 'letterheadSave') {
+        if (!actor.admin && !actor.owner) throw new Error('Access denied. Administrator access is required.');
+        const next = copy(state);
+        const letterhead = KPT.letterheadSave(next, request, context(actor));
+        state = next;
+        return { letterhead: copy(letterhead), letterheads: copy(state.letterheads), revision: state.revision };
+      }
       if (['letterTemplateList', 'letterTemplateGet', 'letterTemplateSave'].includes(request.action)) {
-        requireOwner(actor);
+        if (!(request.kind === 'letterhead' || request.action === 'letterTemplateList') || !actor.admin) requireOwner(actor);
         // Preview stand-in for the Owner's private Drive folder (memory only).
         const store = window.__demoLetterTemplates = window.__demoLetterTemplates || {};
         if (request.action === 'letterTemplateList') {
           const templates = {};
-          Object.keys(store).forEach(kind => { templates[kind] = { name: store[kind].name, updatedAt: store[kind].updatedAt, bytes: store[kind].base64.length }; });
+          Object.keys(store).filter(kind => actor.owner || kind === 'letterhead').forEach(kind => { templates[kind] = { name: store[kind].name, updatedAt: store[kind].updatedAt, bytes: store[kind].base64.length }; });
           return { templates };
         }
         if (request.action === 'letterTemplateGet') {
