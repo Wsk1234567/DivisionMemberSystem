@@ -91,7 +91,7 @@ test('NCO letter rejects the wrong base PDF and missing data', async () => {
 
 test('letter tools are Owner-only in the admin sidebar', () => {
   const admin = fs.readFileSync(path.join(__dirname, '..', 'src', 'admin.js'), 'utf8');
-  assert.match(admin, /user && user\.owner && \(mode === 'owner'/);
+  assert.match(admin, /user && user\.owner && mode === 'owner'\) return base\.concat\(\[letterHeadTool\], ownerTools\)/);
   assert.match(admin, /function letterToolView\(kind\) \{\n\s+if \(!user \|\| !user\.owner\) return/);
 });
 
@@ -212,9 +212,12 @@ test('saved promotion applications stay Owner-only and out of the public directo
 
 test('letter base PDFs live in a private Drive folder served only to the Owner', () => {
   const code = fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'admin', 'Code.gs'), 'utf8');
-  assert.match(code, /\['letterTemplateList', 'letterTemplateGet', 'letterTemplateSave'\]\.includes\(request\.action\)\) \{\n\s+identity_\(true, true, apiEmail\);/);
+  assert.match(code, /\['letterTemplateList', 'letterTemplateGet', 'letterTemplateSave'\]\.includes\(request\.action\)\) \{\n\s+const templateActor = identity_\(false, true, apiEmail\);/);
+  // Only the Letter Head Word file is open to Admins; every other kind stays Owner-only.
+  assert.match(code, /LETTER_TEMPLATE_ADMIN_KINDS = \['letterhead'\]/);
+  assert.match(code, /if \(!templateActor\.owner && !\(templateActor\.admin && \(adminKind \|\| request\.action === 'letterTemplateList'\)\)\) throw new Error\('Only the owner can perform this action\.'\);/);
   assert.match(code, /setSharing\(DriveApp\.Access\.PRIVATE, DriveApp\.Permission\.NONE\)/);
-  assert.match(code, /LETTER_TEMPLATE_KINDS = \['consent', 'nco', 'promoLetter', 'promoAdm1', 'promoAdm2'\]/);
+  assert.match(code, /LETTER_TEMPLATE_KINDS = \['consent', 'nco', 'promoLetter', 'promoAdm1', 'promoAdm2', 'letterhead'\]/);
   const ui = fs.readFileSync(path.join(__dirname, '..', 'src', 'letter-tools-ui.js'), 'utf8');
   assert.match(ui, /action: 'letterTemplateGet'/);
   assert.match(ui, /action: 'letterTemplateSave'/);

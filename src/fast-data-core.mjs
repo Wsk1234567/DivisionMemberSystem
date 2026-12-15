@@ -11,9 +11,10 @@ const driveCheckedStatuses = new Set(['Ready', 'Submitted', 'Approved']);
 const dutyActions = new Set(['dutyBootstrap', 'dutyReportBundle', 'dutyImportPreview', 'dutyRecordSave', 'dutyRecordRemove', 'dutyPreviousSave', 'dutyPreviousRemove']);
 const dutyWrites = new Set(['dutyRecordSave', 'dutyRecordRemove', 'dutyPreviousSave', 'dutyPreviousRemove']);
 const promoActions = new Set(['promoAppSave', 'promoAppRemove']);
+const letterheadActions = new Set(['letterheadSave']);
 export function isFastDataAction(request) {
   if (request.action === 'serviceTransition' && driveCheckedStatuses.has(String(request.status))) return false;
-  return ['bootstrap', 'portalLogin', 'liveProbe', 'liveSnapshot', 'attendance', 'serviceList', 'serviceSummary', ...serviceWrites, ...dutyActions, ...promoActions].includes(request.action)
+  return ['bootstrap', 'portalLogin', 'liveProbe', 'liveSnapshot', 'attendance', 'serviceList', 'serviceSummary', ...serviceWrites, ...dutyActions, ...promoActions, ...letterheadActions].includes(request.action)
     || (request.action === 'save' && ordinaryTables.has(request.table));
 }
 export function createFastDataCore({ domain, store, verify, hash, now, uuid }) {
@@ -50,6 +51,7 @@ export function createFastDataCore({ domain, store, verify, hash, now, uuid }) {
     if (['serviceList', 'serviceSummary', ...serviceWrites].includes(request.action) && !actor.admin) throw new Error('Access denied. Administrator access is required.');
     if (dutyActions.has(request.action) && !actor.dutyInCharge) throw new Error('Access denied. Duty In Charge access is required.');
     if (promoActions.has(request.action) && !actor.owner) throw new Error('Only the owner can perform this action.');
+    if (letterheadActions.has(request.action) && !actor.admin) throw new Error('Access denied. Administrator access is required.');
     baseline = baseline || await store.load();
     const state = baseline.state;
     const serviceResponse = next => {
@@ -88,6 +90,12 @@ export function createFastDataCore({ domain, store, verify, hash, now, uuid }) {
       const application = request.action === 'promoAppSave' ? domain.promoAppSave(next, request, context) : domain.promoAppRemove(next, request, context);
       await store.save(baseline, next, domain.projectPublic(next), access);
       return { application, applications: next.promoApplications.filter(row => !row.archived), revision: next.revision };
+    }
+    if (letterheadActions.has(request.action)) {
+      const next = domain.copy(state);
+      const letterhead = domain.letterheadSave(next, request, { actor: email, now: now(), uuid });
+      await store.save(baseline, next, domain.projectPublic(next), access);
+      return { letterhead, letterheads: next.letterheads, revision: next.revision };
     }
     if (request.action === 'serviceSummary') return { ...domain.serviceSummary(state), changeKey: 'fast-services.' + state.revision };
     const projection = domain.projectForActor(state, actor);

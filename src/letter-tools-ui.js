@@ -568,5 +568,262 @@
     refreshTemplates();
   }
 
-  root.KPTLetterUI = { renderConsent, renderNco, renderPromotionApp };
+
+  // ---------- Letter Head (Admin + Owner) ----------
+  // One record per year in the system (private). Template = the Owner's Letter head Word
+  // file in the private Google Drive; logos and title lines come from it unchanged.
+
+  const thisYear = () => Number(new Date().toLocaleString('en-CA', { timeZone: 'Asia/Kuala_Lumpur', year: 'numeric' })) || new Date().getFullYear();
+  function downloadAs(bytes, name, type) {
+    const url = URL.createObjectURL(new Blob([bytes], { type }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  }
+  const DOCX_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  const sameContent = (a, b) => JSON.stringify([a.president, a.officer, a.positions]) === JSON.stringify([b.president, b.officer, b.positions]);
+
+  function renderLetterhead(host, ctx) {
+    if (!ctx || !(ctx.owner || ctx.admin)) { host.innerHTML = '<div class="card"><p>Owner or Admin only.</p></div>'; return; }
+    useServer(ctx);
+    const LH = root.KPTLetterhead;
+    let records = (ctx.letterheads || []).slice();
+    let year = Number(ctx.year) || thisYear();
+    let draft = null;          // working copy for `year`
+    let template = null;
+    let message = '';
+    let isError = false;
+    let fit = null;
+    let previewUrl = '';
+    let previewTimer = null;
+    let busy = false;
+    // Browsers without a built-in PDF viewer would download the file each time the preview changes.
+    const inlinePdf = !!(root.navigator && root.navigator.pdfViewerEnabled);
+
+    const record = () => records.find(row => row.year === year) || null;
+    const latestOther = () => records.filter(row => row.year !== year && row.submitted).sort((a, b) => b.year - a.year)[0] || records.filter(row => row.year !== year).sort((a, b) => b.year - a.year)[0] || null;
+    function loadDraft() {
+      const row = record();
+      draft = row ? { year, version: row.version, president: Object.assign({}, row.president), officer: Object.assign({}, row.officer), positions: JSON.parse(JSON.stringify(row.positions || [])) } : null;
+    }
+    const dirty = () => { const row = record(); return !!draft && (!row || !sameContent(draft, row)); };
+
+    function statusHtml() {
+      const row = record();
+      if (!row) return '<span class="pill warn">' + (draft ? 'Not saved yet' : 'Not started') + '</span>';
+      if (row.submitted && sameContent(row, row.submitted)) return '<span class="pill">Submitted ' + escape(String(row.submitted.at || '').slice(0, 10)) + '</span>';
+      if (row.submitted) return '<span class="pill warn">Changes not submitted</span>';
+      return '<span class="pill warn">Draft · not submitted</span>';
+    }
+    function templateHtml() {
+      return '<div class="card letter-template"><strong>Letter Head Word file</strong> ' + templateStatus(template) + pushButton('letterhead', template) +
+        '<p class="hint">' + (template ? 'Logos, title lines and page layout come from this Word file. To change it, choose a new .docx.' : 'Choose your "Letter head" Word file (.docx) once. It is kept in the private Google Drive, so other computers do not need it again.') + '</p>' +
+        '<input type="file" accept=".docx,' + DOCX_TYPE + '" data-letterhead-template></div>';
+    }
+    const headHtml = (role, label) => '<div class="lh-head"><strong>' + escape(label) + '</strong>' +
+      '<label class="field"><span>Position title</span><input type="text" data-head="' + role + '" data-key="title" value="' + escape(draft[role].title) + '"></label>' +
+      '<label class="field"><span>Name</span><input type="text" data-head="' + role + '" data-key="name" value="' + escape(draft[role].name) + '"' + (role === 'president' ? ' placeholder="- Vacant -"' : '') + '></label></div>';
+    const personHtml = (person, pi, i) => '<div class="lh-person" data-person="' + i + '">' +
+      '<label class="field lh-name"><span>Name (with MR. / MS.)</span><input type="text" data-key="name" value="' + escape(person.name) + '" placeholder="MS. FULL NAME"></label>' +
+      '<label class="field lh-email"><span>Email</span><input type="text" data-key="email" value="' + escape(person.email) + '" placeholder="name@gmail.com"></label>' +
+      '<label class="field lh-phone"><span>HP</span><input type="text" data-key="phone" value="' + escape(person.phone) + '" placeholder="012-345 6789"></label>' +
+      '<button type="button" class="button small" data-remove-person="' + pi + ':' + i + '" aria-label="Remove person">Remove</button></div>';
+    const positionHtml = (pos, pi) => '<div class="card lh-position" data-position="' + pi + '">' +
+      '<div class="lh-position-top"><span class="lh-number">' + (pi + 1) + '</span>' +
+      '<label class="field"><span>Committee position</span><input type="text" data-key="title" value="' + escape(pos.title) + '" placeholder="DIVISION ... IN CHARGE"></label>' +
+      '<div class="lh-move"><button type="button" class="button small" data-move="' + pi + ':-1"' + (pi ? '' : ' disabled') + ' title="Move up">▲ Up</button>' +
+      '<button type="button" class="button small" data-move="' + pi + ':1"' + (pi < draft.positions.length - 1 ? '' : ' disabled') + ' title="Move down">▼ Down</button>' +
+      '<button type="button" class="button small danger" data-remove-position="' + pi + '">Delete position</button></div></div>' +
+      (pos.people || []).map((person, i) => personHtml(person, pi, i)).join('') +
+      '<div><button type="button" class="button small" data-add-person="' + pi + '">+ Add person</button></div></div>';
+    function yearOptions() {
+      const years = new Set(records.map(row => row.year).concat([thisYear(), thisYear() + 1, year]));
+      return [...years].sort((a, b) => b - a).map(y => '<option value="' + y + '"' + (y === year ? ' selected' : '') + '>' + y + '</option>').join('');
+    }
+    function startHtml() {
+      const other = latestOther();
+      return '<div class="card"><h3 style="margin:0">' + year + ' Letter Head is not started</h3><p class="hint">Pick how to start. You can change everything after this.</p><div class="toolbar">' +
+        (other ? '<button type="button" class="button primary" data-start="copy">Copy from ' + other.year + '</button>' : '') +
+        (template ? '<button type="button" class="button' + (other ? '' : ' primary') + '" data-start="word">Read names from the Word file</button>' : '') +
+        '<button type="button" class="button" data-start="blank">Start blank</button></div></div>';
+    }
+    function fitHtml() {
+      if (!fit) return '';
+      if (fit.overflow) return '<p class="error">Too many committee lines to fit on the page, even at the smallest text size. Remove some lines.</p>';
+      if (fit.scale < 0.999) return '<p class="hint">The committee column has many lines, so its text is made ' + Math.round(fit.scale * 100) + '% of the normal size to fit.</p>';
+      return '';
+    }
+    function draw() {
+      const row = record();
+      let body = '';
+      if (!draft) body = startHtml();
+      else {
+        body = '<div class="card"><div class="section-heading" style="margin-top:0"><h3 style="margin:0">Top of the page</h3></div><div class="lh-heads">' + headHtml('president', 'Divisional President (middle)') + headHtml('officer', 'Divisional Officer (right)') + '</div>' +
+          '<p class="hint">Logos and the St. John / SMJK Triang title lines stay as in the Word file.</p></div>' +
+          '<div class="section-heading"><h3 style="margin:0">Committee (left column, top to bottom)</h3></div>' +
+          '<p class="hint">Use ▲ Up / ▼ Down to put bigger posts higher. Any field can be left blank.</p>' +
+          draft.positions.map(positionHtml).join('') +
+          '<div><button type="button" class="button" data-add-position>+ Add committee position</button></div><div class="lh-fit">' + fitHtml() + '</div>' +
+          '<div class="card lh-actions"><div class="toolbar">' +
+          '<button type="button" class="button" data-save' + (busy ? ' disabled' : '') + '>Save draft</button>' +
+          '<button type="button" class="button" data-docx' + (template && !busy ? '' : ' disabled') + '>Download Word</button>' +
+          '<button type="button" class="button" data-pdf' + (template && !busy ? '' : ' disabled') + '>Download PDF</button>' +
+          '<button type="button" class="button primary" data-submit' + (busy ? ' disabled' : '') + '>Submit ' + year + ' Letter Head</button></div>' +
+          '<p class="hint">Submit makes this the official ' + year + ' Letter Head and stops the yearly reminder on the home page. If you change it later, press Submit again.</p></div>';
+      }
+      host.innerHTML = '<div class="letter-tool lh-tool">' +
+        '<div class="card"><div class="lh-yearbar"><label class="field"><span>Year</span><select data-year>' + yearOptions() + '</select></label> ' + statusHtml() +
+        (row && row.submitted ? '<small class="muted">Submitted by ' + escape(row.submitted.by || '') + '</small>' : '') + '</div>' + msgHtml(message, isError) + '</div>' +
+        templateHtml() + '<div class="lh-layout"><div class="lh-editor">' + body + '</div>' +
+        (draft ? '<div class="lh-preview card"><strong>Preview</strong>' + (template ? (previewUrl ? (inlinePdf ? '<iframe title="Letter Head preview" src="' + escape(previewUrl) + '#toolbar=0&amp;view=FitH"></iframe>' : '<p class="hint">This browser cannot show the PDF here. Press the button to open it.</p>') + '<a class="button small lh-preview-open" href="' + escape(previewUrl) + '" target="_blank" rel="noopener">Open preview in a new tab</a>' : '<p class="hint">Making the preview…</p>') : '<p class="hint">Choose the Word file above to see the preview.</p>') + '</div>' : '') +
+        '</div></div>';
+      bindTemplate();
+    }
+    function setMessage(text, error) { message = text; isError = !!error; showMessage(host, message, isError); }
+    function bindTemplate() {
+      const input = host.querySelector('[data-letterhead-template]');
+      if (input) input.addEventListener('change', async () => {
+        const file = input.files && input.files[0];
+        if (!file) return;
+        try {
+          const bytes = new Uint8Array(await file.arrayBuffer());
+          await LH.readTemplate(bytes).then(tpl => LH.sidebarRange(tpl.document));
+          setMessage('Saving the Word file…');
+          const warning = await saveTemplate('letterhead', bytes, file.name);
+          await refreshTemplate();
+          if (warning) setMessage(warning, true); else setMessage('Word file saved.');
+        } catch (error) { setMessage(error.message, true); }
+      });
+      const push = host.querySelector('[data-push-template="letterhead"]');
+      if (push) push.addEventListener('click', async () => {
+        try {
+          push.disabled = true;
+          const saved = await dbGet('letterhead');
+          if (!saved || !saved.bytes) throw new Error('No Word file on this device.');
+          const warning = await saveTemplate('letterhead', new Uint8Array(saved.bytes), saved.name || 'Letter head.docx');
+          await refreshTemplate();
+          if (warning) setMessage(warning, true);
+        } catch (error) { push.disabled = false; setMessage(error.message, true); }
+      });
+    }
+    async function refreshTemplate() {
+      try { template = await loadTemplate('letterhead'); } catch (error) { template = null; setMessage(error.message, true); }
+      draw();
+      schedulePreview(0);
+    }
+    function schedulePreview(delay) {
+      clearTimeout(previewTimer);
+      previewTimer = setTimeout(updatePreview, delay == null ? 700 : delay);
+    }
+    async function updatePreview() {
+      if (!draft) return;
+      try {
+        fit = await LH.checkFit(draft);
+        const fitEl = host.querySelector('.lh-fit');
+        if (fitEl) fitEl.innerHTML = fitHtml();
+        if (!template) return;
+        const bytes = await LH.buildPdf(template.bytes, Object.assign({ year }, draft));
+        if (previewUrl) URL.revokeObjectURL(previewUrl);
+        previewUrl = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+        const frame = host.querySelector('.lh-preview iframe');
+        const open = host.querySelector('.lh-preview-open');
+        if (open) open.href = previewUrl;
+        if (frame) frame.src = previewUrl + '#toolbar=0&view=FitH';
+        else draw();
+      } catch (error) { setMessage('Preview failed: ' + error.message, true); }
+    }
+    async function save(submit) {
+      busy = true;
+      draw();
+      try {
+        const data = await ctx.call({ action: 'letterheadSave', submit, letterhead: Object.assign({}, draft, { year, version: record() ? record().version : 0 }) });
+        records = (data && data.letterheads) || records;
+        if (ctx.onLetterheads) ctx.onLetterheads(records);
+        loadDraft();
+        busy = false;
+        message = submit ? year + ' Letter Head submitted. The home page reminder is done for this year.' : 'Draft saved.';
+        isError = false;
+      } catch (error) { busy = false; message = error.message; isError = true; }
+      draw();
+      schedulePreview(0);
+    }
+    function readForm() {
+      host.querySelectorAll('[data-head]').forEach(el => { draft[el.dataset.head][el.dataset.key] = el.value; });
+      host.querySelectorAll('[data-position]').forEach(card => {
+        const pos = draft.positions[+card.dataset.position];
+        const title = card.querySelector('.lh-position-top [data-key="title"]');
+        if (title) pos.title = title.value;
+        card.querySelectorAll('[data-person]').forEach(row => {
+          const person = pos.people[+row.dataset.person];
+          row.querySelectorAll('[data-key]').forEach(el => { person[el.dataset.key] = el.value; });
+        });
+      });
+    }
+
+    host.addEventListener('input', event => {
+      if (!draft || !event.target.dataset.key) return;
+      readForm();
+      schedulePreview();
+    });
+    host.addEventListener('change', event => {
+      const el = event.target;
+      if (!el.hasAttribute('data-year')) return;
+      if (dirty() && !root.confirm('You have changes that are not saved. Switch year anyway?')) { el.value = String(year); return; }
+      year = Number(el.value);
+      loadDraft();
+      message = '';
+      draw();
+      schedulePreview(0);
+    });
+    host.addEventListener('click', async event => {
+      const el = event.target.closest('button');
+      if (!el || !host.contains(el)) return;
+      if (draft) readForm();
+      if (el.dataset.start) {
+        try {
+          if (el.dataset.start === 'copy') draft = LH.copyForYear(latestOther(), year);
+          else if (el.dataset.start === 'word') draft = Object.assign({ year, version: 0 }, await LH.parseTemplate(template.bytes));
+          else draft = LH.blankLetterhead(year);
+          message = el.dataset.start === 'word' ? 'Names read from the Word file. Please check each line, then Save draft.' : 'Started. Remember to Save draft.';
+          isError = false;
+        } catch (error) { message = error.message; isError = true; }
+        draw();
+        schedulePreview(0);
+        return;
+      }
+      if (el.hasAttribute('data-add-position')) { draft.positions.push({ title: '', people: [{ name: '', email: '', phone: '' }] }); draw(); const cards = host.querySelectorAll('.lh-position [data-key="title"]'); if (cards.length) cards[cards.length - 1].focus(); schedulePreview(); return; }
+      if (el.dataset.move) { const [i, d] = el.dataset.move.split(':').map(Number); draft.positions = LH.movePosition(draft.positions, i, d); draw(); schedulePreview(); return; }
+      if (el.dataset.removePosition) {
+        const pos = draft.positions[+el.dataset.removePosition];
+        if (!root.confirm('Delete the position "' + (pos.title || 'untitled') + '" and its people?')) return;
+        draft.positions.splice(+el.dataset.removePosition, 1); draw(); schedulePreview(); return;
+      }
+      if (el.dataset.addPerson) { draft.positions[+el.dataset.addPerson].people.push({ name: '', email: '', phone: '' }); draw(); return; }
+      if (el.dataset.removePerson) { const [pi, i] = el.dataset.removePerson.split(':').map(Number); draft.positions[pi].people.splice(i, 1); draw(); schedulePreview(); return; }
+      if (el.hasAttribute('data-save')) return save(false);
+      if (el.hasAttribute('data-submit')) {
+        if (!root.confirm('Submit this as the official ' + year + ' Letter Head?')) return;
+        return save(true);
+      }
+      if (el.hasAttribute('data-docx') || el.hasAttribute('data-pdf')) {
+        try {
+          el.disabled = true;
+          const data = Object.assign({ year }, draft);
+          if (el.hasAttribute('data-docx')) downloadAs(await LH.buildDocx(template.bytes, data), LH.fileName(year, 'docx'), DOCX_TYPE);
+          else downloadAs(await LH.buildPdf(template.bytes, data), LH.fileName(year, 'pdf'), 'application/pdf');
+          setMessage(dirty() ? 'Downloaded. These changes are not saved yet: press Save draft or Submit.' : 'Downloaded.', dirty());
+        } catch (error) { setMessage(error.message, true); }
+        el.disabled = false;
+      }
+    });
+    loadDraft();
+    draw();
+    refreshTemplate();
+  }
+
+  root.KPTLetterUI = { renderConsent, renderNco, renderPromotionApp, renderLetterhead };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

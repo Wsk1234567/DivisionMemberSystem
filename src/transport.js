@@ -285,7 +285,7 @@
   const fastActions = ['bootstrap', 'liveProbe', 'liveSnapshot', 'attendance', 'serviceList', 'serviceSummary',
     'serviceSave', 'serviceSaveBatch', 'serviceTransition', 'serviceRemoveAttachment', 'serviceAward',
     'dutyBootstrap', 'dutyReportBundle', 'dutyImportPreview', 'dutyRecordSave', 'dutyRecordRemove', 'dutyPreviousSave', 'dutyPreviousRemove',
-    'promoAppSave', 'promoAppRemove'];
+    'promoAppSave', 'promoAppRemove', 'letterheadSave'];
   function isFastRequest(request) {
     if (request.action === 'serviceTransition' && ['Ready', 'Submitted', 'Approved'].includes(String(request.status))) return false;
     return fastActions.includes(request.action)
