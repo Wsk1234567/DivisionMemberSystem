@@ -9,16 +9,43 @@ const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright')
 // New UI (2026-12-18): on a phone the menu is a sheet behind the bottom bar's More button,
 // and less used pages sit in the collapsed "More tools" group. Open both before clicking.
 async function revealNav(page, selector) {
-  const more = page.locator('#tabbar [data-tab-more]');
-  if (await more.isVisible().catch(() => false) && !(await page.evaluate(() => document.body.classList.contains('nav-sheet-open')))) await more.click();
-  const target = page.locator(selector).first();
-  const group = target.locator('xpath=ancestor::*[contains(concat(" ",normalize-space(@class)," ")," nav-group ")]');
-  if (await group.count()) {
-    const toggle = group.locator('.nav-group-toggle');
-    if (await toggle.count() && await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+  // New UI V2 (2026-12-18): less-used pages live on the "More tools" page and the
+  // application pages under "Applications"; on a phone the menu sits behind the bottom bar.
+  await page.waitForFunction(() => document.querySelector('#navigation button'), null, { timeout: 30000 });
+  const phone = await page.locator('#tabbar').isVisible().catch(() => false);
+  const openSheet = async () => {
+    if (await page.evaluate(() => document.body.classList.contains('nav-sheet-open'))) return;
+    const old = page.locator('#tabbar [data-tab-more]');
+    if (await old.count()) await old.click();
+    else { await page.locator('#tabbar [data-tab="More"]').click(); await page.locator('#content [data-open-sheet]').click(); }
+    await page.waitForTimeout(300);
+  };
+  const key = (selector.match(/data-nav="([^"]+)"/) || [])[1];
+  if (key) {
+    const direct = page.locator('#navigation [data-nav="' + key + '"]').first();
+    if (await direct.count()) {
+      if (phone) {
+        const tab = page.locator('#tabbar [data-tab="' + key + '"]');
+        if (await tab.count()) return tab.first();
+        await openSheet();
+      }
+      return direct;
+    }
+    const parent = page.locator('#navigation [data-nav-children~="' + key + '"]').first();
+    if (await parent.count()) {
+      const parentKey = await parent.getAttribute('data-nav');
+      const tab = page.locator('#tabbar [data-tab="' + parentKey + '"]');
+      if (phone && await tab.count()) await tab.first().click();
+      else { if (phone) await openSheet(); await parent.click(); }
+      await page.waitForTimeout(300);
+      const inner = page.locator('#content [data-action="navigate"][data-id="' + key + '"]').first();
+      if (await inner.count()) return inner;
+      return phone && await tab.count() ? tab.first() : parent;
+    }
   }
-  await page.waitForTimeout(250);
-  return target;
+  if (phone) await openSheet();
+  await page.waitForTimeout(150);
+  return page.locator(selector).first();
 }
 
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_EXECUTABLE });

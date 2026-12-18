@@ -147,7 +147,9 @@ test('Admin workspace shows Letter Head; consent / NCO / Cadet Leader tools are 
   const admin = fs.readFileSync(path.join(__dirname, '..', 'src', 'admin.js'), 'utf8');
   assert.match(admin, /if \(user && user\.owner && mode === 'owner'\) return base\.concat\(\[letterHeadTool\], ownerTools\);/);
   assert.match(admin, /if \(user && \(user\.admin \|\| user\.owner\) && \(mode === 'admin' \|\| !nav\[mode\]\)\) return base\.concat\(\[letterHeadTool\]\);/);
-  assert.match(admin, /\['更多工具', 'More tools', \['Exams', 'Awards', 'Finance', 'LetterHead',/);
+  // V2 menu: Letter Head is a tile on the More tools page (every page not on top / under Applications).
+  assert.match(admin, /LetterHead: \['Yearly letter head', '每年的信头'\]/);
+  assert.match(admin, /const more = allowed\.filter\(key => !top\.includes\(key\) && !apps\.includes\(key\)/);
   const transport = fs.readFileSync(path.join(__dirname, '..', 'src', 'transport.js'), 'utf8');
   const core = fs.readFileSync(path.join(__dirname, '..', 'src', 'fast-data-core.mjs'), 'utf8');
   const code = fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'admin', 'Code.gs'), 'utf8');

@@ -20,6 +20,24 @@
   const navLabel = key => t('nav.' + key);
   const MAIN_NAV = ['Members', 'Activities', 'DutyRecord', 'Documents'];
   const TAB_PREFS = ['Overview', 'Portal', 'Members', 'Activities', 'DutyRecord', 'Documents', 'Service', 'Promotion', 'Finance', 'Owner', 'Settings'];
+  const APP_KEYS = ['Service', 'SpecialServiceShield', 'Promotion'];
+  let lastAppView = '';
+  const usesV2Nav = () => (workspaceMode === 'admin' || workspaceMode === 'owner') && !!(user && (user.admin || user.owner));
+  // Which pages sit on top, under Applications, and on the More tools page.
+  const navPlan = () => {
+    const allowed = workspaceNav(workspaceMode).map(([key]) => key);
+    const top = ['Overview'].concat(workspaceMode === 'owner' ? [] : MAIN_NAV).filter(key => allowed.includes(key));
+    const apps = APP_KEYS.filter(key => allowed.includes(key));
+    const more = allowed.filter(key => !top.includes(key) && !apps.includes(key) && key !== 'Duty' && key !== 'Portal');
+    return { top, apps, more };
+  };
+  const activeNavKey = () => {
+    const key = view === 'Duty' ? 'DutyRecord' : view;
+    if (!usesV2Nav()) return key;
+    if (APP_KEYS.includes(key)) return 'Apps';
+    if (key === 'More' || navPlan().more.includes(key)) return 'More';
+    return key;
+  };
   const workspaceNav = mode => {
     if (mode === 'portal') return nav.portal;
     if (mode === 'oc') {
@@ -932,35 +950,19 @@
       const text = key === 'Documents' && openDocPackageId ? t('nav.AllActivities') : navLabel(key);
       return '<button type="button" data-nav="' + key + '">' + iconFor(key) + escape(text) + '</button>';
     };
-    const groups = workspaceMode === 'owner' ? [
-      ['申请', 'Applications', ['Promotion', 'Service', 'SpecialServiceShield']],
-      ['工具', 'Tools', ['LetterHead', 'ConsentLetter', 'NcoLetter', 'CadetLeaderApp']],
-      ['系统', 'System', ['Owner', 'Settings']]
-    ] : [
-      ['申请', 'Applications', ['Promotion', 'Service', 'SpecialServiceShield']],
-      ['更多工具', 'More tools', ['Exams', 'Awards', 'Finance', 'LetterHead', 'Owner', 'Data', 'Import', 'Phase', 'Setup', 'Trash', 'Settings']]
-    ];
-    // New UI (2026-12-18): the everyday pages sit at the top; everything else is one tap away.
-    let html = ['Overview', 'Portal'].concat(workspaceMode === 'owner' ? [] : MAIN_NAV).filter(key => allowed.has(key)).map(navButton).join('');
-    // Small workspaces (Treasurer, Duty Record, Home) list their few pages without group headings.
-    if (workspaceMode !== 'admin' && workspaceMode !== 'owner') {
+    // New UI V2 (2026-12-18): Admin / Owner see a short menu — Home, the everyday pages,
+    // one "Applications" entry and one "More tools" page. Other workspaces keep a flat list.
+    let html;
+    if (usesV2Nav()) {
+      const plan = navPlan();
+      html = plan.top.map(navButton).join('');
+      if (plan.apps.length) html += '<button type="button" data-nav="Apps" data-nav-children="' + plan.apps.join(' ') + '">' + iconFor('Service') + escape(navLabel('Apps')) + '<span id="service-group-badge" class="hub-badge" hidden></span></button>';
+      if (plan.more.length) html += '<button type="button" data-nav="More" data-nav-children="' + plan.more.join(' ') + '">' + iconFor('More') + escape(navLabel('More')) + '</button>';
+    } else {
+      html = ['Overview', 'Portal'].concat(MAIN_NAV).filter(key => allowed.has(key)).map(navButton).join('');
       const listed = new Set(html.match(/data-nav="([^"]+)"/g) || []);
       html += [...allowed].filter(key => !listed.has('data-nav="' + key + '"')).map(navButton).join('');
-      groups.length = 0;
     }
-    groups.forEach(([zh, en, keys]) => {
-      const links = keys.filter(key => allowed.has(key)).map(navButton).join('');
-      if (!links) return;
-      const label = escape(lang === 'zh' ? zh : en);
-      const badge = allowed.has('Service') && keys.includes('Service') ? '<span id="service-group-badge" class="hub-badge" hidden></span>' : '';
-      if (workspaceMode === 'admin') {
-        const id = 'nav-section-' + keys[0];
-        const expanded = navGroups[id] ?? (id !== 'nav-section-Exams');
-        html += '<div class="nav-group"><button type="button" class="nav-group-toggle" aria-expanded="' + expanded + '" aria-controls="' + id + '">' + label + badge + '</button><div class="nav-group-links" id="' + id + '">' + links + '</div></div>';
-        return;
-      }
-      html += '<div class="nav-group" role="group" aria-label="' + label + '"><span class="nav-group-title" aria-hidden="true">' + label + badge + '</span>' + links + '</div>';
-    });
     if (ocMode && state && state.DocPackages) {
       const packages = ocPackages();
       if (packages.length) {
@@ -978,18 +980,61 @@
       element.classList.toggle('active', !!openDocPackageId && element.dataset.package === openDocPackageId);
     });
   }
+  // Applications: one menu entry, with a switch between the application types at the top.
+  function appSwitcher() {
+    if (!usesV2Nav()) return '';
+    const apps = navPlan().apps;
+    if (apps.length < 2) return '';
+    return '<div class="app-switch" role="tablist" aria-label="' + escape(navLabel('Apps')) + '">' + apps.map(key => '<button type="button" role="tab" class="chip' + (key === view ? ' active' : '') + '" aria-selected="' + (key === view) + '" data-action="navigate" data-id="' + key + '">' + escape(navLabel(key)) + '</button>').join('') + '</div>';
+  }
+  // More tools: every less-used page as a tile. On a phone it also lists the pages
+  // that are not on the bottom bar, and opens the full menu (workspace, language, account).
+  const TOOL_NOTES = {
+    Activities: ['Record who came to DIM, Inspection and exams', '记录 DIM、Inspection、考试出席'],
+    Documents: ['Activity packages and documents', '活动文件和审批'],
+    Exams: ['Exam results and certificates', '考试成绩和证书'],
+    Awards: ['Awards already given', '已颁发的奖项'],
+    Finance: ['Activity income and expenses', '活动收支'],
+    LetterHead: ['Yearly letter head', '每年的信头'],
+    ConsentLetter: ['Parent consent letters', '家长同意书'],
+    NcoLetter: ['NCO letters', 'NCO 信'],
+    CadetLeaderApp: ['Cadet Leader Application forms', 'Cadet Leader 申请表'],
+    Data: ['Efficient list and full export', 'Efficient 名单和完整汇出'],
+    Import: ['Bring in or export Excel', 'Excel 导入 / 导出'],
+    Phase: ['System setup steps', '系统阶段'],
+    Setup: ['Exam, award and form options', '考试、奖项、选项设定'],
+    Trash: ['Restore deleted records', '找回删除的资料'],
+    Owner: ['Who can use the system', '谁可以用系统'],
+    Settings: ['Backups and settings', '备份和设定']
+  };
+  function moreToolsView() {
+    const plan = navPlan();
+    const tile = key => '<button type="button" class="tool-tile" data-action="navigate" data-id="' + key + '"><span class="tool-icon">' + iconFor(key) + '</span><span class="tool-text"><strong>' + escape(navLabel(key)) + '</strong><small>' + escape(langLabel.apply(null, TOOL_NOTES[key] || ['', ''])) + '</small></span></button>';
+    const phoneOnly = plan.top.filter(key => !['Overview', 'Members', 'DutyRecord'].includes(key));
+    return (phoneOnly.length ? '<section class="tool-section phone-only"><h2>' + escape(langLabel('Pages', '页面')) + '</h2><div class="tool-grid">' + phoneOnly.map(tile).join('') + '</div></section>' : '')
+      + '<section class="tool-section"><h2>' + escape(langLabel('Tools', '工具')) + '</h2><div class="tool-grid">' + plan.more.map(tile).join('') + '</div></section>'
+      + '<section class="tool-section phone-only"><button type="button" class="button wide" data-open-sheet>' + escape(langLabel('Workspace, language & account', '工作区、语言和账号')) + '</button></section>';
+  }
   // Phone: a fixed bottom bar with the 4 most used pages + More (opens the full menu as a sheet).
   function renderTabbar(allowed, lang) {
     const bar = byId('tabbar');
     if (!bar) return;
-    const keys = TAB_PREFS.filter(key => allowed.has(key)).slice(0, 4);
+    const v2 = usesV2Nav();
+    let keys = TAB_PREFS.filter(key => allowed.has(key)).slice(0, 4);
+    if (v2) {
+      const plan = navPlan();
+      keys = ['Overview', 'Members'].filter(key => plan.top.includes(key)).concat(plan.apps.length ? ['Apps'] : [], plan.top.includes('DutyRecord') ? ['DutyRecord'] : []);
+      if (keys.length < 2) keys = keys.concat(plan.more.slice(0, 2 - keys.length));
+    }
     const label = key => {
-      const short = { Activities: ['Attendance', '出席'], DutyRecord: ['Duty', 'Duty'], Documents: ['Activity', '活动'], Service: ['Service', 'Service'], SpecialServiceShield: ['SSS', 'SSS'], Finance: ['Finance', '财务'], Settings: ['Settings', '设置'], Owner: ['Access', '权限'], Promotion: ['NCO', 'NCO'] }[key];
+      const short = { Overview: ['Home', '首页'], Apps: ['Apps', '申请'], Activities: ['Attendance', '出席'], DutyRecord: ['Duty', 'Duty'], Documents: ['Activity', '活动'], Service: ['Service', 'Service'], SpecialServiceShield: ['SSS', 'SSS'], Finance: ['Finance', '财务'], Settings: ['Settings', '设置'], Owner: ['Access', '权限'], Promotion: ['NCO', 'NCO'] }[key];
       return short ? (lang === 'zh' ? short[1] : short[0]) : navLabel(key);
     };
-    const navView = view === 'Duty' ? 'DutyRecord' : view;
-    bar.innerHTML = keys.map(key => '<button type="button" data-tab="' + key + '"' + (key === navView ? ' class="active" aria-current="page"' : '') + '>' + iconFor(key) + '<span>' + escape(label(key)) + '</span></button>').join('')
-      + '<button type="button" data-tab-more aria-expanded="' + (document.body.classList.contains('nav-sheet-open') ? 'true' : 'false') + '">' + iconFor('More') + '<span>' + escape(lang === 'zh' ? '更多' : 'More') + '</span></button>';
+    const navView = activeNavKey();
+    const more = v2
+      ? '<button type="button" data-tab="More"' + (navView === 'More' ? ' class="active" aria-current="page"' : '') + '>' + iconFor('More') + '<span>' + escape(lang === 'zh' ? '更多' : 'More') + '</span></button>'
+      : '<button type="button" data-tab-more aria-expanded="' + (document.body.classList.contains('nav-sheet-open') ? 'true' : 'false') + '">' + iconFor('More') + '<span>' + escape(lang === 'zh' ? '更多' : 'More') + '</span></button>';
+    bar.innerHTML = keys.map(key => '<button type="button" data-tab="' + key + '"' + (key === navView ? ' class="active" aria-current="page"' : '') + '>' + iconFor(key === 'Apps' ? 'Service' : key) + '<span>' + escape(label(key)) + '</span></button>').join('') + more;
     bar.hidden = !keys.length;
   }
   function setNavSheet(open) {
@@ -1096,14 +1141,36 @@
     if (workspaceMode === 'treasurer') return treasurerOverview();
     const members = annualMembers();
     const summaries = members.map(member => KPT.summary(state, member.id, year()));
-    const metrics = [['Members on record', state.Members.length, 'Current & former members'], ['Active members', members.filter(row => row.annualStatus === 'Active').length, 'For the selected reporting year'], ['Efficient', summaries.filter(row => row.efficient === 'Efficient').length, 'All four conditions met'], ['Duty awaiting entry', summaries.filter(row => row.hours === null).length, 'Annual hours not yet recorded']];
     const activities = state.Activities.filter(row => !row.archived && Number(row.date.slice(0, 4)) === year()).sort((first, second) => second.date.localeCompare(first.date)).slice(0, 5);
     const packages = ocPackages();
     const packageCard = packages.length ? '<section class="card" style="margin-top:24px"><div class="section-heading" style="margin-top:0"><h2>Annual Activity</h2>' + button('Open', 'navigate', 'Documents') + '</div><div class="activity-line-wrap">' + packages.map(pkg => {
       const progress = docProgress(pkg);
       return '<div class="activity-line"><div><strong>' + escape(pkg.activityType + ' (' + pkg.year + ')') + '</strong><small>' + escape((pkg.eventDate || 'Date TBC') + ' · ' + (progress.total ? progress.approved + '/' + progress.total + ' approved' : pkg.status)) + '</small></div>' + button('Open', 'docOpen', pkg.id) + '</div>';
     }).join('') + '</div></section>' : '';
-    return todoHtml() + '<div class="metrics">' + metrics.map(([label, value, caption]) => '<div class="metric"><div class="label">' + label + '</div><div class="value">' + value + '</div><small>' + caption + '</small></div>').join('') + '</div><div class="grid-two"><section class="card"><div class="section-heading" style="margin-top:0"><h2>Recent activities</h2>' + button('Manage', 'navigate', 'Activities') + '</div>' + (activities.length ? activities.map(row => '<div class="activity-line"><div><strong>' + escape(row.name) + '</strong><small>' + escape(row.date + ' · ' + row.tags.join(' / ')) + '</small></div>' + button('Attendance', 'attendance', row.id) + '</div>').join('') : '<p class="muted">No activities recorded for this year.</p>') + '</section><section class="card"><div class="section-heading" style="margin-top:0"><h2>Efficient ' + year() + '</h2>' + button('See list', 'navigate', 'Data') + '</div><div class="eff-counts">' + [['Efficient', 'Efficient'], ['Pending', 'Pending'], ['Not efficient', 'Fail']].map(([label, tone]) => '<div class="eff-count"><span class="pill ' + tone + '">' + label + '</span><strong>' + summaries.filter(row => row.efficient === label).length + '</strong></div>').join('') + '</div><details class="rule-details"><summary>' + escape(langLabel('Rules', '条件')) + '</summary><p class="muted">All conditions must be met within ' + year() + '.</p><ul class="rule-list"><li><span>Duty service</span><strong>≥ 60 hours</strong></li><li><span>DIM participation</span><strong>≥ 12 activities</strong></li><li><span>Inspection</span><strong>Participated</strong></li><li><span>Examination</span><strong>Participated</strong></li></ul><p class="inline-help">Pass or Fail both count as participation. Absent does not. Pending results count only when participation is confirmed.</p></details></section></div>' + packageCard + '<section class="card" style="margin-top:24px"><h2>Recent changes</h2>' + table(['When', 'Administrator', 'Change'], (state.audit || []).slice(-5).reverse().map(row => [escape(new Date(row.at).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' })), escape(row.actor), escape(row.action)])) + '</section>';
+    return todoHtml() + '<div class="grid-two home-more"><section class="card"><div class="section-heading" style="margin-top:0"><h2>' + escape(langLabel('Recent activities', '最近的活动')) + '</h2>' + button('Manage', 'navigate', 'Activities') + '</div>' + (activities.length ? activities.map(row => '<div class="activity-line"><div><strong>' + escape(row.name) + '</strong><small>' + escape(row.date + ' · ' + row.tags.join(' / ')) + '</small></div>' + button('Attendance', 'attendance', row.id) + '</div>').join('') : '<p class="muted">No activities recorded for this year.</p>') + '</section>' + (packageCard ? packageCard.replace('style="margin-top:24px"', '') : '<section class="card"><h2>' + escape(langLabel('Recent changes', '最近的修改')) + '</h2>' + recentChanges() + '</section>') + '</div>' + (packageCard ? '<section class="card" style="margin-top:24px"><h2>' + escape(langLabel('Recent changes', '最近的修改')) + '</h2>' + recentChanges() + '</section>' : '');
+  }
+  function recentChanges() {
+    return table(['When', 'Administrator', 'Change'], (state.audit || []).slice(-5).reverse().map(row => [escape(new Date(row.at).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' })), escape(row.actor), escape(row.action)]));
+  }
+  // Home numbers (V2): Efficient ring, active members, last DIM.
+  function homeStats() {
+    const members = annualMembers();
+    const summaries = members.map(member => KPT.summary(state, member.id, year()));
+    const count = label => summaries.filter(row => row.efficient === label).length;
+    const efficient = count('Efficient');
+    const pending = count('Pending');
+    const total = members.length || 1;
+    const r = 52;
+    const length = 2 * Math.PI * r;
+    const done = Math.round(length * Math.min(1, efficient / total) * 100) / 100;
+    const ring = '<svg class="eff-ring" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="' + r + '" fill="none" stroke="#ece6df" stroke-width="12"/><circle cx="60" cy="60" r="' + r + '" fill="none" stroke="#1f9d64" stroke-width="12" stroke-linecap="round" stroke-dasharray="' + done + ' ' + length.toFixed(2) + '" transform="rotate(-90 60 60)"/></svg>';
+    const effCard = '<section class="card stat-card eff-card"><div class="eff-ring-wrap">' + ring + '<div class="eff-ring-text"><strong>' + efficient + '</strong><span>Efficient</span></div></div><div class="eff-card-text"><small>' + year() + ' Efficient</small><strong>' + escape(langLabel(efficient + ' of ' + members.length, members.length + ' 人里 ' + efficient + ' 人')) + '</strong><div class="pill-row">' + (pending ? '<span class="pill Pending">' + escape(langLabel(pending + ' pending', pending + ' 人资料不齐')) + '</span>' : '') + '<span class="pill">' + escape(langLabel(count('Not efficient') + ' not yet', count('Not efficient') + ' 人未达到')) + '</span></div>' + button(langLabel('See list', '看名单'), 'navigate', 'Data') + '<details class="rule-details"><summary>' + escape(langLabel('Rules', '条件')) + '</summary><ul class="rule-list"><li><span>Duty service</span><strong>≥ 60 hours</strong></li><li><span>DIM participation</span><strong>≥ 12 activities</strong></li><li><span>Inspection</span><strong>Participated</strong></li><li><span>Examination</span><strong>Participated</strong></li></ul><p class="inline-help">Pass or Fail both count as participation. Absent does not. Pending results count only when participation is confirmed.</p></details></div></section>';
+    const active = members.filter(row => row.annualStatus === 'Active').length;
+    const todayText = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' });
+    const lastDim = (state.Activities || []).filter(row => !row.archived && row.date <= todayText && (row.tags || []).includes('DIM')).sort((first, second) => second.date.localeCompare(first.date))[0];
+    const present = lastDim ? (state.Attendance || []).filter(row => row.activityId === lastDim.id && row.present).length : 0;
+    const stat = (label, value, caption) => '<section class="card stat-card"><small>' + escape(label) + '</small><strong class="stat-value">' + escape(value) + '</strong><span class="muted">' + escape(caption) + '</span></section>';
+    return '<div class="home-stats">' + effCard + stat(langLabel('Active members', '活跃会员'), active, langLabel('of ' + state.Members.length + ' on record', '共 ' + state.Members.length + ' 人在名单')) + stat(langLabel('Last DIM', '上一次 DIM'), lastDim ? present : '—', lastDim ? langLabel('present · ' + lastDim.date, '人出席 · ' + lastDim.date) : langLabel('No DIM yet this year', '今年还没有 DIM')) + '</div>';
   }
   // Home "To do" (new UI 2026-12-18): what needs someone today, most important first.
   // Only reads data already loaded on the page; it adds no new requests.
@@ -1127,22 +1194,41 @@
     return tasks;
   }
   function todoHtml() {
-    if (!user || !(user.admin || user.owner) || workspaceMode !== 'admin') return '<div id="todo-host"></div>';
+    if (!user || !(user.admin || user.owner) || workspaceMode !== 'admin') return '<div id="todo-host">' + homeStats() + '</div>';
     const tasks = todoTasks();
     const taskButton = (task, extra) => '<button class="button' + (extra || '') + '" type="button" data-action="' + task.action + '" data-id="' + escape(task.id) + '" data-table="">' + escape(task.label) + '</button>';
-    if (!tasks.length) return '<div id="todo-host"><section class="todo-hero done"><div><div class="todo-kicker">' + escape(langLabel('To do', '待办')) + '</div><h2>' + escape(langLabel('All caught up', '全部处理好了')) + '</h2><p>' + escape(langLabel('Nothing needs you right now.', '现在没有要你处理的事。')) + '</p></div></section></div>';
+    const hour = Number(new Date().toLocaleString('en-GB', { timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', hour12: false }));
+    const me = window.TCCD_BRAND && user ? '<img class="hero-avatar" src="' + window.TCCD_BRAND.avatarFor(user.email) + '" alt="">' : '';
+    const greeting = hour < 12 ? langLabel('Good morning', '早安') : hour < 18 ? langLabel('Good afternoon', '下午好') : langLabel('Good evening', '晚上好');
+    if (!tasks.length) return '<div id="todo-host"><section class="todo-hero done"><div><div class="todo-kicker">' + me + escape(greeting) + '</div><h2>' + escape(langLabel('All caught up', '全部处理好了')) + '</h2><p>' + escape(langLabel('Nothing needs you right now.', '现在没有要你处理的事。')) + '</p></div></section>' + homeStats() + '</div>';
     const [first, ...rest] = tasks;
-    const hero = '<section class="todo-hero"><div><div class="todo-kicker">' + escape(langLabel('Most important now', '现在最重要')) + '</div><h2>' + escape(first.title) + '</h2><p>' + escape(first.meta) + '</p>' + taskButton(first, ' todo-cta') + '</div><div class="todo-count" aria-label="' + escape(tasks.length + ' to do') + '"><strong>' + tasks.length + '</strong><span>' + escape(langLabel('to do', '件待办')) + '</span></div></section>';
+    const hero = '<section class="todo-hero"><div><div class="todo-kicker">' + me + escape(greeting + ' · ' + langLabel('most important now', '现在最重要')) + '</div><h2>' + escape(first.title) + '</h2><p>' + escape(first.meta) + '</p>' + taskButton(first, ' todo-cta') + '</div><div class="todo-count" aria-label="' + escape(tasks.length + ' to do') + '"><strong>' + tasks.length + '</strong><span>' + escape(langLabel('to do', '件待办')) + '</span></div></section>';
     const list = rest.length ? '<section class="todo-list"><h2>' + escape(langLabel('Then do these', '接着做')) + '</h2><div class="todo-grid">' + rest.map(task => '<div class="todo-item"><span class="todo-icon ' + task.tone + '">' + iconFor(task.icon) + '</span><div class="todo-text"><strong>' + escape(task.title) + '</strong><small>' + escape(task.meta) + '</small></div>' + taskButton(task, ' small') + '</div>').join('') + '</div></section>' : '';
-    return '<div id="todo-host">' + hero + list + '</div>';
+    return '<div id="todo-host">' + hero + homeStats() + list + '</div>';
   }
   function phaseView() {
     const controls = user.owner ? '<div class="phase-owner"><div><strong>Owner control</strong><small>选择目前正在进行的阶段。这个选择不会自动改变，也不会跟着资料备份恢复。</small></div><div class="phase-buttons">' + phases.map((phase, index) => '<button class="button small' + (currentPhase === index + 1 ? ' primary' : '') + '" type="button" data-action="setPhase" data-id="' + (index + 1) + '">Phase ' + (index + 1) + '</button>').join('') + '</div></div>' : '<div class="message warning">目前是 Phase ' + currentPhase + '。只有 Owner 可以更改 Current Phase；Secretary 可以查看所有说明。</div>';
     return '<p class="page-intro">这页把整个系统分成 6 个容易跟着做的阶段。一次完成一个阶段，不需要一开始就把所有资料填满。</p>' + controls + '<div class="phase-grid">' + phases.map((phase, index) => { const number = index + 1; const status = number < currentPhase ? 'Completed' : number === currentPhase ? 'Current' : 'Upcoming'; return '<section class="phase-card ' + status.toLowerCase() + '"><div class="phase-card-top"><span class="phase-number">Phase ' + number + '</span>' + pill(status) + '</div><h2>' + escape(phase.title) + '</h2><p>' + escape(phase.goal) + '</p><div class="phase-owner-label"><span>负责人</span><strong>' + escape(phase.owner) + '</strong></div><ol>' + phase.steps.map(step => '<li>' + escape(step) + '</li>').join('') + '</ol></section>'; }).join('') + '</div>';
   }
+  let memberScope = 'all';
+  const initials = name => String(name || '?').trim().split(/\s+/).filter(Boolean).slice(0, 2).map(word => word[0]).join('').toUpperCase() || '?';
+  const avatarTone = id => ['rose', 'blue', 'green', 'amber', 'violet'][String(id || '').split('').reduce((total, char) => total + char.charCodeAt(0), 0) % 5];
+  // Member status shown on cards: this year's Efficient result for active members.
+  function memberBadge(member) {
+    if (member.status !== 'Active') return '<span class="pill muted-pill">' + escape(member.status) + '</span>';
+    const result = KPT.summary(state, member.id, year()).efficient;
+    if (result === 'Efficient') return '<span class="pill Efficient">Efficient</span>';
+    if (result === 'Pending') return '<span class="pill Pending">Pending</span>';
+    return '<span class="pill Fail">' + escape(langLabel('Not yet', '未达到')) + '</span>';
+  }
   function memberList() {
-    const rows = state.Members.filter(match).sort((first, second) => first.name.localeCompare(second.name));
-    return listHead('Search name, SJAM ID or IC', 'Members', 'Add student') + table(['Name', 'SJAM ID', 'IC · private', 'Tingkatan', 'Status', 'Actions'], paginate(rows).map(row => [escape(row.name) + '<br><small>' + escape(row.id) + '</small>', escape(row.sjamId || 'Not assigned'), escape(maskIc(row.ic)), escape(row.form || '—'), pill(row.status), '<div class="row-tools">' + button('View', 'detail', row.id) + button('Edit', 'edit', row.id, 'Members') + '</div>'])) + pager(rows.length) + (user.owner ? '<p class="hint">IC is partly hidden in lists. Press View to see the full IC. To delete a student, press View, then Delete student at the bottom.</p>' : '<p class="hint">IC is partly hidden in lists. Press View to see the full IC.</p>');
+    const scoped = state.Members.filter(row => memberScope === 'all' || (memberScope === 'active' ? row.status === 'Active' : row.status !== 'Active'));
+    const rows = scoped.filter(match).sort((first, second) => first.name.localeCompare(second.name));
+    const chip = (id, label, count) => '<button type="button" class="chip' + (memberScope === id ? ' active' : '') + '" data-member-scope="' + id + '">' + escape(label) + ' <span>' + count + '</span></button>';
+    const chips = '<div class="chip-row" role="group" aria-label="' + escape(langLabel('Show', '显示')) + '">' + chip('all', langLabel('All', '全部'), state.Members.length) + chip('active', 'Active', state.Members.filter(row => row.status === 'Active').length) + chip('alumni', langLabel('Graduated / left', '已毕业 / 退出'), state.Members.filter(row => row.status !== 'Active').length) + '</div>';
+    const card = row => '<article class="member-card"><button type="button" class="member-main" data-action="detail" data-id="' + escape(row.id) + '"><span class="avatar ' + avatarTone(row.id) + '" aria-hidden="true">' + escape(initials(row.name)) + '</span><span class="member-text"><strong>' + escape(row.name) + '</strong><small>' + escape((row.sjamId || langLabel('No SJAM ID', '没有 SJAM ID')) + ' · ' + (row.form || '—') + ' · IC ' + maskIc(row.ic)) + '</small></span>' + memberBadge(row) + '</button><div class="row-tools">' + button('View', 'detail', row.id) + button('Edit', 'edit', row.id, 'Members') + '</div></article>';
+    const list = rows.length ? '<div class="member-list">' + paginate(rows).map(card).join('') + '</div>' : '<div class="empty-state">' + (window.TCCD_BRAND ? '<img src="' + window.TCCD_BRAND.avatars['sprout'] + '" alt="">' : '') + '<p>' + escape(langLabel('No member matches this search.', '找不到这个会员。')) + '</p></div>';
+    return listHead(langLabel('Search name, SJAM ID or IC', '搜索名字、SJAM ID 或 IC'), 'Members', 'Add student') + chips + list + pager(rows.length) + (user.owner ? '<p class="hint">IC is partly hidden in lists. Press View to see the full IC. To delete a student, press View, then Delete student at the bottom.</p>' : '<p class="hint">IC is partly hidden in lists. Press View to see the full IC.</p>');
   }
   function activityList() {
     const rows = state.Activities.filter(row => Number(row.date.slice(0, 4)) === year() && match(row)).sort((first, second) => second.date.localeCompare(first.date));
@@ -1692,6 +1778,12 @@
       return;
     }
     hubStopPolling();
+    if (usesV2Nav()) {
+      const plan = navPlan();
+      if (view === 'Apps') view = plan.apps.includes(lastAppView) ? lastAppView : (plan.apps[0] || 'Overview');
+      if (view === 'More' && !plan.more.length) view = plan.top[0] || 'Overview';
+      if (APP_KEYS.includes(view)) lastAppView = view;
+    }
     renderNavigation();
     // Admin / Owner sidebar badge polls every 5s while any admin page is visible.
     if (user && (user.admin || user.owner)) serviceStartPolling();
@@ -1700,9 +1792,10 @@
     const modeTitles = workspaceTitles(workspaceMode);
     byId('page-title').innerHTML = escape(navLabel(view) || titles[view] || view);
     byId('mode-switcher-slot').innerHTML = ocShell ? '' : modeSwitcher();
-    const navView = view === 'Duty' ? 'DutyRecord' : view;
-    document.querySelectorAll('[data-nav]').forEach(element => { element.classList.toggle('active', element.dataset.nav === navView); element.setAttribute('aria-current', element.dataset.nav === navView ? 'page' : 'false'); });
+    const navView = activeNavKey();
+    document.querySelectorAll('#navigation [data-nav]').forEach(element => { element.classList.toggle('active', element.dataset.nav === navView); element.setAttribute('aria-current', element.dataset.nav === navView ? 'page' : 'false'); });
     document.querySelectorAll('[data-tab]').forEach(element => { element.classList.toggle('active', element.dataset.tab === navView); if (element.dataset.tab === navView) element.setAttribute('aria-current', 'page'); else element.removeAttribute('aria-current'); });
+    byId('global-search-input').placeholder = langLabel('Find a member…', '找会员…');
     byId('global-search').hidden = view === 'Members' || !(workspaceNav(workspaceMode).some(([key]) => key === 'Members'));
     const views = {
       Overview: overview,
@@ -1728,9 +1821,10 @@
       CadetLeaderApp: () => letterToolView('renderPromotionApp'),
       LetterHead: letterHeadView,
       Settings: settingsView,
-      Portal: portalView
+      Portal: portalView,
+      More: moreToolsView
     };
-    if (!ocShell && !workspaceNav(workspaceMode).some(([key]) => key === view)) {
+    if (!ocShell && !(view === 'More' && usesV2Nav()) && !workspaceNav(workspaceMode).some(([key]) => key === view)) {
       view = workspaceNav(workspaceMode)[0] ? workspaceNav(workspaceMode)[0][0] : 'Documents';
       byId('page-title').textContent = workspaceTitles(workspaceMode)[view] || view;
     }
@@ -1764,7 +1858,7 @@
     const yearField = document.querySelector('.admin-top .field');
     // The reporting year only matters on pages that list one year (U6).
     if (yearField) yearField.hidden = ocShell || workspaceMode === 'treasurer' || !['Overview', 'Activities', 'Exams', 'Duty', 'Data'].includes(view);
-    byId('content').innerHTML = views[view] ? views[view]() : '';
+    byId('content').innerHTML = (APP_KEYS.includes(view) ? appSwitcher() : '') + (views[view] ? views[view]() : '');
     applyFinanceReadOnly();
     byId('sync-notice').hidden = sync.ok;
     byId('sync-notice').innerHTML = sync.ok ? '' : 'Private data is saved. The public directory update is pending and will be retried in the background.' + (user && (user.admin || user.owner) ? ' <button type="button" class="button small" data-action="retrySync">Retry now</button>' : '');
@@ -1865,6 +1959,7 @@
       if (group) navGroups['nav-section-' + group] = true;
     }
     byId('account').textContent = user.email;
+    if (window.TCCD_BRAND && byId('account-avatar')) { byId('account-avatar').src = window.TCCD_BRAND.avatarFor(user.email); byId('account-avatar').hidden = false; }
     byId('role').textContent = roleLabel();
     byId('demo-banner').hidden = !window.KPTTransport.demo;
     const publicUrl = window.KPTTransport.publicUrl || '';
@@ -1937,12 +2032,29 @@
     byId('editor-body').innerHTML = '<p class="muted">' + escape(activity.date + ' · ' + activity.tags.join(' / ')) + '</p><form id="attendance-form" data-id="' + escape(id) + '"><div class="toolbar" style="margin-bottom:16px">' + button('Select all', 'selectAll') + button('Clear all', 'clearAll') + '</div><div class="roster">' + roster.map(member => '<label><input type="checkbox" name="present" value="' + escape(member.id) + '"' + (recorded.some(row => row.memberId === member.id && row.present) ? ' checked' : '') + '><span>' + escape(member.name) + '<br><small>' + escape(member.sjamId || member.id) + '</small></span></label>').join('') + '</div><p class="hint">Unchecked members in this roster are recorded as absent. Historical attendance for other members is retained.</p><div class="dialog-actions"><button class="button" type="button" data-action="close">Cancel</button><button class="button primary" type="submit">Save attendance</button></div></form>';
     byId('editor').showModal();
   }
+  // Profile header (V2): avatar, three numbers, and the award the member can apply for.
+  // The award line is only a recommendation; nothing is awarded automatically.
+  function memberProfileTop(member, summary) {
+    const yearNow = year();
+    const dimTotal = (state.Activities || []).filter(row => !row.archived && Number(String(row.date).slice(0, 4)) === yearNow && (row.tags || []).includes('DIM')).length;
+    const lifetime = Math.round(Number(KPT.memberLifetimeDutyHours(state, member.id) || 0) * 100) / 100;
+    const years = new Set();
+    (state.Duty || []).forEach(row => years.add(Number(row.year)));
+    (state.Enrolments || []).forEach(row => years.add(Number(row.year)));
+    (state.Activities || []).forEach(row => years.add(Number(String(row.date).slice(0, 4))));
+    const efficientYears = [...years].filter(value => value && KPT.summary(state, member.id, value).efficient === 'Efficient').length;
+    const issued = new Set((state.Awards || []).filter(row => row.memberId === member.id).map(row => row.catalogId).filter(Boolean));
+    const can = (state.Catalog || []).filter(row => row.kind === 'Award' && !row.archived && row.eligibilityMetric && !issued.has(row.id) && (row.eligibilityMetric === 'lifetimeDutyHours' ? lifetime : efficientYears) >= row.eligibilityThreshold).sort((first, second) => first.sortOrder - second.sortOrder);
+    const tile = (value, label) => '<div class="profile-stat"><strong>' + escape(value) + '</strong><small>' + escape(label) + '</small></div>';
+    const suggestion = can.length ? '<div class="profile-suggest"><span aria-hidden="true">☆</span><div><strong>' + escape(langLabel('Can apply for ', '可以申请 ') + (can[0].level || can[0].name)) + (can.length > 1 ? ' <small>+' + (can.length - 1) + '</small>' : '') + '</strong><small>' + escape(langLabel('Recommendation only. You still decide.', '系统只是建议，由你决定。')) + '</small></div></div>' : '';
+    return '<div class="profile-head"><span class="avatar big ' + avatarTone(member.id) + '" aria-hidden="true">' + escape(initials(member.name)) + '</span><div><strong>' + escape(member.name) + '</strong><small>' + escape('SJAM ' + (member.sjamId || '—') + ' · ' + (member.form || '—')) + '</small></div>' + memberBadge(member) + '</div><div class="profile-stats">' + tile(summary.hours === null ? '—' : summary.hours + 'h', yearNow + ' Duty') + tile(summary.dim + ' / ' + dimTotal, 'DIM') + tile(lifetime + 'h', langLabel('Lifetime Duty', '总 Duty')) + '</div>' + suggestion;
+  }
   function openDetail(id) {
     const member = state.Members.find(row => row.id === id);
     const summary = KPT.summary(state, id, year());
-    byId('editor-title').textContent = member.name;
+    byId('editor-title').textContent = langLabel('Member profile', '会员资料');
     byId('editor-message').textContent = '';
-    byId('editor-body').innerHTML = '<div class="detail-grid">' + [['Internal ID', member.id], ['SJAM ID', member.sjamId || 'Not assigned'], ['IC · private', member.ic || '—'], ['Race', member.race || '—'], ['Joined', member.joined || '—'], ['Status', member.status]].map(([label, value]) => '<div><small>' + label + '</small><strong>' + escape(value) + '</strong></div>').join('') + '</div><h3>' + year() + ' efficiency · ' + pill(summary.efficient) + '</h3>' + table(['Duty', 'DIM', 'Inspection', 'Examination'], [[summary.hours === null ? 'Pending' : escape(summary.hours) + ' hours', summary.dim, summary.inspection ? 'Participated' : 'Not recorded', summary.exam ? 'Participated' : 'Not recorded']]) + '<h3 style="margin-top:24px">Examination history</h3>' + table(['Date', 'Exam', 'Result', 'Certificate'], state.Exams.filter(row => row.memberId === id && !row.archived).map(row => [escape(row.date), escape(row.type), pill(row.result), escape(row.certificate)])) + '<h3 style="margin-top:24px">Awards</h3>' + table(['Date', 'Award', 'Level'], state.Awards.filter(row => row.memberId === id && !row.archived).map(row => [escape(row.date), escape(row.name), escape(row.level)])) + '<h3 style="margin-top:24px">Attendance history</h3>' + table(['Date', 'Activity', 'Categories', 'Attendance', 'Action'], state.Attendance.filter(row => row.memberId === id).map(row => { const activity = state.Activities.find(item => item.id === row.activityId); return [escape(activity.date), escape(activity.name), escape(activity.tags.join(' / ')), row.present ? 'Present' : 'Absent', deleteButton('Attendance', row.id)]; })) + '<div class="dialog-actions">' + deleteButton('Members', member.id, 'Delete student…') + button('Edit', 'edit', member.id, 'Members') + button('Close', 'close') + '</div>';
+    byId('editor-body').innerHTML = memberProfileTop(member, summary) + '<div class="detail-grid">' + [['Internal ID', member.id], ['SJAM ID', member.sjamId || 'Not assigned'], ['IC · private', member.ic || '—'], ['Race', member.race || '—'], ['Joined', member.joined || '—'], ['Status', member.status]].map(([label, value]) => '<div><small>' + label + '</small><strong>' + escape(value) + '</strong></div>').join('') + '</div><h3>' + year() + ' efficiency · ' + pill(summary.efficient) + '</h3>' + table(['Duty', 'DIM', 'Inspection', 'Examination'], [[summary.hours === null ? 'Pending' : escape(summary.hours) + ' hours', summary.dim, summary.inspection ? 'Participated' : 'Not recorded', summary.exam ? 'Participated' : 'Not recorded']]) + '<h3 style="margin-top:24px">Examination history</h3>' + table(['Date', 'Exam', 'Result', 'Certificate'], state.Exams.filter(row => row.memberId === id && !row.archived).map(row => [escape(row.date), escape(row.type), pill(row.result), escape(row.certificate)])) + '<h3 style="margin-top:24px">Awards</h3>' + table(['Date', 'Award', 'Level'], state.Awards.filter(row => row.memberId === id && !row.archived).map(row => [escape(row.date), escape(row.name), escape(row.level)])) + '<h3 style="margin-top:24px">Attendance history</h3>' + table(['Date', 'Activity', 'Categories', 'Attendance', 'Action'], state.Attendance.filter(row => row.memberId === id).map(row => { const activity = state.Activities.find(item => item.id === row.activityId); return [escape(activity.date), escape(activity.name), escape(activity.tags.join(' / ')), row.present ? 'Present' : 'Absent', deleteButton('Attendance', row.id)]; })) + '<div class="dialog-actions">' + deleteButton('Members', member.id, 'Delete student…') + button('Edit', 'edit', member.id, 'Members') + button('Close', 'close') + '</div>';
     byId('editor').showModal();
   }
   function renderImport() {
@@ -2773,6 +2885,11 @@
     const target = byId('navigation').querySelector('[data-nav="' + tab.dataset.tab + '"]');
     if (target) target.click();
     window.scrollTo(0, 0);
+  });
+  byId('content').addEventListener('click', event => {
+    if (event.target.closest('[data-open-sheet]')) { setNavSheet(true); return; }
+    const scope = event.target.closest('[data-member-scope]');
+    if (scope && !busy) { memberScope = scope.dataset.memberScope; page = 0; render(); }
   });
   byId('nav-backdrop').addEventListener('click', () => setNavSheet(false));
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && document.body.classList.contains('nav-sheet-open')) setNavSheet(false); });
