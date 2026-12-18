@@ -153,7 +153,7 @@ test('Admin workspace shows Letter Head; consent / NCO / Cadet Leader tools are 
   const transport = fs.readFileSync(path.join(__dirname, '..', 'src', 'transport.js'), 'utf8');
   const core = fs.readFileSync(path.join(__dirname, '..', 'src', 'fast-data-core.mjs'), 'utf8');
   const code = fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'admin', 'Code.gs'), 'utf8');
-  assert.match(transport, /'letterheadSave'\]/);
+  assert.match(transport, /'letterheadSave',/);
   assert.match(core, /letterheadActions = new Set\(\['letterheadSave'\]\)/);
   assert.match(code, /request\.action === 'letterheadSave'\) \{\n\s+if \(!actor\.admin\)/);
   // No Word template or committee contacts are bundled into the site.

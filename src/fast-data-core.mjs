@@ -14,9 +14,106 @@ const dutyActions = new Set(['dutyBootstrap', 'dutyReportBundle', 'dutyImportPre
 const dutyWrites = new Set(['dutyRecordSave', 'dutyRecordRemove', 'dutyPreviousSave', 'dutyPreviousRemove']);
 const promoActions = new Set(['promoAppSave', 'promoAppRemove']);
 const letterheadActions = new Set(['letterheadSave']);
+// Annual Activity (document packages) and Finance actions that change records only.
+// Owner 2026-12-18: move off Apps Script for speed. Same permission checks as Code.gs.
+// Stay on Apps Script: uploads/downloads (Drive), createDocPackage/saveDocPackageMeta
+// (they register OC/OS/OT emails for sign-in), saveDocTemplate, notifications.
+const docActions = new Set(['saveDocItemsMeta', 'docItemSubmit', 'docItemCheck', 'docItemForward', 'docItemReview', 'docItemReopen', 'docPackageArchive', 'setDocItemTaskStatus']);
+const finActions = new Set(['saveFinanceBook', 'submitFinBook', 'checkFinBook', 'forwardFinBook', 'reviewFinBook', 'reopenFinBook', 'removeFinanceAttachment']);
+function roleEmailsOf(pkg, email) {
+  const mail = String(email || '').trim().toLowerCase();
+  const roles = [];
+  if (!pkg || !mail) return roles;
+  if (String(pkg.ocEmail || '').trim().toLowerCase() === mail) roles.push('oc');
+  if (String(pkg.osEmail || '').trim().toLowerCase() === mail) roles.push('os');
+  if (String(pkg.otEmail || '').trim().toLowerCase() === mail) roles.push('ot');
+  return roles;
+}
+function resolveDocPackage(state, packageId, itemId) {
+  if (itemId) {
+    const item = state.DocItems.find(row => row.id === itemId);
+    if (!item) throw new Error('Document item not found.');
+    if (packageId && String(packageId) !== String(item.packageId || '')) throw new Error('Package does not match the document item.');
+    const pkg = state.DocPackages.find(row => row.id === item.packageId);
+    if (!pkg) throw new Error('Document package not found.');
+    return pkg;
+  }
+  const pkg = packageId ? state.DocPackages.find(row => row.id === packageId) : null;
+  if (!pkg) throw new Error('Document package not found.');
+  return pkg;
+}
+function checkDocAccess(state, actor, request) {
+  const action = request.action;
+  if (action !== 'setDocItemTaskStatus' && !(actor.owner || actor.admin || actor.oc)) throw new Error('Access denied. Documents access is required.');
+  if (action === 'docItemReview' && !(actor.owner || actor.admin)) throw new Error('Access denied. Only Owner or Secretary can approve documents.');
+  const pkg = resolveDocPackage(state, request.packageId, request.itemId);
+  if (actor.owner || actor.admin) return;
+  const roles = roleEmailsOf(pkg, actor.email);
+  if (!roles.length) throw new Error('Access denied. You are not assigned to this activity package.');
+  if (['docItemCheck', 'docItemForward'].includes(action) && !roles.includes('oc')) throw new Error('Access denied. Your package role cannot perform this action.');
+  if (action === 'docItemSubmit' && !roles.some(role => role === 'os' || role === 'oc')) throw new Error('Access denied. Your package role cannot perform this action.');
+  if (action === 'saveDocItemsMeta') {
+    request.canEditStructure = false;
+    const itemId = (request.items && request.items[0] && request.items[0].id) || '';
+    const item = itemId ? state.DocItems.find(row => row.id === itemId) : null;
+    const target = item ? state.DocPackages.find(row => row.id === item.packageId) : (request.packageId ? state.DocPackages.find(row => row.id === request.packageId) : null);
+    request.canEditDue = roleEmailsOf(target || {}, actor.email)[0] === 'oc';
+  }
+}
+function resolveFinBook(state, request) {
+  let bookId = request.bookId || (request.book && request.book.id) || '';
+  if (request.attachmentId) {
+    const attachment = (state.finAttachments || []).find(row => row.id === request.attachmentId);
+    if (attachment) {
+      const derived = String(attachment.bookId || '');
+      if (bookId && derived && bookId !== derived) throw new Error('Finance attachment belongs to another book.');
+      bookId = derived || bookId;
+    }
+  }
+  const claimed = request.packageId || (request.book && request.book.packageId) || '';
+  const book = bookId ? state.FinBooks.find(row => row.id === bookId) : null;
+  if (bookId && !book) throw new Error('Finance book not found.');
+  if (book) {
+    if (claimed && String(claimed) !== String(book.packageId || '')) throw new Error('Finance book belongs to another activity package.');
+    return book;
+  }
+  return { id: '', packageId: String(claimed || '') };
+}
+function checkFinAccess(state, actor, request) {
+  const action = request.action;
+  const book = resolveFinBook(state, request);
+  if (action === 'reviewFinBook' && !(actor.owner || actor.treasurer)) throw new Error('Access denied. Only Owner or Divisional Treasurer can approve finance.');
+  if (action === 'reopenFinBook' && !(actor.owner || actor.admin)) throw new Error('Access denied. Owner or Secretary can reopen.');
+  if (action === 'removeFinanceAttachment') {
+    const attachment = (state.finAttachments || []).find(row => row.id === request.attachmentId);
+    if (!attachment) throw new Error('Finance attachment not found.');
+    const ownerBook = state.FinBooks.find(row => row.id === attachment.bookId);
+    if (!(ownerBook && (ownerBook.status === 'Draft' || ownerBook.status === 'Rejected'))) throw new Error('Only draft or returned finance books can change attachments.');
+  }
+  if (actor.owner) return;
+  const packageId = String(book.packageId || '');
+  if (!packageId) {
+    if (actor.treasurer && action !== 'checkFinBook' && action !== 'forwardFinBook') return;
+    throw new Error('Access denied. Treasurer access is required.');
+  }
+  const pkg = state.DocPackages.find(row => row.id === packageId);
+  if (!pkg) throw new Error('Document package not found.');
+  const roles = roleEmailsOf(pkg, actor.email);
+  if (action === 'checkFinBook' || action === 'forwardFinBook') {
+    if (roles.includes('oc')) return;
+    throw new Error('Access denied. Only the assigned OC can check or forward this finance book.');
+  }
+  if (['saveFinanceBook', 'submitFinBook', 'removeFinanceAttachment'].includes(action)) {
+    if (roles.includes('ot') || actor.treasurer) return;
+    throw new Error('Access denied. Only the assigned OT can work on this activity finance book.');
+  }
+  if (action === 'reviewFinBook') { if (actor.treasurer) return; throw new Error('Access denied. Only Owner or Divisional Treasurer can approve finance.'); }
+  if (action === 'reopenFinBook') { if (actor.admin || actor.treasurer) return; throw new Error('Access denied. Owner or Secretary can reopen.'); }
+  throw new Error('Access denied. Treasurer access is required.');
+}
 export function isFastDataAction(request) {
   if (request.action === 'serviceTransition' && driveCheckedStatuses.has(String(request.status))) return false;
-  return ['bootstrap', 'portalLogin', 'liveProbe', 'liveSnapshot', 'attendance', 'serviceList', 'serviceSummary', ...serviceWrites, ...dutyActions, ...promoActions, ...letterheadActions].includes(request.action)
+  return ['bootstrap', 'portalLogin', 'liveProbe', 'liveSnapshot', 'attendance', 'serviceList', 'serviceSummary', ...serviceWrites, ...dutyActions, ...promoActions, ...letterheadActions, ...docActions, ...finActions].includes(request.action)
     || (request.action === 'save' && ordinaryTables.has(request.table));
 }
 export function createFastDataCore({ domain, store, verify, hash, now, uuid }) {
@@ -114,6 +211,16 @@ export function createFastDataCore({ domain, store, verify, hash, now, uuid }) {
       currentPhase: config.currentPhase || 1,
       docFolders: owner ? config.docFolders || {} : { templates: '', submissions: '' }
       };
+    }
+    if (docActions.has(request.action) || finActions.has(request.action)) {
+      const checked = { ...request };
+      if (docActions.has(request.action)) checkDocAccess(state, actor, checked);
+      else checkFinAccess(state, actor, checked);
+      const context = { actor: email, now: now(), uuid };
+      const next = domain.mutate(state, checked, context);
+      domain.appendHubEvents(state, next, checked, email, { owner: config.owner, admins: config.admins, treasurers: config.treasurers }, context);
+      await store.save(baseline, next, domain.projectPublic(next), access);
+      return { state: domain.projectForActor(next, actor), changeKey: await changeKey(next.revision), sync: { ok: true, revision: next.revision } };
     }
     if (!actor.admin) throw new Error('Access denied. Administrator access is required.');
     const context = { actor: email, now: now(), uuid };
