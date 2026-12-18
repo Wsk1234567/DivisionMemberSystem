@@ -567,8 +567,8 @@ dialog{border-radius:24px;border-color:transparent}
 .admin-shell .sidebar .brand-mark{background:#0f1729;color:#fff;box-shadow:0 0 0 1px #ffffff2e;border-radius:12px}
 .brand-mark .tccd-mark path:last-child{fill:#ffbe35}
 /* V2 Service page (2026-12-18): application cards, focused application, progress, checks */
-.svc-app-list{display:grid;gap:10px;margin-top:12px}
-.svc-app-card{display:flex;align-items:center;gap:12px;background:#fff;border-radius:18px;padding:12px 14px;box-shadow:0 1px 2px #2a141a0d,0 6px 18px #2a141a08}
+.svc-app-list{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin-top:12px}
+.svc-app-card{display:flex;align-items:center;gap:12px;min-width:0;background:#fff;border-radius:18px;padding:12px 14px;box-shadow:0 1px 2px #2a141a0d,0 6px 18px #2a141a08}
 .svc-app-text{flex:1;min-width:0}
 .svc-app-text strong{display:block;font-size:.95rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .svc-app-status{display:block;margin-top:6px}
@@ -594,7 +594,7 @@ dialog{border-radius:24px;border-color:transparent}
 .svc-tabs .svc-tab{border-radius:999px}
 @media(max-width:760px){
   .svc-app-card{align-items:flex-start}
-  .svc-app-text strong{white-space:normal}
+  .svc-app-text strong,.svc-app-text small{white-space:normal}
   .svc-toast{left:12px;right:12px;bottom:88px;max-width:none;z-index:70;box-sizing:border-box}
   .svc-progress{grid-template-columns:repeat(5,minmax(0,1fr));padding:12px;gap:4px}
   .svc-progress li{font-size:.62rem}
