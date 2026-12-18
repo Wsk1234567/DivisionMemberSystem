@@ -4,8 +4,10 @@ const ordinaryTables = new Set(['Members', 'Activities', 'Exams', 'Duty', 'Award
 // Apps Script action and returns the same response shape.
 const serviceSaves = new Set(['serviceSave', 'serviceSaveBatch']);
 const serviceWrites = new Set([...serviceSaves, 'serviceTransition', 'serviceRemoveAttachment', 'serviceAward']);
-// Apps Script opens every selected Drive file before these statuses, so they stay there.
-const driveCheckedStatuses = new Set(['Ready', 'Submitted', 'Approved']);
+// Apps Script opens every selected Drive file before Ready (Owner OK), so Ready stays there.
+// After Ready any attachment change sends the application back to Preparing, so
+// Submitted and Approved (Owner 2026-12-18: too slow) run here on the checked files.
+const driveCheckedStatuses = new Set(['Ready']);
 // Duty Record: reads and single-row edits. Excel import commits stay on Apps Script,
 // which takes a Drive backup first; proof uploads/downloads need Drive.
 const dutyActions = new Set(['dutyBootstrap', 'dutyReportBundle', 'dutyImportPreview', 'dutyRecordSave', 'dutyRecordRemove', 'dutyPreviousSave', 'dutyPreviousRemove']);
@@ -65,7 +67,10 @@ export function createFastDataCore({ domain, store, verify, hash, now, uuid }) {
       const context = { actor: email, now: now(), uuid };
       if (request.action === 'serviceSave') domain.serviceSave(next, request, context);
       else if (request.action === 'serviceSaveBatch') domain.serviceSaveBatch(next, request, context);
-      else if (request.action === 'serviceTransition') domain.serviceTransition(next, request, { ...context, isOwner: owner });
+      else if (request.action === 'serviceTransition') {
+        if (['Ready', 'Approved'].includes(String(request.status)) && !owner) throw new Error('Only the Owner can approve service documents.');
+        domain.serviceTransition(next, request, { ...context, isOwner: owner });
+      }
       else if (request.action === 'serviceRemoveAttachment') domain.serviceRemoveAttachment(next, request);
       else domain.serviceAward(next, request, context);
       await store.save(baseline, next, domain.projectPublic(next), access);

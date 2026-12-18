@@ -83,7 +83,9 @@ test('fast core preserves role isolation and refuses arbitrary workflow, finance
   }
   f.as('secretary@example.test');
   for (const action of ['docDownload', 'saveFinanceBook', 'deleteRecord', 'serviceUpload', 'serviceAttachGenerated', 'serviceDownload', 'dutyImportCommit', 'dutyProofUpload']) await assert.rejects(f.execute({ action }), /Unsupported/);
-  for (const status of ['Ready', 'Submitted', 'Approved']) await assert.rejects(f.execute({ action: 'serviceTransition', status }), /Unsupported/);
+  await assert.rejects(f.execute({ action: 'serviceTransition', status: 'Ready' }), /Unsupported/);
+  // Submitted/Approved run on the Worker (files were checked at Ready); Approved stays Owner-only.
+  await assert.rejects(f.execute({ action: 'serviceTransition', status: 'Approved', applicationId: 'x', version: 1 }), /Only the Owner/);
   await assert.rejects(f.execute({ action: 'save', table: 'FinBooks' }), /Unsupported/);
   f.as('outsider@example.test');
   await assert.rejects(f.execute({ action: 'bootstrap' }), /Access denied/);
@@ -502,7 +504,7 @@ test('the browser sends service saves to the fast service and falls back only wh
   const source = fs.readFileSync(path.join(__dirname, '../src/transport.js'), 'utf8');
   assert.match(source, /'serviceSave', 'serviceSaveBatch', 'serviceTransition', 'serviceRemoveAttachment', 'serviceAward'/);
   assert.match(source, /'dutyRecordSave', 'dutyRecordRemove', 'dutyPreviousSave', 'dutyPreviousRemove'/);
-  assert.match(source, /\['Ready', 'Submitted', 'Approved'\]\.includes\(String\(request\.status\)\)\) return false/);
+  assert.match(source, /String\(request\.status\) === 'Ready'\) return false/);
   for (const action of ['serviceUpload', 'serviceAttachGenerated', 'serviceDownload', 'serviceGetTemplates', 'dutyImportCommit', 'dutyProofUpload']) assert.doesNotMatch(source.slice(source.indexOf('const fastActions'), source.indexOf('function isFastRequest')), new RegExp("'" + action + "'"));
   assert.match(source, /Unsupported fast data action/);
 });
