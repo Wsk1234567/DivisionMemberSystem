@@ -280,14 +280,13 @@
     }
   };
   // Record-only actions run on the fast service. Keep in step with fast-data-core.mjs.
-  // Status changes that open the Drive files (Ready/Submitted/Approved) and every file
-  // upload/download stay on Apps Script.
+  // Ready (Owner OK, opens every Drive file) and every file upload/download stay on Apps Script.
   const fastActions = ['bootstrap', 'liveProbe', 'liveSnapshot', 'attendance', 'serviceList', 'serviceSummary',
     'serviceSave', 'serviceSaveBatch', 'serviceTransition', 'serviceRemoveAttachment', 'serviceAward',
     'dutyBootstrap', 'dutyReportBundle', 'dutyImportPreview', 'dutyRecordSave', 'dutyRecordRemove', 'dutyPreviousSave', 'dutyPreviousRemove',
     'promoAppSave', 'promoAppRemove', 'letterheadSave'];
   function isFastRequest(request) {
-    if (request.action === 'serviceTransition' && ['Ready', 'Submitted', 'Approved'].includes(String(request.status))) return false;
+    if (request.action === 'serviceTransition' && String(request.status) === 'Ready') return false;
     return fastActions.includes(request.action)
       || (request.action === 'save' && ['Members', 'Activities', 'Exams', 'Duty', 'Awards', 'Enrolments', 'Catalog'].includes(request.table));
   }
