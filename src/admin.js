@@ -948,16 +948,17 @@
     const allowed = new Set(workspaceNav(workspaceMode).map(([key]) => key));
     const navButton = key => {
       const text = key === 'Documents' && openDocPackageId ? t('nav.AllActivities') : navLabel(key);
-      return '<button type="button" data-nav="' + key + '">' + iconFor(key) + escape(text) + '</button>';
+      return '<button type="button" data-nav="' + key + '" title="' + escape(text) + '">' + iconFor(key) + '<span class="nav-label">' + escape(text) + '</span></button>';
     };
     // New UI V2 (2026-12-18): Admin / Owner see a short menu — Home, the everyday pages,
     // one "Applications" entry and one "More tools" page. Other workspaces keep a flat list.
     let html;
+    document.body.classList.toggle('v2nav', usesV2Nav());
     if (usesV2Nav()) {
       const plan = navPlan();
       html = plan.top.map(navButton).join('');
-      if (plan.apps.length) html += '<button type="button" data-nav="Apps" data-nav-children="' + plan.apps.join(' ') + '">' + iconFor('Service') + escape(navLabel('Apps')) + '<span id="service-group-badge" class="hub-badge" hidden></span></button>';
-      if (plan.more.length) html += '<button type="button" data-nav="More" data-nav-children="' + plan.more.join(' ') + '">' + iconFor('More') + escape(navLabel('More')) + '</button>';
+      if (plan.apps.length) html += '<button type="button" data-nav="Apps" data-nav-children="' + plan.apps.join(' ') + '" title="' + escape(navLabel('Apps')) + '">' + iconFor('Service') + '<span class="nav-label">' + escape(navLabel('Apps')) + '</span><span id="service-group-badge" class="hub-badge" hidden></span></button>';
+      if (plan.more.length) html += '<button type="button" data-nav="More" data-nav-children="' + plan.more.join(' ') + '" title="' + escape(navLabel('More')) + '">' + iconFor('More') + '<span class="nav-label">' + escape(navLabel('More')) + '</span></button>';
     } else {
       html = ['Overview', 'Portal'].concat(MAIN_NAV).filter(key => allowed.has(key)).map(navButton).join('');
       const listed = new Set(html.match(/data-nav="([^"]+)"/g) || []);

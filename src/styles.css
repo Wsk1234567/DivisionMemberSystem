@@ -646,3 +646,24 @@ dialog{border-radius:24px;border-color:transparent}
 .svc-batch-open{background:#fff;border-radius:18px;box-shadow:0 1px 2px #2a141a0d,0 6px 18px #2a141a08;border:2px solid var(--accent)}
 .svc-batch-open .svc-batch-card{box-shadow:none;border-radius:18px 18px 0 0}
 .svc-batch-body{padding:0 14px 14px;min-width:0}
+/* Tablet (761-1100px): the sidebar becomes a narrow icon rail (2026-12-18) */
+@media(min-width:761px) and (max-width:1100px){
+  body.v2nav .admin-shell{grid-template-columns:84px minmax(0,1fr);background:none}
+  body.v2nav .admin-shell .sidebar{padding:18px 10px;align-items:center;z-index:40}
+  body.v2nav #mode-switcher-slot .mode-menu-list{z-index:50}
+  body.v2nav .sidebar .brand{padding:0;margin-bottom:24px}
+  body.v2nav .sidebar .brand>span:not(.brand-mark){display:none}
+  body.v2nav .nav{width:100%;align-items:center}
+  body.v2nav .nav button{flex-direction:column;justify-content:center;gap:4px;width:64px;min-height:58px;padding:8px 4px;font-size:.62rem;text-align:center;position:relative}
+  body.v2nav .nav button svg{width:22px;height:22px}
+  body.v2nav .nav .nav-label{display:block;max-width:60px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.2}
+  body.v2nav .nav .hub-badge{position:absolute;top:4px;right:6px;min-width:18px;height:18px;font-size:.6rem;padding:0 4px}
+  body.v2nav .sidebar-bottom{padding:12px 0 0;display:flex;flex-direction:column;align-items:center;gap:8px}
+  body.v2nav .sidebar-bottom>:not(.account-card):not(#mode-switcher-slot){display:none}
+  body.v2nav #mode-switcher-slot .mode-menu{margin:0}
+  body.v2nav #mode-switcher-slot .mode-current{width:68px;min-height:44px;padding:4px;font-size:.6rem;line-height:1.2;white-space:normal;text-align:center;flex-direction:column;justify-content:center}
+  body.v2nav #mode-switcher-slot .mode-menu-list{top:auto;bottom:0;left:calc(100% + 8px)}
+  body.v2nav .account-card>div{display:none}
+  body.v2nav .account-card{padding:0;background:none;border:0;justify-content:center}
+  body.v2nav .main{padding:24px 26px}
+}
