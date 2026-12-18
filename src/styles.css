@@ -558,3 +558,8 @@ dialog{border-radius:24px;border-color:transparent}
   .app-switch,.chip-row{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-left:-16px;margin-right:-16px;padding:0 16px}
   .app-switch .chip,.chip-row .chip{flex-shrink:0}
 }
+@media(max-width:760px){
+  .admin-top{position:relative}
+  .admin-top>div:first-child{padding-right:56px}
+  #reload{position:absolute;top:0;right:0}
+}
