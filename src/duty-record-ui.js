@@ -174,6 +174,17 @@
     return rows;
   }
 
+  // Tab row shared with the admin Annual Duty page so switching keeps the same buttons (Owner 2026-12-19).
+  function dutyTabs() {
+    const l = root.KPTI18n && root.KPTI18n.moduleLang ? root.KPTI18n.moduleLang('zh') : lang;
+    const t = (zh, en) => l === 'zh' ? zh : en;
+    return [['dashboard', t('排名', 'Ranking')], ['log', t('登记', 'Log')], ['previous', 'Previous'], ['report', t('个人报表', 'Personal report')], ['import', t('导入导出', 'Import & export')]];
+  }
+  function annualDutyLabel() {
+    const l = root.KPTI18n && root.KPTI18n.moduleLang ? root.KPTI18n.moduleLang('zh') : lang;
+    return l === 'zh' ? 'Annual Duty（年度总时数）' : 'Annual Duty (yearly totals)';
+  }
+
   // ---------- Workspace ----------
   function renderDutyWorkspace(container, api, options) {
     if (root.KPTI18n && root.KPTI18n.moduleLang) lang = root.KPTI18n.moduleLang('zh');
@@ -187,7 +198,7 @@
       services: [],
       editPrev: null, editRec: null, dirty: false,
       report: null, reportMemberId: '', reportYear: String(new Date().getFullYear()),
-      tab: 'dashboard', rankingYear: String(new Date().getFullYear()),
+      tab: (options && ['dashboard', 'log', 'previous', 'report', 'import'].indexOf(options.initialTab) >= 0) ? options.initialTab : 'dashboard', rankingYear: String(new Date().getFullYear()),
       ev: { activity: '', date: '', hours: '', note: '', search: '', picked: [] },
       prevDraft: null, prevSearch: '', recSearch: '',
       importMode: 'records', importRows: [], importPreviewOk: false, importGeneralErrors: [], importPending: false, importProgress: null, importFailure: ''
@@ -1014,7 +1025,7 @@
     // render(true) keeps typed values (search, year, tab, reload); plain render() after a save/edit starts clean.
     function render(keep) {
       if (keep) { readEventForm(); keepPrevForm(); }
-      const tabs = [['dashboard', tr('排名', 'Ranking')], ['log', tr('登记', 'Log')], ['previous', 'Previous'], ['report', tr('个人报表', 'Personal report')], ['import', tr('导入导出', 'Import & export')]];
+      const tabs = dutyTabs();
       const body = state.tab === 'log' ? recSectionHtml()
         : state.tab === 'previous' ? prevSectionHtml()
         : state.tab === 'report' ? reportSectionHtml()
@@ -1026,7 +1037,7 @@
         + '<div class="duty-tabs" role="tablist" aria-label="Duty Record">'
         + tabs.map(([key, label]) => '<button type="button" role="tab" class="chip' + (state.tab === key ? ' active' : '') + '" aria-pressed="' + (state.tab === key) + '" data-duty-tab="' + key + '">' + escape(label)
           + (key === 'previous' && missingPrevious(state.rankingYear).length ? ' <span class="duty-dot" aria-hidden="true"></span>' : '') + '</button>').join('')
-        + (showAnnualDuty ? '<button type="button" class="chip duty-annual-chip" data-action="navigate" data-id="Duty" title="' + escape(tr('旧的年度总时数（Duty Record 之前）', 'Old yearly totals (before Duty Record)')) + '">' + escape(tr('Annual Duty（年度总时数）', 'Annual Duty (yearly totals)')) + '</button>' : '')
+        + (showAnnualDuty ? '<button type="button" class="chip duty-annual-chip" data-action="navigate" data-id="Duty" title="' + escape(tr('旧的年度总时数（Duty Record 之前）', 'Old yearly totals (before Duty Record)')) + '">' + escape(annualDutyLabel()) + '</button>' : '')
         + '</div>'
         + '<div class="duty-body">' + body + '</div>'
         + '</div>';
@@ -1200,6 +1211,8 @@
 
   root.KPTDutyUI = {
     renderDutyWorkspace: renderDutyWorkspace,
+    dutyTabs: dutyTabs,
+    annualDutyLabel: annualDutyLabel,
     parseDutySheet: parseDutySheet
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.KPTDutyUI;
