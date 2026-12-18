@@ -80,14 +80,7 @@ try {
   await page.locator('.home-stats').waitFor();
   assert.match(await page.locator('.home-stats').textContent(), /of 500 on record/);
   await page.screenshot({ path: path.join(results, 'admin-desktop.png'), fullPage: true });
-  await navigate('Phase');
-  await page.getByRole('heading', { name: '学生名单进入系统' }).waitFor();
-  assert.equal(await page.locator('.phase-card').count(), 6);
-  assert.equal(await page.locator('.phase-card.current').count(), 1);
-  page.once('dialog', dialog => dialog.accept());
-  await page.locator('[data-action="setPhase"][data-id="2"]').click();
-  await page.getByText('Current Phase updated to Phase 2.', { exact: true }).waitFor();
-  assert.equal(await page.locator('.phase-card.current h2').textContent(), '补完整学生资料');
+  assert.equal(await page.locator('#navigation [data-nav="Phase"], [data-id="Phase"]').count(), 0, 'Phase page removed');
   await navigate('Members');
   await page.locator('[data-action="add"][data-table="Members"]').click();
   await page.locator('#field-name').fill('Browser Test Student');
@@ -143,13 +136,15 @@ try {
   await saveRecord();
   await navigate('Import');
   const downloadPromise = page.waitForEvent('download');
+  await page.locator('.import-export summary').click();
   await page.locator('[data-action="export"]').click();
   const download = await downloadPromise;
   const exportedPath = path.join(results, 'roundtrip.xlsx');
   await download.saveAs(exportedPath);
   await page.locator('#excel-file').setInputFiles(exportedPath);
   await page.locator('[data-action="previewImport"]').click();
-  await page.getByText('0 proposed changes · 0 errors', { exact: true }).waitFor();
+  await page.locator('.import-result .import-tally', { hasText: /0\s+(rows ready|行没问题)/ }).waitFor();
+  assert.match(await page.locator('.import-result .import-tally').innerText(), /0\s+(rows with problems|行有问题)/);
   await navigate('Members');
   await page.locator('#filter').fill('Browser Test Student');
   // List masks IC and has no inline Delete; View shows full IC + Delete.
@@ -163,7 +158,7 @@ try {
   await page.getByText('Delete cancelled: confirmation text did not match.', { exact: true }).waitFor();
   page.once('dialog', dialog => dialog.accept('DELETE'));
   await page.locator('#editor [data-action="delete"][data-table="Members"]').click();
-  await page.getByText('Record moved to Recycle Bin.', { exact: true }).waitFor();
+  await page.locator('#notice', { hasText: /Moved to Recycle Bin\.|Record moved to Recycle Bin\./ }).waitFor();
   await navigate('Trash');
   await page.getByRole('cell', { name: /Members · Browser Test Student/ }).waitFor();
   page.once('dialog', dialog => dialog.accept());

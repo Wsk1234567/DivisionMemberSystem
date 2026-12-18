@@ -388,7 +388,7 @@ async function makePdfBytes(title) {
     if (await batchOpen.count()) {
       if (!(await secretary.locator('.svc-batch-detail').count())) await batchOpen.click();
       await secretary.waitForTimeout(300);
-      assert.equal(await secretary.locator('.svc-table').evaluate(table => table.scrollWidth <= table.parentElement.clientWidth + 1), true, 'batch detail fits its table');
+      assert.equal(await secretary.locator('.svc-batch-list').evaluate(list => list.scrollWidth <= list.parentElement.clientWidth + 1), true, 'batch detail fits its list');
       await secretary.screenshot({ path: SCREENSHOT_DIR + '/desktop-batch-detail.png', fullPage: true });
     }
     console.log('PASS: desktop screenshots captured to ' + SCREENSHOT_DIR);
@@ -408,7 +408,7 @@ async function makePdfBytes(title) {
     await mobileShot.waitForTimeout(300);
     await mobileShot.screenshot({ path: SCREENSHOT_DIR + '/mobile-batches.png', fullPage: true });
     await mobileShot.locator('[data-svc-batch-open]').first().click();
-    assert.equal(await mobileShot.locator('.svc-table').evaluate(table => table.scrollWidth <= table.parentElement.clientWidth + 1), true, 'mobile batch detail fits its table');
+    assert.equal(await mobileShot.locator('.svc-batch-list').evaluate(list => list.scrollWidth <= list.parentElement.clientWidth + 1), true, 'mobile batch detail fits its list');
     // Check no horizontal overflow on mobile
     const hasHScroll = await mobileShot.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
     assert.equal(hasHScroll, false, 'no horizontal overflow on mobile');

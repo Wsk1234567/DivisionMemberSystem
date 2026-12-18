@@ -67,7 +67,7 @@ const githubAdmin = adminTemplate.replace('__STYLE__', '<link rel="stylesheet" h
 for (const dir of ['dist', 'preview']) {
   if (dir === 'dist') {
     await write(dir + '/firebase-admin-auth.js', await read('src/firebase-admin-auth.js'));
-    for (const name of ['promotion.html', 'promotion.js', 'promotion-firebase.js', 'promotion-owner.html', 'promotion-owner.js', 'member-migration.html', 'member-migration.js']) {
+    for (const name of ['promotion.html', 'promotion.js', 'promotion-firebase.js', 'promotion-owner.html', 'promotion-owner.js']) {
       await write(dir + '/' + name, await read('src/' + name));
     }
   }
@@ -81,6 +81,11 @@ for (const dir of ['dist', 'preview']) {
   await write(dir + '/service-pdf.js', servicePdf);
   await write(dir + '/service-pdf-templates.json', serviceTemplates);
   await write(dir + '/service-pdf-templates.js', 'window.SERVICE_PDF_TEMPLATES = ' + serviceTemplates.replace(/</g, '\\u003c') + ';\n');
+}
+// Step-by-step manuals (fictional data only) for the "?" button on each admin page.
+for (const dir of ['dist', 'preview']) {
+  await fs.mkdir(path.join(root, dir, 'manuals'), { recursive: true });
+  for (const name of (await fs.readdir(path.join(root, 'src/manuals'))).filter(name => /^0\d_[A-Za-z0-9_]+\.pdf$/.test(name))) await fs.copyFile(path.join(root, 'src/manuals', name), path.join(root, dir, 'manuals', name));
 }
 await write('dist/.nojekyll', '');
 await write('dist/admin.html', githubAdmin.replace(versionedScript('admin.js'), versionedScript('firebase-admin-auth.js') + versionedScript('admin.js')));
@@ -105,7 +110,7 @@ for (const retired of ['member-direct.js', 'member-direct-store.js']) {
     publicFiles.splice(publicFiles.indexOf(retired), 1);
   }
 }
-approvedFiles.push('promotion.html', 'promotion.js', 'promotion-firebase.js', 'promotion-owner.html', 'promotion-owner.js', 'member-migration.html', 'member-migration.js', 'firebase-admin-auth.js');
+approvedFiles.push('manuals', 'promotion.html', 'promotion.js', 'promotion-firebase.js', 'promotion-owner.html', 'promotion-owner.js', 'firebase-admin-auth.js');
 for (const name of ['fast-data-worker.mjs', 'fast-data-store.mjs', 'fast-data-core.mjs', 'fast-data-google.mjs', 'domain.js']) await write('build/fast-data/' + name, await read('src/' + name));
 await write('build/fast-data/wrangler.jsonc', JSON.stringify({ name: 'tccd-fast-data', main: 'fast-data-worker.mjs', compatibility_date: '2026-11-29', keep_vars: true, vars: { FIRESTORE_PROJECT_ID: 'tccd-942b9', ALLOWED_ORIGIN: 'https://wsk1234567.github.io' } }, null, 2));
 if (publicFiles.some(name => !approvedFiles.includes(name))) throw new Error('Unexpected file in public dist. Review before publishing.');

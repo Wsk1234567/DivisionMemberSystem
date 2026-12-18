@@ -8,7 +8,7 @@ const domain = require('../src/domain.js');
 const copy = value => JSON.parse(JSON.stringify(value));
 const hash = async value => crypto.createHash('sha256').update(value).digest('hex');
 
-async function fixture() {
+async function fixture(seed) {
   const { createFastDataStore } = await import('../src/fast-data-store.mjs');
   const { createFastDataCore } = await import('../src/fast-data-core.mjs');
   const sandbox = vm.createContext({});
@@ -38,7 +38,7 @@ async function fixture() {
   const backend = sandbox.TCCDFirestoreStore.create({ projectId: 'fake-project', request, hash: value => crypto.createHash('sha256').update(value).digest('hex'), byteLength: value => Buffer.byteLength(value), validate: domain.validateState });
   const state = domain.empty();
   state.serviceApplications = [{ id: 'private-application', secret: 'not-for-secretary' }];
-  backend.initialize(state);
+  backend.initialize(seed ? seed(state) : state);
   const config = { schema: 1, enabled: true, backend: 'firestore', owner: 'sttjjj1234@gmail.com', admins: ['secretary@example.test'], treasurers: ['treasurer@example.test'], ocs: [], dutyInCharges: ['duty@example.test'], currentPhase: 2, docFolders: { templates: 'private-folder', submissions: 'private-folder-2' } };
   backend.configure(config);
   const store = createFastDataStore({ projectId: 'fake-project', request, hash, byteLength: value => Buffer.byteLength(value), validate: domain.validateState });
@@ -82,7 +82,7 @@ test('fast core preserves role isolation and refuses arbitrary workflow, finance
     await assert.rejects(f.execute({ action: 'serviceSummary' }), /Administrator/);
   }
   f.as('secretary@example.test');
-  for (const action of ['docDownload', 'saveFinanceBook', 'deleteRecord', 'serviceUpload', 'serviceAttachGenerated', 'serviceDownload', 'dutyImportCommit', 'dutyProofUpload']) await assert.rejects(f.execute({ action }), /Unsupported/);
+  for (const action of ['docDownload', 'createDocPackage', 'saveDocPackageMeta', 'uploadFinanceAttachment', 'deleteRecord', 'serviceUpload', 'serviceAttachGenerated', 'serviceDownload', 'dutyImportCommit', 'dutyProofUpload']) await assert.rejects(f.execute({ action }), /Unsupported/);
   await assert.rejects(f.execute({ action: 'serviceTransition', status: 'Ready' }), /Unsupported/);
   // Submitted/Approved run on the Worker (files were checked at Ready); Approved stays Owner-only.
   await assert.rejects(f.execute({ action: 'serviceTransition', status: 'Approved', applicationId: 'x', version: 1 }), /Only the Owner/);
@@ -296,15 +296,6 @@ test('fast worker outputs and browser build keep server credentials separate fro
   assert.match(build, /build\/fast-data\//);
   assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '../config.public.json'), 'utf8'), /GOOGLE_SERVICE_ACCOUNT|private_key/);
   assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '../src/promotion.firestore.rules'), 'utf8'), /match \/tccdPrivate/);
-});
-
-test('migration fast check is owner-gated and only requests bootstrap', () => {
-  const source = fs.readFileSync(path.join(__dirname, '../src/member-migration.js'), 'utf8');
-  const check = source.slice(source.indexOf("byId('check-fast').onclick"));
-  assert.match(check, /action: 'bootstrap'/);
-  assert.match(check, /data\.user\.email !== ownerEmail/);
-  assert.match(check, /KPT.validateState/);
-  assert.doesNotMatch(check, /action: 'save'|setDoc|setProperty|transaction\.set/);
 });
 
 test('turning off fast data pauses mirrored access even after a backend switch', () => {
@@ -561,4 +552,47 @@ test('service status, remove and award, Duty Record edits and Cadet Leader recor
   const hidden = await f.execute({ action: 'promoAppRemove', id: promo.application.id, version: promo.application.version });
   assert.equal(hidden.applications.length, 0);
   assert.equal(f.backend.load().promoApplications[0].archived, true);
+});
+
+test('Annual Activity and Finance record actions run on the Worker with the Apps Script role checks', async () => {
+  let serial = 0;
+  const ctx = { actor: 'sttjjj1234@gmail.com', now: '2026-11-29T00:00:00.000Z', uuid: () => 'seed-' + ++serial };
+  const f = await fixture(state => {
+    let s = domain.mutate(state, { action: 'createDocPackage', revision: state.revision, activityType: 'AGM', year: 2026, ocEmail: 'oc@gmail.com', osEmail: 'os@gmail.com', otEmail: 'ot@gmail.com' }, ctx);
+    s = domain.mutate(s, { action: 'createDocPackage', revision: s.revision, activityType: 'OrientationDay', year: 2026, ocEmail: 'otheroc@gmail.com', osEmail: 'otheros@gmail.com', otEmail: 'otherot@gmail.com' }, ctx);
+    return s;
+  });
+  const canonical = () => f.backend.load();
+  const [own, other] = canonical().DocPackages;
+  const ownItem = canonical().DocItems.find(row => row.packageId === own.id);
+  // OT of the package saves its finance book; OT of another package cannot.
+  f.as('ot@gmail.com');
+  const saved = await f.execute({ action: 'saveFinanceBook', revision: canonical().revision, book: { id: '', version: 0, activityName: 'Fictional AGM', packageId: own.id, incomes: [], expenses: [], reimbursements: [] } });
+  assert.ok(saved.state.FinBooks.some(book => book.activityName === 'Fictional AGM'));
+  assert.equal(canonical().FinBooks.length, 1);
+  f.as('otherot@gmail.com');
+  await assert.rejects(f.execute({ action: 'saveFinanceBook', revision: canonical().revision, book: { id: '', version: 0, activityName: 'Nope', packageId: own.id, incomes: [], expenses: [], reimbursements: [] } }), /assigned OT/);
+  // Only the assigned OC checks; the Secretary cannot approve finance; the Treasurer cannot reopen.
+  const book = canonical().FinBooks[0];
+  f.as('os@gmail.com');
+  await assert.rejects(f.execute({ action: 'checkFinBook', revision: canonical().revision, bookId: book.id }), /assigned OC/);
+  f.as('secretary@example.test');
+  await assert.rejects(f.execute({ action: 'reviewFinBook', revision: canonical().revision, bookId: book.id }), /Divisional Treasurer/);
+  f.as('treasurer@example.test');
+  await assert.rejects(f.execute({ action: 'reopenFinBook', revision: canonical().revision, bookId: book.id }), /Owner or Secretary/);
+  // Documents: OS of another package is refused; only Owner/Secretary review; OS/OT never edit structure or due dates.
+  f.as('otheros@gmail.com');
+  await assert.rejects(f.execute({ action: 'docItemSubmit', revision: canonical().revision, itemId: ownItem.id }), /not assigned/);
+  f.as('oc@gmail.com');
+  await assert.rejects(f.execute({ action: 'docItemReview', revision: canonical().revision, itemId: ownItem.id, decision: 'Approved' }), /Owner or Secretary/);
+  f.as('ot@gmail.com');
+  await assert.rejects(f.execute({ action: 'docItemCheck', revision: canonical().revision, itemId: ownItem.id }), /package role/);
+  const due = ownItem.dueDate || '';
+  await f.execute({ action: 'saveDocItemsMeta', revision: canonical().revision, packageId: own.id, canEditStructure: true, canEditDue: true, items: [{ ...ownItem, dueDate: '2030-01-01' }] }).catch(() => {});
+  assert.equal(canonical().DocItems.find(row => row.id === ownItem.id).dueDate || '', due);
+  // Task status by the Secretary goes through and the public directory stays in step.
+  f.as('secretary@example.test');
+  const task = await f.execute({ action: 'setDocItemTaskStatus', revision: canonical().revision, itemId: ownItem.id, taskStatus: 'Done' });
+  assert.ok(task.state && task.sync.ok);
+  assert.ok(other);
 });

@@ -9,7 +9,7 @@
   const escape = value => String(value == null ? '' : value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
   const nav = {
     treasurer: [['Overview', 'Dashboard'], ['Finance', 'Organizing Treasurer'], ['Settings', 'Settings']],
-    admin: [['Overview', 'Overview'], ['Phase', 'Phase'], ['Members', 'Members'], ['Activities', 'Activities'], ['Exams', 'Exams'], ['Duty', 'Duty'], ['DutyRecord', 'Duty Record'], ['Awards', 'Awards'], ['Documents', 'Documents'], ['Data', 'Data'], ['Setup', 'Setup'], ['Import', 'Import'], ['Service', 'Service'], ['SpecialServiceShield', 'SpecialServiceShield'], ['Trash', 'Trash'], ['Settings', 'Settings']],
+    admin: [['Overview', 'Overview'], ['Members', 'Members'], ['Activities', 'Activities'], ['Exams', 'Exams'], ['Duty', 'Duty'], ['DutyRecord', 'Duty Record'], ['Awards', 'Awards'], ['Documents', 'Documents'], ['Data', 'Data'], ['Setup', 'Setup'], ['Import', 'Import'], ['Service', 'Service'], ['SpecialServiceShield', 'SpecialServiceShield'], ['Trash', 'Trash'], ['Settings', 'Settings']],
     owner: [['Owner', 'Owner'], ['Promotion', 'Promotion'], ['Service', 'Service'], ['SpecialServiceShield', 'SpecialServiceShield'], ['Settings', 'Settings']],
     portal: [['Portal', 'Portal']],
     oc: []
@@ -105,14 +105,6 @@
     workspaceNav(mode).forEach(([key]) => { map[key] = navLabel(key); });
     return map;
   };
-  const phases = [
-    { title: '学生名单进入系统', owner: 'Secretary', goal: '先把学生名单安全地放进系统。', steps: ['在 Excel 的 Members sheet 填写 name 和 sjamId；sjamId 可以暂时留空。', 'id、version 和 status 留空，系统会自动建立内部 ID，并设为 Active。', '先按 Preview Import 检查，再按 Confirm Import 正式加入资料。'] },
-    { title: '补完整学生资料', owner: 'Owner & Secretary', goal: '名单确认后，再慢慢补齐个人资料。', steps: ['补上 ic、race、form、joined 和正确的 status。', '不需要一次填完，空白资料以后仍然可以补上。', '补资料时使用系统内部 id，原本的历史记录不会断开。'] },
-    { title: '准备考试与奖项类别', owner: 'Owner & Secretary', goal: '先整理好以后会使用的选项。', steps: ['在 System Setup 设置 Exam、Award、Promotion 和其他类别。', '确认奖项名称、类别和等级，避免之后重复输入不同写法。', '不再使用的选项可以 Archive，旧记录会继续保留。'] },
-    { title: '开始记录活动与出席', owner: 'Secretary', goal: '建立活动，并记录谁有参加。', steps: ['建立 Activity，选择 DIM、Inspection、Exam 或 Other。', '在 Attendance 批量勾选出席学生。', '同一活动可以有多个类别，但同一学生每场 DIM 最多计算一次。'] },
-    { title: '记录考试、Duty 与 Efficient', owner: 'Owner & Secretary', goal: '完成每年的参与和效率资料。', steps: ['记录 Exam 结果，以及每位学生每年的 Duty Hour。', '系统会检查 Duty、DIM、Inspection 和 Exam Participation。', '资料齐全后显示 Efficient 或 Not Efficient；资料不足显示 Pending。'] },
-    { title: '奖项、权限、备份与正式使用', owner: 'Owner', goal: '完成最后检查，再放入真实完整资料。', steps: ['整理 Awards，并检查公开页面没有 IC、证书编号或内部备注。', '确认 Owner 与 Secretary 权限，以及每日 Backup。', '完成手机、Excel 导入、同步失败和恢复测试后正式使用。'] }
-  ];
   const icon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h4"/></svg>';
   const navIcons = {"Overview": "<path d=\"M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z\"/>", "Portal": "<path d=\"M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z\"/>", "Members": "<circle cx=\"12\" cy=\"8\" r=\"3.5\"/><path d=\"M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5\"/>", "Activities": "<rect x=\"4\" y=\"4\" width=\"16\" height=\"16\" rx=\"3\"/><path d=\"M8 12l2.5 2.5L16 9\"/>", "Exams": "<path d=\"M7 3h7l4 4v14H7z\"/><path d=\"M14 3v4h4M10 13h5M10 17h5\"/>", "Duty": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M12 8v4l3 2\"/>", "DutyRecord": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M12 8v4l3 2\"/><path d=\"M4 4l2 2\"/>", "Documents": "<rect x=\"4\" y=\"5\" width=\"16\" height=\"15\" rx=\"2\"/><path d=\"M4 10h16M9 3v4M15 3v4\"/>", "Promotion": "<path d=\"M6 14l6-5 6 5M6 19l6-5 6 5\"/>", "Service": "<path d=\"M12 4l2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z\"/>", "SpecialServiceShield": "<path d=\"M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z\"/>", "Awards": "<circle cx=\"12\" cy=\"9\" r=\"5\"/><path d=\"M9 13.5L7.5 21l4.5-2.5 4.5 2.5-1.5-7.5\"/>", "Finance": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M14.5 9.5c-.5-1-1.4-1.5-2.5-1.5-1.5 0-2.5.8-2.5 2 0 2.8 5 1.4 5 4 0 1.2-1.1 2-2.5 2-1.2 0-2.1-.5-2.6-1.5M12 6.5V8M12 16v1.5\"/>", "ConsentLetter": "<rect x=\"3.5\" y=\"6\" width=\"17\" height=\"12\" rx=\"2\"/><path d=\"M4 7l8 6 8-6\"/>", "NcoLetter": "<rect x=\"3.5\" y=\"6\" width=\"17\" height=\"12\" rx=\"2\"/><path d=\"M4 7l8 6 8-6\"/>", "LetterHead": "<path d=\"M6 3h12v18H6z\"/><path d=\"M9 3v18M11 7h5M11 10h4\"/>", "CadetLeaderApp": "<path d=\"M7 3h7l4 4v14H7z\"/><path d=\"M10 15l2-2 2 2M12 13v5\"/>", "Owner": "<circle cx=\"8\" cy=\"12\" r=\"3.5\"/><path d=\"M11.5 12H20M17 12v3M20 12v2\"/>", "Data": "<path d=\"M5 20V10M10 20V5M15 20v-7M20 20V8\"/>", "Import": "<path d=\"M12 4v11M8 11l4 4 4-4M5 20h14\"/>", "Phase": "<path d=\"M6 21V4M6 4h11l-2 4 2 4H6\"/>", "Setup": "<path d=\"M5 7h14M5 12h14M5 17h14\"/><circle cx=\"9\" cy=\"7\" r=\"1.6\"/><circle cx=\"15\" cy=\"12\" r=\"1.6\"/><circle cx=\"8\" cy=\"17\" r=\"1.6\"/>", "Trash": "<path d=\"M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13\"/>", "Settings": "<circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8\"/>", "Telegram": "<path d=\"M20 5L3.5 11.5l5 1.8L18 7.5l-7.5 7v4.5l3-3 4 3z\"/>", "Lang": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M4 12h16M12 4c2.5 2.5 2.5 13.5 0 16M12 4c-2.5 2.5-2.5 13.5 0 16\"/>", "More": "<circle cx=\"5\" cy=\"12\" r=\"1.4\"/><circle cx=\"12\" cy=\"12\" r=\"1.4\"/><circle cx=\"19\" cy=\"12\" r=\"1.4\"/>"};
   const iconFor = key => navIcons[key] ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + navIcons[key] + '</svg>' : icon;
@@ -948,16 +940,17 @@
     const allowed = new Set(workspaceNav(workspaceMode).map(([key]) => key));
     const navButton = key => {
       const text = key === 'Documents' && openDocPackageId ? t('nav.AllActivities') : navLabel(key);
-      return '<button type="button" data-nav="' + key + '">' + iconFor(key) + escape(text) + '</button>';
+      return '<button type="button" data-nav="' + key + '" title="' + escape(text) + '">' + iconFor(key) + '<span class="nav-label">' + escape(text) + '</span></button>';
     };
     // New UI V2 (2026-12-18): Admin / Owner see a short menu — Home, the everyday pages,
     // one "Applications" entry and one "More tools" page. Other workspaces keep a flat list.
     let html;
+    document.body.classList.toggle('v2nav', usesV2Nav());
     if (usesV2Nav()) {
       const plan = navPlan();
       html = plan.top.map(navButton).join('');
-      if (plan.apps.length) html += '<button type="button" data-nav="Apps" data-nav-children="' + plan.apps.join(' ') + '">' + iconFor('Service') + escape(navLabel('Apps')) + '<span id="service-group-badge" class="hub-badge" hidden></span></button>';
-      if (plan.more.length) html += '<button type="button" data-nav="More" data-nav-children="' + plan.more.join(' ') + '">' + iconFor('More') + escape(navLabel('More')) + '</button>';
+      if (plan.apps.length) html += '<button type="button" data-nav="Apps" data-nav-children="' + plan.apps.join(' ') + '" title="' + escape(navLabel('Apps')) + '">' + iconFor('Service') + '<span class="nav-label">' + escape(navLabel('Apps')) + '</span><span id="service-group-badge" class="hub-badge" hidden></span></button>';
+      if (plan.more.length) html += '<button type="button" data-nav="More" data-nav-children="' + plan.more.join(' ') + '" title="' + escape(navLabel('More')) + '">' + iconFor('More') + '<span class="nav-label">' + escape(navLabel('More')) + '</span></button>';
     } else {
       html = ['Overview', 'Portal'].concat(MAIN_NAV).filter(key => allowed.has(key)).map(navButton).join('');
       const listed = new Set(html.match(/data-nav="([^"]+)"/g) || []);
@@ -1001,7 +994,6 @@
     CadetLeaderApp: ['Cadet Leader Application forms', 'Cadet Leader 申请表'],
     Data: ['Efficient list and full export', 'Efficient 名单和完整汇出'],
     Import: ['Bring in or export Excel', 'Excel 导入 / 导出'],
-    Phase: ['System setup steps', '系统阶段'],
     Setup: ['Exam, award and form options', '考试、奖项、选项设定'],
     Trash: ['Restore deleted records', '找回删除的资料'],
     Owner: ['Who can use the system', '谁可以用系统'],
@@ -1069,6 +1061,32 @@
     host.className = 'message' + (error ? ' error' : message ? ' toast' : '');
     host.textContent = message || '';
     if (message && !error) noticeTimer = setTimeout(() => { if (host.classList.contains('toast')) host.classList.add('toast-gone'); }, 4000);
+  }
+  // Undo (Owner 2026-12-18): after an edit or a delete, the toast offers Undo for 12 seconds.
+  function rememberUndo(message, undo) {
+    const host = byId('notice');
+    clearTimeout(noticeTimer);
+    host.className = 'message toast undo-toast';
+    host.textContent = '';
+    const text = document.createElement('span');
+    text.textContent = message;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'button small';
+    button.dataset.undo = '';
+    button.textContent = langLabel('Undo', '还原');
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      try {
+        await undo();
+        applySave({ state, sync });
+        notice(langLabel('Undone.', '已还原。'));
+      } catch (error) {
+        notice(error.message, true);
+      }
+    });
+    host.append(text, button);
+    noticeTimer = setTimeout(() => { if (host.classList.contains('toast')) host.classList.add('toast-gone'); }, 12000);
   }
   function clearSessionHash() {
     try { history.replaceState({}, '', location.pathname + location.search.replace(/[?&]mode=portal/g, '').replace(/[?&]package=[^&]*/g, '')); } catch (error) { /* ignore */ }
@@ -1206,11 +1224,11 @@
     const list = rest.length ? '<section class="todo-list"><h2>' + escape(langLabel('Then do these', '接着做')) + '</h2><div class="todo-grid">' + rest.map(task => '<div class="todo-item"><span class="todo-icon ' + task.tone + '">' + iconFor(task.icon) + '</span><div class="todo-text"><strong>' + escape(task.title) + '</strong><small>' + escape(task.meta) + '</small></div>' + taskButton(task, ' small') + '</div>').join('') + '</div></section>' : '';
     return '<div id="todo-host">' + hero + homeStats() + list + '</div>';
   }
-  function phaseView() {
-    const controls = user.owner ? '<div class="phase-owner"><div><strong>Owner control</strong><small>选择目前正在进行的阶段。这个选择不会自动改变，也不会跟着资料备份恢复。</small></div><div class="phase-buttons">' + phases.map((phase, index) => '<button class="button small' + (currentPhase === index + 1 ? ' primary' : '') + '" type="button" data-action="setPhase" data-id="' + (index + 1) + '">Phase ' + (index + 1) + '</button>').join('') + '</div></div>' : '<div class="message warning">目前是 Phase ' + currentPhase + '。只有 Owner 可以更改 Current Phase；Secretary 可以查看所有说明。</div>';
-    return '<p class="page-intro">这页把整个系统分成 6 个容易跟着做的阶段。一次完成一个阶段，不需要一开始就把所有资料填满。</p>' + controls + '<div class="phase-grid">' + phases.map((phase, index) => { const number = index + 1; const status = number < currentPhase ? 'Completed' : number === currentPhase ? 'Current' : 'Upcoming'; return '<section class="phase-card ' + status.toLowerCase() + '"><div class="phase-card-top"><span class="phase-number">Phase ' + number + '</span>' + pill(status) + '</div><h2>' + escape(phase.title) + '</h2><p>' + escape(phase.goal) + '</p><div class="phase-owner-label"><span>负责人</span><strong>' + escape(phase.owner) + '</strong></div><ol>' + phase.steps.map(step => '<li>' + escape(step) + '</li>').join('') + '</ol></section>'; }).join('') + '</div>';
-  }
   let memberScope = 'all';
+  // Bulk edit (Owner 2026-12-18): pick several members, then set Form or Status once.
+  let memberSelect = false;
+  const memberPicked = new Set();
+  const canBulkMembers = () => !!(user && (user.admin || user.owner));
   const initials = name => String(name || '?').trim().split(/\s+/).filter(Boolean).slice(0, 2).map(word => word[0]).join('').toUpperCase() || '?';
   const avatarTone = id => ['rose', 'blue', 'green', 'amber', 'violet'][String(id || '').split('').reduce((total, char) => total + char.charCodeAt(0), 0) % 5];
   // Member status shown on cards: this year's Efficient result for active members.
@@ -1225,9 +1243,13 @@
     const scoped = state.Members.filter(row => memberScope === 'all' || (memberScope === 'active' ? row.status === 'Active' : row.status !== 'Active'));
     const rows = scoped.filter(match).sort((first, second) => first.name.localeCompare(second.name));
     const chip = (id, label, count) => '<button type="button" class="chip' + (memberScope === id ? ' active' : '') + '" data-member-scope="' + id + '">' + escape(label) + ' <span>' + count + '</span></button>';
-    const chips = '<div class="chip-row" role="group" aria-label="' + escape(langLabel('Show', '显示')) + '">' + chip('all', langLabel('All', '全部'), state.Members.length) + chip('active', 'Active', state.Members.filter(row => row.status === 'Active').length) + chip('alumni', langLabel('Graduated / left', '已毕业 / 退出'), state.Members.filter(row => row.status !== 'Active').length) + '</div>';
-    const card = row => '<article class="member-card"><button type="button" class="member-main" data-action="detail" data-id="' + escape(row.id) + '"><span class="avatar ' + avatarTone(row.id) + '" aria-hidden="true">' + escape(initials(row.name)) + '</span><span class="member-text"><strong>' + escape(row.name) + '</strong><small>' + escape((row.sjamId || langLabel('No SJAM ID', '没有 SJAM ID')) + ' · ' + (row.form || '—') + ' · IC ' + maskIc(row.ic)) + '</small></span>' + memberBadge(row) + '</button><div class="row-tools">' + button('View', 'detail', row.id) + button('Edit', 'edit', row.id, 'Members') + '</div></article>';
-    const list = rows.length ? '<div class="member-list">' + paginate(rows).map(card).join('') + '</div>' : '<div class="empty-state">' + (window.TCCD_BRAND ? '<img src="' + window.TCCD_BRAND.avatars['sprout'] + '" alt="">' : '') + '<p>' + escape(langLabel('No member matches this search.', '找不到这个会员。')) + '</p></div>';
+    const selectChip = canBulkMembers() ? '<button type="button" class="chip chip-select' + (memberSelect ? ' active' : '') + '" data-member-select>' + escape(memberSelect ? langLabel('Done', '完成') : langLabel('Select several', '批量修改')) + '</button>' : '';
+    const chips = '<div class="chip-row" role="group" aria-label="' + escape(langLabel('Show', '显示')) + '">' + chip('all', langLabel('All', '全部'), state.Members.length) + chip('active', 'Active', state.Members.filter(row => row.status === 'Active').length) + chip('alumni', langLabel('Graduated / left', '已毕业 / 退出'), state.Members.filter(row => row.status !== 'Active').length) + selectChip + '</div>';
+    const pickCard = row => '<article class="member-card picking' + (memberPicked.has(row.id) ? ' picked' : '') + '"><label class="member-main"><input type="checkbox" class="member-check" data-member-pick="' + escape(row.id) + '"' + (memberPicked.has(row.id) ? ' checked' : '') + '><span class="avatar ' + avatarTone(row.id) + '" aria-hidden="true">' + escape(initials(row.name)) + '</span><span class="member-text"><strong>' + escape(row.name) + '</strong><small>' + escape((row.sjamId || langLabel('No SJAM ID', '没有 SJAM ID')) + ' · ' + (row.form || '—') + ' · ' + row.status) + '</small></span></label></article>';
+    const option = (value, label) => '<option value="' + escape(value) + '">' + escape(label) + '</option>';
+    const bulkBar = memberSelect ? '<div class="bulk-bar" role="region" aria-label="' + escape(langLabel('Bulk edit', '批量修改')) + '"><div class="bulk-count"><strong>' + memberPicked.size + '</strong> ' + escape(langLabel('selected', '已选')) + ' <button type="button" class="button small" data-member-pickall>' + escape(langLabel('Select this page', '全选本页')) + '</button>' + (memberPicked.size ? ' <button type="button" class="button small" data-member-pickclear>' + escape(langLabel('Clear', '清除')) + '</button>' : '') + '</div><div class="bulk-fields"><select id="bulk-form" aria-label="Form">' + option('', langLabel('Form: keep', 'Form：不改')) + KPT.forms.map(value => option(value, value)).join('') + '</select><select id="bulk-status" aria-label="Status">' + option('', langLabel('Status: keep', 'Status：不改')) + KPT.statuses.map(value => option(value, value)).join('') + '</select><button type="button" class="button primary" data-member-bulk-apply' + (memberPicked.size ? '' : ' disabled') + '>' + escape(langLabel('Apply to selected', '套用到已选')) + '</button></div></div>' : '';
+    const card = row => memberSelect ? pickCard(row) : '<article class="member-card"><button type="button" class="member-main" data-action="detail" data-id="' + escape(row.id) + '"><span class="avatar ' + avatarTone(row.id) + '" aria-hidden="true">' + escape(initials(row.name)) + '</span><span class="member-text"><strong>' + escape(row.name) + '</strong><small>' + escape((row.sjamId || langLabel('No SJAM ID', '没有 SJAM ID')) + ' · ' + (row.form || '—') + ' · IC ' + maskIc(row.ic)) + '</small></span>' + memberBadge(row) + '</button><div class="row-tools">' + button('View', 'detail', row.id) + button('Edit', 'edit', row.id, 'Members') + '</div></article>';
+    const list = rows.length ? bulkBar + '<div class="member-list">' + paginate(rows).map(card).join('') + '</div>' : '<div class="empty-state">' + (window.TCCD_BRAND ? '<img src="' + window.TCCD_BRAND.avatars['sprout'] + '" alt="">' : '') + '<p>' + escape(langLabel('No member matches this search.', '找不到这个会员。')) + '</p></div>';
     return listHead(langLabel('Search name, SJAM ID or IC', '搜索名字、SJAM ID 或 IC'), 'Members', 'Add student') + chips + list + pager(rows.length) + (user.owner ? '<p class="hint">IC is partly hidden in lists. Press View to see the full IC. To delete a student, press View, then Delete student at the bottom.</p>' : '<p class="hint">IC is partly hidden in lists. Press View to see the full IC.</p>');
   }
   function activityList() {
@@ -1422,29 +1444,27 @@
     const typeLabel = t('importType.' + type);
     const typeHelp = t('importHelp.' + type);
     const options = IMPORT_TYPES.map(value => '<option value="' + escape(value) + '"' + (value === type ? ' selected' : '') + '>' + escape(t('importType.' + value)) + '</option>').join('');
-    const steps = '<ol class="import-steps">'
-      + '<li>' + escape(t('importStep.pick')) + '</li>'
-      + '<li>' + escape(t('importStep.template')) + '</li>'
-      + '<li>' + escape(t('importStep.fill')) + '</li>'
-      + '<li>' + escape(t('importStep.upload')) + '</li>'
-      + '<li>' + escape(t('importStep.confirm')) + '</li>'
-      + '</ol>';
-    return '<div class="grid-two"><section class="card"><div class="eyebrow">' + escape(t('importTitle')) + '</div>'
-      + '<h2>' + escape(t('importPickerLabel')) + '</h2>'
+    // 3 steps (Owner 2026-12-18): 1 template, 2 upload + check, 3 problems flagged / confirm.
+    const stage = importPreview ? 3 : 1;
+    const stepHead = (number, title, hint) => '<div class="import-step-head"><span class="import-step-no' + (stage >= number ? ' on' : '') + '">' + number + '</span><div><h2>' + escape(title) + '</h2>' + (hint ? '<p class="hint">' + escape(hint) + '</p>' : '') + '</div></div>';
+    const steps = '<ol class="import-stepper" aria-label="' + escape(langLabel('Import steps', '导入步骤')) + '">' + [langLabel('Get the template', '拿模板'), langLabel('Upload and check', '上传检查'), langLabel('Fix or import', '修正或导入')].map((label, index) => '<li class="' + (stage > index + 1 ? 'done' : stage === index + 1 ? 'now' : '') + '"><span>' + (index + 1) + '</span>' + escape(label) + '</li>').join('') + '</ol>';
+    return '<div class="eyebrow">' + escape(t('importTitle')) + '</div>' + steps
+      + '<div class="import-flow"><section class="card import-step">' + stepHead(1, langLabel('Get the Excel template', '下载 Excel 模板'), t('importStep.pick') + ' · ' + t('importStep.template'))
       + '<div class="field full"><label for="import-type">' + escape(t('importPickerLabel')) + '</label>'
       + '<select id="import-type" data-action="importTypeChange">' + options + '</select>'
       + '<p class="hint">' + escape(typeHelp) + '</p></div>'
-      + steps
       + '<div class="toolbar">'
       + button(t('importDownloadTemplate'), 'importTemplate')
       + button(t('importDownloadExisting'), 'importExisting')
       + '</div>'
-      + '<p class="hint">' + escape(isAll ? t('importAllHint') : String(t('importTypedHint')).replace('{type}', typeLabel)) + '</p>'
+      + '<p class="hint">' + escape(t('importStep.fill')) + '. ' + escape(isAll ? t('importAllHint') : String(t('importTypedHint')).replace('{type}', typeLabel)) + '</p>'
+      + '</section><section class="card import-step">' + stepHead(2, langLabel('Upload it, the system checks every row', '上传，系统会检查每一行'), t('importStep.upload'))
       + '<div class="file-input"><label for="excel-file">' + escape(t('importChooseFile')) + '</label><br><input id="excel-file" type="file" accept=".xlsx"></div>'
       + '<div class="toolbar">' + button(t('importPreviewBtn'), 'previewImport') + '</div>'
       + (isAll ? '<p class="hint">' + escape(t('importAdvancedNote')) + '</p>' : '')
-      + '</section><section class="card"><div class="eyebrow">Portable records</div><h2>Export &amp; backup</h2><p class="muted">Export the current private records as Excel. Includes IDs and versions for future updates.</p><div class="toolbar">' + button('Export all records', 'export') + button('Export with annual summary', 'exportSummary') + '</div><p class="hint">Store exports privately; they contain IC and other personal records.</p></section></div>'
-      + '<section id="import-preview" style="margin-top:24px"></section>'
+      + '</section></div>'
+      + '<section id="import-preview" style="margin-top:18px"></section>'
+      + '<details class="card import-export"><summary>' + escape(langLabel('Export & backup (Excel)', '导出和备份（Excel）')) + '</summary><p class="muted">Export the current private records as Excel. Includes IDs and versions for future updates.</p><div class="toolbar">' + button('Export all records', 'export') + button('Export with annual summary', 'exportSummary') + '</div><p class="hint">Store exports privately; they contain IC and other personal records.</p></details>'
       + importMembersGuide();
   }
   function docProgress(pkg) {
@@ -1752,6 +1772,24 @@
     if (!user.owner) return '<div class="card"><p class="muted">Only the Owner can manage NCO Promotion applications.</p></div>';
     return '<section class="embedded-workspace"><iframe title="NCO Promotion Owner workspace" src="promotion-owner.html?embedded=1' + (assetVersion ? '&amp;v=' + encodeURIComponent(assetVersion) : '') + '"></iframe></section>';
   }
+  // "?" button (Owner 2026-12-18): opens the step-by-step manual at this page's chapter.
+  const MANUALS = {
+    Overview: ['01_Secretary_Basics_Admin_Work.pdf', 2], Members: ['01_Secretary_Basics_Admin_Work.pdf', 9], Activities: ['01_Secretary_Basics_Admin_Work.pdf', 17], Settings: ['01_Secretary_Basics_Admin_Work.pdf', 22],
+    Service: ['02_Applications_Service_Stripe_Star_SSS_Awards.pdf', 5], SpecialServiceShield: ['02_Applications_Service_Stripe_Star_SSS_Awards.pdf', 18], Awards: ['02_Applications_Service_Stripe_Star_SSS_Awards.pdf', 23],
+    Documents: ['03_Annual_Activity.pdf', 2],
+    Exams: ['04_Data_Tools_Exams_DataCenter_Import_RecycleBin.pdf', 2], Data: ['04_Data_Tools_Exams_DataCenter_Import_RecycleBin.pdf', 4], Import: ['04_Data_Tools_Exams_DataCenter_Import_RecycleBin.pdf', 5], Trash: ['04_Data_Tools_Exams_DataCenter_Import_RecycleBin.pdf', 10],
+    DutyRecord: ['05_Duty_Record.pdf', 2], Duty: ['05_Duty_Record.pdf', 8]
+  };
+  function updateHelpLink(key) {
+    const link = byId('help-link');
+    if (!link) return;
+    const manual = MANUALS[key];
+    link.hidden = !manual;
+    if (manual) {
+      link.href = 'manuals/' + manual[0] + '#page=' + manual[1];
+      link.title = langLabel('Open the manual for this page', '打开这一页的操作手册');
+    }
+  }
   function render() {
     if (!state) return;
     const useHub = workspaceMode !== 'duty' && (workspaceMode === 'oc' || isOcOnly() || (user && !user.owner && !user.admin && !user.treasurer && ocPackages().length > 0));
@@ -1771,6 +1809,7 @@
       const yearField = document.querySelector('.admin-top .field');
       if (yearField) yearField.hidden = true;
       byId('content').innerHTML = hubView();
+      updateHelpLink('Documents');
       hubRefreshBadges();
       applyFinanceReadOnly();
       byId('sync-notice').hidden = sync.ok;
@@ -1799,7 +1838,6 @@
     byId('global-search').hidden = view === 'Members' || !(workspaceNav(workspaceMode).some(([key]) => key === 'Members'));
     const views = {
       Overview: overview,
-      Phase: phaseView,
       Members: memberList,
       Activities: activityList,
       Finance: () => (financeDraft ? financeEditor() : financeList()),
@@ -1859,6 +1897,7 @@
     // The reporting year only matters on pages that list one year (U6).
     if (yearField) yearField.hidden = ocShell || workspaceMode === 'treasurer' || !['Overview', 'Activities', 'Exams', 'Duty', 'Data'].includes(view);
     byId('content').innerHTML = (APP_KEYS.includes(view) ? appSwitcher() : '') + (views[view] ? views[view]() : '');
+    updateHelpLink(view);
     applyFinanceReadOnly();
     byId('sync-notice').hidden = sync.ok;
     byId('sync-notice').innerHTML = sync.ok ? '' : 'Private data is saved. The public directory update is pending and will be retried in the background.' + (user && (user.admin || user.owner) ? ' <button type="button" class="button small" data-action="retrySync">Retry now</button>' : '');
@@ -1955,7 +1994,7 @@
     const linkedView = new URLSearchParams(location.search).get('view');
     if (workspaceMode === 'admin' && linkedView && workspaceNav('admin').some(([key]) => key === linkedView) && view !== linkedView) {
       view = linkedView;
-      const group = { Promotion: 'Promotion', Service: 'Promotion', SpecialServiceShield: 'Promotion', Exams: 'Exams', Awards: 'Exams', Finance: 'Exams', LetterHead: 'Exams', Owner: 'Exams', Data: 'Exams', Import: 'Exams', Phase: 'Exams', Setup: 'Exams', Trash: 'Exams', Settings: 'Exams' }[view];
+      const group = { Promotion: 'Promotion', Service: 'Promotion', SpecialServiceShield: 'Promotion', Exams: 'Exams', Awards: 'Exams', Finance: 'Exams', LetterHead: 'Exams', Owner: 'Exams', Data: 'Exams', Import: 'Exams', Setup: 'Exams', Trash: 'Exams', Settings: 'Exams' }[view];
       if (group) navGroups['nav-section-' + group] = true;
     }
     byId('account').textContent = user.email;
@@ -2060,17 +2099,22 @@
   function renderImport() {
     const element = byId('import-preview');
     if (!element) return;
-    if (!importPreview) { element.innerHTML = ''; return; }
+    if (!importPreview) { element.innerHTML = ''; document.querySelectorAll('.import-stepper li').forEach((item, index) => { item.className = index === 0 ? 'now' : ''; }); return; }
     const ignored = importIgnoredSheets && importIgnoredSheets.length
       ? '<p class="hint">' + escape(t('importIgnoredSheets')) + ' <strong>' + escape(importIgnoredSheets.join(', ')) + '</strong></p>'
       : '';
     const typeNote = '<p class="muted">' + escape(t('importPreviewFor')) + ' <strong>' + escape(t('importType.' + importType)) + '</strong>' + (importFileName ? ' · ' + escape(importFileName) : '') + '</p>';
-    element.innerHTML = '<div class="card"><h2>' + escape(t('importPreviewTitle')) + '</h2>' + typeNote
-      + '<p>' + importPreview.changes.length + ' proposed changes · ' + importPreview.errors.length + ' errors</p>'
-      + ignored
-      + (importPreview.errors.length ? table(['Sheet', 'Excel row', 'Problem'], importPreview.errors.slice(0, 100).map(row => [escape(row.sheet), escape(row.row || '—'), escape(row.message)])) : table(['Sheet', 'Excel row', 'Record', 'Change'], importPreview.changes.slice(0, 100).map(row => [escape(row.sheet), escape(row.row), escape(row.id), escape(row.change)])))
+    const errors = importPreview.errors;
+    const changes = importPreview.changes;
+    document.querySelectorAll('.import-stepper li').forEach((item, index) => { item.className = index < 2 ? 'done' : 'now'; });
+    document.querySelectorAll('.import-step-no').forEach(item => item.classList.add('on'));
+    const head = '<div class="import-step-head"><span class="import-step-no on">3</span><div><h2>' + escape(errors.length ? langLabel('Fix the flagged rows, then upload again', '先修正标出的行，再上传一次') : langLabel('Check, then import', '检查后导入')) + '</h2>' + typeNote + '</div></div>';
+    const tally = '<div class="import-tally"><span class="ok"><strong>' + changes.length + '</strong> ' + escape(langLabel('rows ready', '行没问题')) + '</span><span class="' + (errors.length ? 'bad' : 'ok') + '"><strong>' + errors.length + '</strong> ' + escape(langLabel('rows with problems', '行有问题')) + '</span></div>';
+    const problemRows = errors.length ? '<h3 class="import-problems-title">⚠ ' + escape(langLabel('Rows with problems', '有问题的行')) + '</h3>' + table([langLabel('Sheet', '工作表'), langLabel('Excel row', 'Excel 第几行'), langLabel('What is wrong', '问题')], errors.slice(0, 100).map(row => ['<span class="import-flag">' + escape(row.sheet) + '</span>', '<strong>' + escape(row.row || '—') + '</strong>', escape(row.message)])) + '<p class="hint">' + escape(langLabel('Nothing was imported. Open your Excel file, fix these rows, save, then upload it again in step 2.', '还没有导入任何资料。打开 Excel，改好这些行，保存，再回到第 2 步上传。')) + '</p>' : '';
+    const readyRows = changes.length ? (errors.length ? '<details><summary>' + escape(langLabel('Rows without problems (' + changes.length + ')', '没问题的行（' + changes.length + '）')) + '</summary>' : '<h3>' + escape(langLabel('What will change', '会改什么')) + '</h3>') + table(['Sheet', 'Excel row', 'Record', 'Change'], changes.slice(0, 100).map(row => [escape(row.sheet), escape(row.row), escape(row.id), escape(row.change)])) + (errors.length ? '</details>' : '') : '';
+    element.innerHTML = '<div class="card import-step import-result' + (errors.length ? ' has-problems' : '') + '">' + head + tally + ignored + problemRows + readyRows
       + '<p class="hint">' + escape(t('importPreviewHint')) + '</p>'
-      + (!importPreview.errors.length && importPreview.changes.length ? '<button class="button primary" type="button" data-action="commitImport" style="margin-top:18px">' + escape(t('importConfirmBtn')) + ' ' + importPreview.changes.length + '</button>' : '')
+      + (!errors.length && changes.length ? '<button class="button primary" type="button" data-action="commitImport" style="margin-top:18px">' + escape(t('importConfirmBtn')) + ' ' + changes.length + '</button>' : '')
       + '</div>';
   }
   function renderBackups() {
@@ -2430,7 +2474,13 @@
       const response = await call({ action: 'deleteRecord', table: tableName, id, revision: state.revision });
       if (byId('editor').open) byId('editor').close();
       applySave(response);
-      notice('Record moved to Recycle Bin.');
+      const trashItem = (state.trash || []).find(item => item.rootTable === tableName && item.rootId === id);
+      if (trashItem && user.owner) {
+        rememberUndo(langLabel('Moved to Recycle Bin.', '已移到 Recycle Bin。'), async () => {
+          const restored = await call({ action: 'restoreTrash', trashId: trashItem.id, revision: state.revision }, langLabel('Undoing…', '还原中…'));
+          state = restored.state; sync = restored.sync || sync;
+        });
+      } else notice('Record moved to Recycle Bin.');
       return;
     }
     if (name === 'deleteAllMembers') {
@@ -2452,15 +2502,6 @@
       if (!confirm('Permanently delete this Recycle Bin item? This cannot be undone from the system. A private backup will be created first.')) return;
       applySave(await call({ action: 'purgeTrash', trashId: id, revision: state.revision }));
       notice('Recycle Bin item permanently deleted.');
-      return;
-    }
-    if (name === 'setPhase') {
-      const phase = Number(id);
-      if (!confirm('Set Phase ' + phase + ' as the Current Phase?')) return;
-      const result = await call({ action: 'setCurrentPhase', phase });
-      currentPhase = result.currentPhase;
-      render();
-      notice('Current Phase updated to Phase ' + currentPhase + '.');
       return;
     }
     if (name === 'previewSetup') {
@@ -2789,6 +2830,8 @@
       if (generation !== importGeneration || typeAtStart !== importType) return;
       importPreview = Object.assign({}, preview, { generation, type: typeAtStart, fileName: file.name });
       renderImport();
+      notice('');
+      if (byId('import-preview')) byId('import-preview').scrollIntoView({ behavior: 'smooth', block: 'start' });
       return;
     }
     if (name === 'commitImport') {
@@ -2808,19 +2851,6 @@
       return;
     }
     if (name === 'retrySync') { applySave(await call({ action: 'retrySync' })); notice(sync.ok ? 'Public directory is up to date.' : 'Public directory update is still pending. It will retry in the background.', !sync.ok); return; }
-    if (name === 'migrationAccess') {
-      if (!user || !user.owner) throw new Error('Only the Owner can export access lists.');
-      const result = await call({ action: 'migrationAccess' });
-      const blob = new Blob([JSON.stringify(result, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'TCCD-Private-Access-Migration.json';
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      notice('权限名单已下载，没有修改任何权限。请私人保存，不要上传 GitHub。');
-      return;
-    }
     if (name === 'backup') { const result = await call({ action: 'backup' }); notice('Private backup created: ' + result.name); return; }
     if (name === 'listBackups') { backups = await call({ action: 'listBackups' }); renderBackups(); if (!backups.length) notice('No backups yet. Use Back up now.'); return; }
     if (name === 'installBackup') { const result = await call({ action: 'installBackup' }); notice(result.message); return; }
@@ -2890,7 +2920,65 @@
     if (event.target.closest('[data-open-sheet]')) { setNavSheet(true); return; }
     const scope = event.target.closest('[data-member-scope]');
     if (scope && !busy) { memberScope = scope.dataset.memberScope; page = 0; render(); }
+    if (event.target.closest('[data-member-select]') && !busy) { memberSelect = !memberSelect; memberPicked.clear(); render(); return; }
+    if (event.target.closest('[data-member-pickall]') && !busy) { document.querySelectorAll('[data-member-pick]').forEach(box => memberPicked.add(box.dataset.memberPick)); render(); return; }
+    if (event.target.closest('[data-member-pickclear]') && !busy) { memberPicked.clear(); render(); return; }
+    if (event.target.closest('[data-member-bulk-apply]') && !busy) bulkApplyMembers().catch(() => {});
   });
+  byId('content').addEventListener('change', event => {
+    const box = event.target.closest('[data-member-pick]');
+    if (!box) return;
+    if (box.checked) memberPicked.add(box.dataset.memberPick); else memberPicked.delete(box.dataset.memberPick);
+    const card = box.closest('.member-card');
+    if (card) card.classList.toggle('picked', box.checked);
+    const count = document.querySelector('.bulk-count strong');
+    if (count) count.textContent = String(memberPicked.size);
+    const apply = document.querySelector('[data-member-bulk-apply]');
+    if (apply) apply.disabled = !memberPicked.size;
+  });
+  // One save per member (each on the fast service); stops at the first error and keeps what was saved.
+  async function bulkApplyMembers() {
+    const form = (byId('bulk-form') || {}).value || '';
+    const status = (byId('bulk-status') || {}).value || '';
+    if (!form && !status) { notice(langLabel('Choose a Form or a Status first.', '先选要改的 Form 或 Status。'), true); return; }
+    const targets = state.Members.filter(row => memberPicked.has(row.id) && ((form && row.form !== form) || (status && row.status !== status)));
+    if (!targets.length) { notice(langLabel('Nothing to change: the selected members already have this.', '不用改：已选的会员已经是这个了。')); return; }
+    const what = [form && 'Form → ' + form, status && 'Status → ' + status].filter(Boolean).join(', ');
+    if (!confirm(langLabel('Change ' + targets.length + ' members: ' + what + '?', '要把 ' + targets.length + ' 位会员改成：' + what + '？'))) return;
+    let done = 0;
+    let last = null;
+    const undo = [];
+    try {
+      for (const target of targets) {
+        const current = state.Members.find(row => row.id === target.id);
+        if (!current) continue;
+        const row = KPT.copy(current);
+        undo.push({ id: row.id, form: row.form, status: row.status });
+        if (form) row.form = form;
+        if (status) row.status = status;
+        last = await call({ action: 'save', table: 'Members', row, revision: state.revision, year: year() }, langLabel('Saving ', '保存中 ') + (done + 1) + ' / ' + targets.length + '…');
+        state = last.state;
+        if (last.changeKey) hubLiveChangeKey = last.changeKey;
+        done++;
+      }
+    } catch (error) {
+      if (last) { applySave(last); }
+      notice(langLabel('Stopped after ' + done + ' of ' + targets.length + ': ', '改了 ' + done + ' / ' + targets.length + ' 后停止：') + error.message, true);
+      return;
+    }
+    memberPicked.clear();
+    memberSelect = false;
+    applySave(last);
+    rememberUndo(langLabel('Changed ' + done + ' members (' + what + ')', '已修改 ' + done + ' 位会员（' + what + '）'), async () => {
+      for (const item of undo) {
+        const current = state.Members.find(row => row.id === item.id);
+        if (!current) continue;
+        const row = Object.assign(KPT.copy(current), { form: item.form, status: item.status });
+        const response = await call({ action: 'save', table: 'Members', row, revision: state.revision, year: year() }, langLabel('Undoing…', '还原中…'));
+        state = response.state;
+      }
+    });
+  }
   byId('nav-backdrop').addEventListener('click', () => setNavSheet(false));
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && document.body.classList.contains('nav-sheet-open')) setNavSheet(false); });
   // Global member search (top bar): jumps to Members with the name already filtered.
@@ -3064,8 +3152,19 @@
           if (['Pass', 'Fail'].includes(row.result)) row.attended = true;
           if (row.result === 'Absent') row.attended = false;
         }
-        const response = await call({ action: 'save', table: dialogTable, row, revision: dialogRevision, year: year() });
+        const savedTable = dialogTable;
+        const before = row.id ? KPT.copy(state[savedTable].find(item => item.id === row.id) || null) : null;
+        const response = await call({ action: 'save', table: savedTable, row, revision: dialogRevision, year: year() });
         byId('editor').close(); applySave(response);
+        if (before) {
+          rememberUndo(langLabel('Saved.', '已保存。'), async () => {
+            const current = state[savedTable].find(item => item.id === before.id);
+            if (!current) throw new Error(langLabel('This record is gone, nothing to undo.', '这笔资料已不在，无法还原。'));
+            const back = Object.assign(KPT.copy(before), { version: current.version });
+            const undone = await call({ action: 'save', table: savedTable, row: back, revision: state.revision, year: year() }, langLabel('Undoing…', '还原中…'));
+            state = undone.state; sync = undone.sync || sync;
+          });
+        }
       } else if (event.target.id === 'attendance-form') {
         const all = [...event.target.querySelectorAll('[name="present"]')];
         const response = await call({ action: 'attendance', activityId: event.target.dataset.id, rosterIds: all.map(input => input.value), presentIds: all.filter(input => input.checked).map(input => input.value), revision: dialogRevision });
