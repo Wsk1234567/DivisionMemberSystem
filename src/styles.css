@@ -667,3 +667,8 @@ dialog{border-radius:24px;border-color:transparent}
   body.v2nav .account-card{padding:0;background:none;border:0;justify-content:center}
   body.v2nav .main{padding:24px 26px}
 }
+/* Home "Then do these" (Owner 2026-12-18): text was squeezed by the button; button now sits under the text. */
+.todo-grid{grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}
+.todo-item{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:10px 12px}
+.todo-item>.button{grid-column:2;justify-self:start}
+.todo-item .todo-text strong{overflow-wrap:anywhere}
