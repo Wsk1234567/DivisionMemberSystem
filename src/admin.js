@@ -567,6 +567,7 @@
     return '<section class="card reminder-card" style="margin-bottom:20px"><div class="section-heading" style="margin-top:0"><div><div class="eyebrow">' + escape(langLabel('Yearly reminder', '每年提醒')) + '</div><h2 style="margin:0">' + escape(langLabel('Generate the ' + current + ' Letter Head', 'Generate ' + current + ' Letter Head')) + '</h2></div>' + button(langLabel('Open Letter Head', '打开 Letter Head'), 'navigate', 'LetterHead') + '</div><p class="muted">' + escape(langLabel('Update the President, Divisional Officer and committee for ' + current + ', then press Submit. This reminder goes away after Submit.', '更新 ' + current + ' 年的 President、Divisional Officer 和 committee，然后按 Submit。Submit 之后这个提醒就会消失。')) + '</p></section>';
   }
   let dutyWorkspace;
+  let dutyTabWanted = '';
   function dutyRecordView() {
     // Annual Duty (yearly totals) sits as the last chip in the Duty Record tab row (Owner 2026-12-19).
     const annualDuty = !!(user && (user.admin || user.owner) && workspaceNav(workspaceMode).some(([key]) => key === 'Duty'));
@@ -576,7 +577,8 @@
       if (!el || !window.KPTDutyUI || !window.KPTDutyUI.renderDutyWorkspace) return;
       dutyWorkspace = window.KPTDutyUI.renderDutyWorkspace(el, {
         call: request => window.KPTTransport.call(request)
-      }, { owner: !!user.owner, admin: !!user.admin, annualDuty });
+      }, { owner: !!user.owner, admin: !!user.admin, annualDuty, initialTab: dutyTabWanted });
+      dutyTabWanted = '';
     }, 0);
     return host;
   }
@@ -1264,7 +1266,12 @@
       const list = (state.DutyRecords || []).filter(row => row.memberId === memberId && Number(row.year) === Number(year()) && row.hours !== null && row.hours !== '' && Number.isFinite(Number(row.hours)));
       return list.length ? Math.round(list.reduce((total, row) => total + Number(row.hours), 0) * 100) / 100 : null;
     };
-    const back = '<div class="section-heading" style="margin-top:0">' + button('← ' + langLabel('Back to Duty Record', '返回 Duty Record'), 'navigate', 'DutyRecord') + '<span></span></div>';
+    // Same tab row as Duty Record; Annual Duty is just the active tab (Owner 2026-12-19).
+    const ui = window.KPTDutyUI;
+    const tabs = ui && ui.dutyTabs ? ui.dutyTabs() : [];
+    const back = '<div class="duty-tabs duty-tabs-annual" role="tablist" aria-label="Duty Record">'
+      + tabs.map(([key, label]) => '<button type="button" role="tab" class="chip" aria-pressed="false" data-action="dutyTab" data-id="' + key + '">' + escape(label) + '</button>').join('')
+      + '<button type="button" role="tab" class="chip active duty-annual-chip" aria-pressed="true" data-action="navigate" data-id="Duty">' + escape(ui && ui.annualDutyLabel ? ui.annualDutyLabel() : 'Annual Duty (yearly totals)') + '</button></div>';
     return back + '<p class="page-intro">Old yearly totals for ' + year() + '. New duty hours go in Duty Record. Efficient uses the bigger of the Duty Record total and the Annual Duty total, so old years still count.</p>' + listHead('Annual Duty hours', null) + table(['Student', 'SJAM ID', 'Annual hours', 'Duty Record hours', 'Threshold', 'Actions'], paginate(rows).map(member => { const duty = state.Duty.find(row => row.memberId === member.id && row.year === year()); const annual = duty ? duty.hours : null; const record = recordHours(member.id); const hours = record === null ? annual : annual === null ? record : Math.max(record, annual); return [escape(member.name), escape(member.sjamId || '—'), annual === null ? '<span class="muted">Not recorded</span>' : escape(annual), record === null ? '<span class="muted">—</span>' : escape(record), pill(hours === null ? 'Pending' : hours >= 60 ? 'Efficient' : 'Below 60'), '<div class="row-tools">' + button('Enter hours', 'duty', member.id) + (duty ? deleteButton('Duty', duty.id) : '') + '</div>']; })) + pager(rows.length);
   }
   const moneyText = value => {
@@ -1827,7 +1834,7 @@
     applyWorkspaceTheme();
     const ocShell = workspaceMode !== 'duty' && (isOcOnly() || workspaceMode === 'oc');
     const modeTitles = workspaceTitles(workspaceMode);
-    byId('page-title').innerHTML = escape(navLabel(view) || titles[view] || view);
+    byId('page-title').innerHTML = escape(view === 'Duty' ? 'Duty Record' : (navLabel(view) || titles[view] || view));
     byId('mode-switcher-slot').innerHTML = ocShell ? '' : modeSwitcher();
     const navView = activeNavKey();
     document.querySelectorAll('#navigation [data-nav]').forEach(element => { element.classList.toggle('active', element.dataset.nav === navView); element.setAttribute('aria-current', element.dataset.nav === navView ? 'page' : 'false'); });
@@ -2255,6 +2262,7 @@
       return;
     }
     if (name === 'navigate') { view = id; query = ''; page = 0; render(); return; }
+    if (name === 'dutyTab') { dutyTabWanted = id; view = 'DutyRecord'; query = ''; page = 0; render(); return; }
     if (name === 'add' || name === 'edit') { openEditor(tableName, id); return; }
     if (name === 'attendance') { openAttendance(id); return; }
     if (name === 'detail') { openDetail(id); return; }

@@ -617,8 +617,8 @@ test('F12: admin projection carries Duty Records so Efficient matches on the adm
 test('Annual Duty is a button inside Duty Record, not a sidebar item', () => {
   const admin = fs.readFileSync(path.join(__dirname, '..', 'src', 'admin.js'), 'utf8');
   assert.match(admin, /const MAIN_NAV = \['Members', 'Activities', 'DutyRecord', 'Documents'\];/);
-  assert.match(admin, /annualDuty \}\);/, 'admin passes annualDuty to the Duty Record workspace');
+  assert.match(admin, /annualDuty, initialTab: dutyTabWanted \}\);/, 'admin passes annualDuty to the Duty Record workspace');
   const ui = fs.readFileSync(path.join(__dirname, '..', 'src', 'duty-record-ui.js'), 'utf8');
   assert.match(ui, /data-action="navigate" data-id="Duty"/, 'Annual Duty chip sits in the Duty Record tab row');
-  assert.match(admin, /Back to Duty Record/);
+  assert.match(admin, /data-action="dutyTab"/, 'Annual Duty page shows the same Duty Record tab row');
 });

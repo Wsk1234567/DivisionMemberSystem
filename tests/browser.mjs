@@ -99,13 +99,20 @@ try {
   assert.equal(await page.locator('[data-nav="Duty"]').count(), 0);
   await navigate('DutyRecord');
   await page.locator('[data-action="navigate"][data-id="Duty"]').click();
-  await page.getByText('Back to Duty Record').waitFor();
+  // Annual Duty keeps the Duty Record tab row; it is just the active tab.
+  await page.locator('.duty-tabs-annual .duty-annual-chip.active').waitFor();
+  assert.equal(await page.locator('.duty-tabs-annual [data-action="dutyTab"]').count(), 5);
   assert.equal(await page.locator('[data-nav="DutyRecord"].active').count(), 1);
   await page.locator('#filter').fill('Browser Test Student');
   await page.locator('[data-action="duty"]').click();
   await page.locator('#field-hours').fill('60');
   await saveRecord();
   await page.getByRole('cell', { name: '60', exact: true }).waitFor();
+  await page.locator('.duty-tabs-annual [data-action="dutyTab"][data-id="log"]').click();
+  await page.locator('[data-duty-tab="log"].active').waitFor();
+  await page.locator('#duty-ev-activity').waitFor();
+  await page.locator('[data-action="navigate"][data-id="Duty"]').click();
+  await page.locator('.duty-tabs-annual .duty-annual-chip.active').waitFor();
   await navigate('Activities');
   await page.locator('[data-action="add"]').click();
   await page.locator('#field-name').fill('Browser Combined Activity');
