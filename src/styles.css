@@ -747,3 +747,4 @@ button.duty-stat.ok small{color:var(--good)}
  .duty-picker{grid-template-columns:1fr;max-height:320px}
  .duty-actions .button.primary{flex:1}
 }
+.duty-tabs .duty-annual-chip{border-style:dashed}
