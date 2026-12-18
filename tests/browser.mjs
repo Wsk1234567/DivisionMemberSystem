@@ -158,7 +158,7 @@ try {
   await page.getByText('Delete cancelled: confirmation text did not match.', { exact: true }).waitFor();
   page.once('dialog', dialog => dialog.accept('DELETE'));
   await page.locator('#editor [data-action="delete"][data-table="Members"]').click();
-  await page.getByText('Record moved to Recycle Bin.', { exact: true }).waitFor();
+  await page.locator('#notice', { hasText: /Moved to Recycle Bin\.|Record moved to Recycle Bin\./ }).waitFor();
   await navigate('Trash');
   await page.getByRole('cell', { name: /Members · Browser Test Student/ }).waitFor();
   page.once('dialog', dialog => dialog.accept());

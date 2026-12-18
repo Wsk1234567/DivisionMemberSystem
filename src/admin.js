@@ -1449,7 +1449,7 @@
     const stepHead = (number, title, hint) => '<div class="import-step-head"><span class="import-step-no' + (stage >= number ? ' on' : '') + '">' + number + '</span><div><h2>' + escape(title) + '</h2>' + (hint ? '<p class="hint">' + escape(hint) + '</p>' : '') + '</div></div>';
     const steps = '<ol class="import-stepper" aria-label="' + escape(langLabel('Import steps', '导入步骤')) + '">' + [langLabel('Get the template', '拿模板'), langLabel('Upload and check', '上传检查'), langLabel('Fix or import', '修正或导入')].map((label, index) => '<li class="' + (stage > index + 1 ? 'done' : stage === index + 1 ? 'now' : '') + '"><span>' + (index + 1) + '</span>' + escape(label) + '</li>').join('') + '</ol>';
     return '<div class="eyebrow">' + escape(t('importTitle')) + '</div>' + steps
-      + '<div class="import-flow"><section class="card import-step">' + stepHead(1, langLabel('Get the Excel template', '下载 Excel 模板'), t('importStep.template'))
+      + '<div class="import-flow"><section class="card import-step">' + stepHead(1, langLabel('Get the Excel template', '下载 Excel 模板'), t('importStep.pick') + ' · ' + t('importStep.template'))
       + '<div class="field full"><label for="import-type">' + escape(t('importPickerLabel')) + '</label>'
       + '<select id="import-type" data-action="importTypeChange">' + options + '</select>'
       + '<p class="hint">' + escape(typeHelp) + '</p></div>'
