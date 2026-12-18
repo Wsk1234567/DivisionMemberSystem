@@ -1778,7 +1778,7 @@
     Service: ['02_Applications_Service_Stripe_Star_SSS_Awards.pdf', 5], SpecialServiceShield: ['02_Applications_Service_Stripe_Star_SSS_Awards.pdf', 18], Awards: ['02_Applications_Service_Stripe_Star_SSS_Awards.pdf', 23],
     Documents: ['03_Annual_Activity.pdf', 2],
     Exams: ['04_Data_Tools_Exams_DataCenter_Import_RecycleBin.pdf', 2], Data: ['04_Data_Tools_Exams_DataCenter_Import_RecycleBin.pdf', 4], Import: ['04_Data_Tools_Exams_DataCenter_Import_RecycleBin.pdf', 5], Trash: ['04_Data_Tools_Exams_DataCenter_Import_RecycleBin.pdf', 10],
-    DutyRecord: ['05_Duty_Record.pdf', 2], Duty: ['05_Duty_Record.pdf', 8]
+    DutyRecord: ['05_Duty_Record.pdf', 2], Duty: ['05_Duty_Record.pdf', 11]
   };
   function updateHelpLink(key) {
     const link = byId('help-link');
