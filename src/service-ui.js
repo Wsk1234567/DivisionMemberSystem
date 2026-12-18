@@ -945,15 +945,14 @@
       });
       return '<section class="svc-syscheck"><h3>' + escape(tr('系统帮你检查了', 'Already checked for you')) + '</h3><ul>' + items.map(([ok, text]) => '<li class="' + (ok ? 'ok' : 'todo') + '"><span aria-hidden="true">' + (ok ? '✓' : '!') + '</span>' + escape(text) + '</li>').join('') + '</ul></section>';
     }
-    function batchRow(b) {
+    // V2 (2026-12-18): batches are cards too; the opened one shows its steps below it.
+    function batchCard(b) {
       const expanded = selectedBatchId === b.id;
-      return '<tr class="svc-row' + (expanded ? ' svc-row-selected' : '') + '">'
-        + '<td data-label="' + escape(t('batchTitle')) + '">' + escape(b.title || '') + '</td>'
-        + '<td data-label="' + escape(t('batchYear')) + '" class="svc-num">' + escape(String(b.year || '—')) + '</td>'
-        + '<td data-label="' + escape(t('batchApps')) + '" class="svc-num">' + escape(String((b.applicationIds || []).length)) + '</td>'
-        + '<td data-label="' + escape(t('thStatus')) + '">' + statusPill(b.status) + '</td>'
-        + '<td data-label="' + escape(t('viewCol')) + '"><button type="button" class="button small" data-svc-batch-open="' + escape(b.id) + '" aria-expanded="' + (expanded ? 'true' : 'false') + '">' + escape(expanded ? t('hideCol') : t('viewCol')) + '</button></td>'
-        + '</tr>';
+      const count = (b.applicationIds || []).length;
+      const meta = [String(b.year || '—'), count + ' ' + tr('份申请', count === 1 ? 'application' : 'applications')].join(' · ');
+      return '<article class="svc-app-card svc-batch-card' + (expanded ? ' svc-batch-card-open' : '') + '"><span class="avatar violet" aria-hidden="true">' + count + '</span>'
+        + '<div class="svc-app-text"><strong>' + escape(b.title || tr('(没有标题)', '(no title)')) + '</strong><small>' + escape(meta) + '</small><span class="svc-app-status">' + statusPill(b.status) + '</span></div>'
+        + '<button type="button" class="button small" data-svc-batch-open="' + escape(b.id) + '" aria-expanded="' + (expanded ? 'true' : 'false') + '">' + escape(expanded ? t('hideCol') : t('viewCol')) + '</button></article>';
     }
     function stepHeading(number, label, tag = 'h3') {
       return '<' + tag + ' class="svc-step-heading"><span class="svc-step-number">' + number + '.</span> ' + escape(label) + '</' + tag + '>';
@@ -1259,12 +1258,10 @@
         }
         return list.length ? '<div class="svc-app-list">' + list.map(appCard).join('') + '</div>' : '<p class="empty">' + escape(t('noMatch')) + '</p>';
       })() : (() => {
-        const rows = state.batches.filter(matchesAward).map(batch => batchRow(batch) + (selectedBatchId === batch.id
-          ? '<tr class="svc-expand-row"><td colspan="5">' + batchDetailBlock(batch) + '</td></tr>' : '')).join('')
-          || '<tr><td colspan="5" class="empty">' + escape(t('noBatches')) + '</td></tr>';
-        return '<div class="table-wrap"><table class="svc-table"><thead><tr>'
-          + '<th>' + escape(t('batchTitle')) + '</th><th>' + escape(t('batchYear')) + '</th><th>' + escape(t('batchApps')) + '</th><th>' + escape(t('thStatus')) + '</th><th>' + escape(t('viewCol')) + '</th>'
-          + '</tr></thead><tbody>' + rows + '</tbody></table></div>';
+        const cards = state.batches.filter(matchesAward).map(batch => selectedBatchId === batch.id
+          ? '<div class="svc-batch-open">' + batchCard(batch) + '<div class="svc-batch-body">' + batchDetailBlock(batch) + '</div></div>'
+          : batchCard(batch)).join('');
+        return cards ? '<div class="svc-app-list svc-batch-list">' + cards + '</div>' : '<p class="empty">' + escape(t('noBatches')) + '</p>';
       })();
       container.innerHTML =
         '<div class="svc-admin' + (focused ? ' svc-admin-focused' : '') + '" id="svc-admin">'
