@@ -1774,10 +1774,10 @@
   }
   // "?" button (Owner 2026-12-18): opens the step-by-step manual at this page's chapter.
   const MANUALS = {
-    Overview: ['01_Secretary_Basics_Admin_Work.pdf', 2], Members: ['01_Secretary_Basics_Admin_Work.pdf', 8], Activities: ['01_Secretary_Basics_Admin_Work.pdf', 14], Settings: ['01_Secretary_Basics_Admin_Work.pdf', 19],
+    Overview: ['01_Secretary_Basics_Admin_Work.pdf', 2], Members: ['01_Secretary_Basics_Admin_Work.pdf', 9], Activities: ['01_Secretary_Basics_Admin_Work.pdf', 17], Settings: ['01_Secretary_Basics_Admin_Work.pdf', 22],
     Service: ['02_Applications_Service_Stripe_Star_SSS_Awards.pdf', 5], SpecialServiceShield: ['02_Applications_Service_Stripe_Star_SSS_Awards.pdf', 18], Awards: ['02_Applications_Service_Stripe_Star_SSS_Awards.pdf', 23],
     Documents: ['03_Annual_Activity.pdf', 2],
-    Exams: ['04_Data_Tools_Exams_DataCenter_Import_RecycleBin.pdf', 2], Data: ['04_Data_Tools_Exams_DataCenter_Import_RecycleBin.pdf', 4], Import: ['04_Data_Tools_Exams_DataCenter_Import_RecycleBin.pdf', 5], Trash: ['04_Data_Tools_Exams_DataCenter_Import_RecycleBin.pdf', 9],
+    Exams: ['04_Data_Tools_Exams_DataCenter_Import_RecycleBin.pdf', 2], Data: ['04_Data_Tools_Exams_DataCenter_Import_RecycleBin.pdf', 4], Import: ['04_Data_Tools_Exams_DataCenter_Import_RecycleBin.pdf', 5], Trash: ['04_Data_Tools_Exams_DataCenter_Import_RecycleBin.pdf', 10],
     DutyRecord: ['05_Duty_Record.pdf', 2], Duty: ['05_Duty_Record.pdf', 8]
   };
   function updateHelpLink(key) {
