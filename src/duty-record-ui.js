@@ -187,6 +187,8 @@
       editPrev: null, editRec: null, dirty: false,
       report: null, reportMemberId: '', reportYear: String(new Date().getFullYear()),
       tab: 'dashboard', rankingYear: String(new Date().getFullYear()),
+      ev: { activity: '', date: '', hours: '', note: '', search: '', picked: [] },
+      prevDraft: null, prevSearch: '', recSearch: '',
       importMode: 'records', importRows: [], importPreviewOk: false, importGeneralErrors: [], importPending: false, importProgress: null, importFailure: ''
     };
     let busy = false;
@@ -229,8 +231,27 @@
     }
     function notice(message, isError) {
       const el = container.querySelector('#duty-notice');
-      if (el) { el.className = 'message' + (isError ? ' error' : ''); el.textContent = message || ''; }
+      if (el) { el.className = 'message' + (isError ? ' error' : ''); el.textContent = isError ? (message || '') : ''; }
       showToast(message, isError);
+    }
+    // Undo (Owner 2026-12-18): after a delete the toast offers Undo for 12 seconds.
+    function showUndo(message, undo) {
+      const el = toastEl();
+      if (!el) return;
+      if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+      el.className = 'svc-toast undo-toast';
+      el.innerHTML = '<span>' + escape(message) + '</span> <button type="button" class="button small" data-undo>' + escape(tr('还原', 'Undo')) + '</button>';
+      el.hidden = false;
+      const btn = el.querySelector('[data-undo]');
+      btn.addEventListener('click', () => {
+        btn.disabled = true;
+        operate(null, tr('还原中…', 'Undoing…'), async () => {
+          await undo();
+          render();
+          notice(tr('已还原。', 'Undone.'), false);
+        });
+      });
+      toastTimer = setTimeout(() => { el.hidden = true; }, 12000);
     }
     // Local button feedback: the clicked button gets is-busy + disabled + a '…'
     // suffix, restored on completion. Errors land in #duty-notice.
@@ -263,7 +284,7 @@
         jobs.push(Promise.resolve(call({ action: 'serviceList' })).then(data => { state.services = (data && data.applications) || []; }));
       }
       return Promise.all(jobs).then(() => {
-        render();
+        render(true);
       }).catch(error => {
         notice(error && error.message ? error.message : tr('载入失败。', 'Load failed.'), true);
       });
@@ -319,9 +340,6 @@
     }
     function labelled(label, inner, required) {
       return '<label class="field"><span>' + escape(label) + (required ? ' *' : '') + '</span>' + inner + '</label>';
-    }
-    function stepHeading(number, label) {
-      return '<h3 class="svc-step-heading"><span class="svc-step-number">' + number + '.</span> ' + escape(label) + '</h3>';
     }
     function tableWrap(headers, bodyRows, emptyText) {
       return '<div class="table-wrap"><table class="svc-table"><thead><tr>'
@@ -397,6 +415,7 @@
         if (state.editPrev) { payload.id = state.editPrev.id; payload.version = state.editPrev.version; }
         applyProjection(await call(payload));
         state.editPrev = null;
+        state.prevDraft = null;
         state.dirty = false;
         render();
         notice(tr('已保存 Previous 结余。', 'Previous balance saved.'), false);
@@ -409,32 +428,28 @@
         state.editPrev = null;
         state.dirty = false;
         render();
-        notice(tr('已删除 Previous 结余。', 'Previous balance removed.'), false);
+        showUndo(tr('已删除 Previous 结余。', 'Previous balance removed.'), async () => {
+          applyProjection(await call({ action: 'dutyPreviousSave', memberId: row.memberId, year: Number(row.year), hours: Number(row.hours), note: row.note || '' }));
+        });
       });
     }
 
     // ----- section 2: duty records -----
-    function readRecRow(row) {
-      const get = key => row.querySelector('[data-duty-field="' + key + '"]').value.trim();
-      return { memberId: get('member'), activityName: get('activity'), date: get('date'), hours: get('hours'), note: get('note') };
-    }
-    function dutyEntryRow() {
-      return '<div class="toolbar" data-duty-entry>'
-        + labelled(tr('学员', 'Member'), '<select data-duty-field="member">' + memberOptions('') + '</select>', true)
-        + labelled(tr('活动名称', 'Activity name'), '<input data-duty-field="activity" list="duty-activity-names" maxlength="200" autocomplete="off" placeholder="' + escape(tr('打字搜寻已有活动，或输入新活动', 'Type to pick an existing activity, or a new one')) + '">', true)
-        + labelled(tr('值勤日期', 'Duty date'), '<input data-duty-field="date" type="date">', true)
-        + labelled(tr('时数', 'Hours'), '<input data-duty-field="hours" type="number" min="0" max="24" step="any" placeholder="3.5">', true)
-        + labelled(tr('备注', 'Note'), '<input data-duty-field="note" maxlength="200">')
-        + '</div>';
-    }
     function saveRec(btn) {
       return operate(btn, tr('保存中…', 'Saving…'), async () => {
         if (!state.editRec) {
-          const rows = Array.from(container.querySelectorAll('[data-duty-entry]'), readRecRow)
-            .map((row, index) => ({ ...row, __excelRow: index + 1 }))
-            .filter(row => row.memberId || row.activityName || row.date || row.hours || row.note);
-          if (!rows.length) throw new Error(tr('请先填写一行。', 'Fill in at least one row.'));
+          // One event, many members: the same save path as before (dutyImportCommit, records mode).
+          readEventForm();
+          const ev = state.ev;
+          if (!ev.activity) throw new Error(tr('请先填活动名称。', 'Enter the activity name first.'));
+          if (!isRealDate(ev.date)) throw new Error(tr('请先选值勤日期。', 'Choose the duty date first.'));
+          if (!ev.picked.length) throw new Error(tr('请先勾选去了的学员。', 'Tick at least one member first.'));
+          const bad = ev.picked.find(p => { const h = Number(p.hours); return p.hours === '' || !Number.isFinite(h) || h <= 0 || h > 24; });
+          if (bad) throw new Error(memberName(bad.memberId) + tr('：时数必须大于 0 且不超过 24。', ': hours must be above 0 and at most 24.'));
+          const rows = ev.picked.map((p, index) => ({ __excelRow: index + 1, memberId: p.memberId, activityName: ev.activity, date: ev.date, hours: p.hours, note: ev.note }));
           applyProjection(await call({ action: 'dutyImportCommit', mode: 'records', rows }));
+          state.rankingYear = ev.date.slice(0, 4);
+          state.ev = { activity: '', date: '', hours: '', note: '', search: '', picked: [] };
           state.dirty = false;
           render();
           notice(tr('已保存 ', 'Saved ') + rows.length + tr(' 条 Duty 记录。', ' duty records.'));
@@ -463,7 +478,9 @@
         state.editRec = null;
         state.dirty = false;
         render();
-        notice(tr('已删除勤务明细。', 'Duty record removed.'), false);
+        showUndo(tr('已删除勤务明细。', 'Duty record removed.'), async () => {
+          applyProjection(await call({ action: 'dutyRecordSave', memberId: row.memberId, activityId: row.activityId, date: row.date, hours: Number(row.hours), note: row.note || '' }));
+        });
       });
     }
 
@@ -648,75 +665,165 @@
       });
     }
 
-    // ----- section templates -----
-    function langToggleHtml() {
-      return '<button type="button" class="button small" data-duty-lang="1" aria-label="' + escape(tr('语言', 'Language')) + '">'
-        + escape(lang === 'zh' ? 'EN' : '中文') + '</button>';
-    }
     function prevRowHtml(row) {
-      return '<tr>'
-        + '<td data-label="' + escape(tr('学员', 'Member')) + '">' + escape(memberName(row.memberId)) + '</td>'
-        + '<td data-label="' + escape(tr('报表年度', 'Year')) + '" class="svc-num">' + escape(String(row.year)) + '</td>'
-        + '<td data-label="' + escape(tr('小时', 'Hours')) + '" class="svc-num">' + escape(formatHours(row.hours)) + '</td>'
-        + '<td data-label="' + escape(tr('备注', 'Note')) + '">' + escape(row.note || '') + '</td>'
-        + '<td data-label="' + escape(tr('操作', 'Actions')) + '">'
-        + '<button type="button" class="button small" data-duty-prev-edit="' + escape(row.id) + '">' + escape(tr('编辑', 'Edit')) + '</button> '
-        + '<button type="button" class="button small btn-return" data-duty-prev-del="' + escape(row.id) + '">' + escape(tr('删除', 'Delete')) + '</button>'
-        + '</td></tr>';
+      return '<div class="duty-item">'
+        + '<div class="duty-item-main"><strong>' + escape(memberName(row.memberId)) + '</strong>'
+        + '<small>' + escape(tr('报表年度 ', 'Report year ') + row.year) + (row.note ? ' · ' + escape(row.note) : '') + '</small></div>'
+        + '<span class="duty-item-hours">' + escape(formatHours(row.hours)) + ' h</span>'
+        + moreMenu([
+          '<button type="button" class="button small" data-duty-prev-edit="' + escape(row.id) + '">' + escape(tr('编辑', 'Edit')) + '</button>',
+          '<button type="button" class="button small danger" data-duty-prev-del="' + escape(row.id) + '">' + escape(tr('删除', 'Delete')) + '</button>'
+        ])
+        + '</div>';
+    }
+    // Members who have Duty in the chosen year but no Previous for that year:
+    // their personal Duty Record PDF is blocked until Previous is filled.
+    function missingPrevious(year) {
+      const y = String(year);
+      const withPrev = new Set(state.previous.filter(row => String(row.year) === y).map(row => String(row.memberId)));
+      const ids = [];
+      state.records.forEach(row => {
+        const id = String(row.memberId);
+        if (String(row.year) === y && !withPrev.has(id) && ids.indexOf(id) < 0) ids.push(id);
+      });
+      return ids.sort((a, b) => memberName(a).localeCompare(memberName(b)));
     }
     function prevSectionHtml() {
-      const f = state.editPrev || { memberId: '', year: state.reportYear, hours: '', note: '' };
-      const rows = state.previous.map(prevRowHtml).join('');
-      return '<section class="svc-step">' + stepHeading(1, tr('旧时数（Previous，开始用系统之前）', 'Earlier hours (Previous, before using this system)'))
-        + '<p class="hint">' + escape(tr('例子：2026 年才开始用这个系统，之前一共做了 120 小时 Duty，就在 2026 年填 120。' + 'Previous 是这个报表年度之前累计的全部 Duty 时数，包括旧系统 Annual Duty 的时数。选好学员后，系统会显示旧记录并预填。真的完全没有旧时数才填 0。留空代表还没确认，暂时不能生成个人 Duty Record。', 'Example: you started using this system in 2026 and had done 120 Duty hours before that, so enter 120 for 2026. ' + 'Previous is every Duty hour before this report year, including old Annual Duty hours. After you choose a member, the old record is shown and pre-filled. Enter 0 only when there really are no earlier hours. A blank entry is unconfirmed and prevents PDF generation.')) + '</p>'
-        + tableWrap([tr('学员', 'Member'), tr('报表年度', 'Year'), tr('小时', 'Hours'), tr('备注', 'Note'), tr('操作', 'Actions')], rows, tr('还没有 Previous 结余。', 'No previous-balance entries yet.'))
-        + '<div id="duty-prev-form">'
-        + '<div class="toolbar">'
+      const f = state.editPrev || state.prevDraft || { memberId: '', year: state.rankingYear, hours: '', note: '' };
+      const missing = missingPrevious(state.rankingYear);
+      const search = (state.prevSearch || '').toLowerCase();
+      const list = state.previous
+        .filter(row => !search || memberName(row.memberId).toLowerCase().indexOf(search) >= 0)
+        .slice().sort((a, b) => Number(b.year) - Number(a.year) || memberName(a.memberId).localeCompare(memberName(b.memberId)));
+      return '<section class="card duty-card" id="duty-prev-form">'
+        + '<h3>' + escape(state.editPrev ? tr('修改 Previous', 'Edit Previous') : tr('填 Previous（旧时数）', 'Enter Previous (earlier hours)')) + '</h3>'
+        + '<p class="hint duty-hint">' + escape(tr('Previous = 这个报表年度之前的全部 Duty 时数（包括旧系统 Annual Duty）。真的没有旧时数才填 0。没填的人不能生成个人 Duty Record。', 'Previous = every Duty hour before this report year (including old Annual Duty). Enter 0 only when there are really none. Without it the personal Duty Record PDF is blocked.')) + '</p>'
+        + '<div class="duty-form-grid">'
         + labelled(tr('学员', 'Member'), '<select id="duty-prev-member">' + memberOptions(f.memberId) + '</select>', true)
-        + labelled(tr('报表年度', 'Year'), '<input id="duty-prev-year" type="number" min="2000" max="2100" step="1" value="' + escape(f.year) + '">', true)
-        + labelled(tr('小时', 'Hours'), '<input id="duty-prev-hours" placeholder="0" type="number" min="0" step="any" value="' + escape(f.hours) + '">', true)
+        + labelled(tr('报表年度', 'Year'), '<input id="duty-prev-year" type="number" min="2000" max="2100" step="1" inputmode="numeric" value="' + escape(f.year) + '">', true)
+        + labelled(tr('小时', 'Hours'), '<input id="duty-prev-hours" placeholder="0" type="number" min="0" step="any" inputmode="decimal" value="' + escape(f.hours) + '">', true)
         + labelled(tr('备注', 'Note'), '<input id="duty-prev-note" type="text" maxlength="200" value="' + escape(f.note) + '">')
         + '</div>'
         + '<div id="duty-prev-legacy">' + legacyHintHtml(f.memberId, f.year) + '</div>'
-        + '<div class="toolbar">'
-        + '<button type="button" class="button primary" data-duty-prev-save="1">' + escape(state.editPrev ? tr('保存修改', 'Save changes') : tr('添加', 'Add')) + '</button>'
-        + (state.editPrev ? '<button type="button" class="button" data-duty-prev-cancel="1">' + escape(tr('取消编辑', 'Cancel edit')) + '</button>' : '')
-        + '</div></div></section>';
+        + '<div class="duty-actions">'
+        + '<button type="button" class="button primary" data-duty-prev-save="1">' + escape(state.editPrev ? tr('保存修改', 'Save changes') : tr('保存 Previous', 'Save Previous')) + '</button>'
+        + (state.editPrev || state.prevDraft ? '<button type="button" class="button" data-duty-prev-cancel="1">' + escape(tr('取消', 'Cancel')) + '</button>' : '')
+        + '</div></section>'
+        + (missing.length ? '<section class="card duty-card duty-missing" id="duty-missing">'
+          + '<h3>' + escape(tr(state.rankingYear + ' 年还没填 Previous（' + missing.length + ' 人）', 'No Previous for ' + state.rankingYear + ' yet (' + missing.length + ')')) + '</h3>'
+          + '<p class="hint duty-hint">' + escape(tr('这些人今年有 Duty，但还没有 Previous。点名字就会帮你填进上面的表格。', 'These members have Duty this year but no Previous. Tap a name to fill it in above.')) + '</p>'
+          + '<div class="duty-chip-row">' + missing.map(id => '<button type="button" class="chip" data-duty-prev-fill="' + escape(id) + '">' + escape(memberName(id)) + '</button>').join('') + '</div></section>'
+          : '')
+        + '<section class="duty-list-head"><h3>' + escape(tr('已填的 Previous', 'Saved Previous')) + ' <span class="muted">' + state.previous.length + '</span></h3>'
+        + '<input type="search" class="duty-search" id="duty-prev-search" placeholder="' + escape(tr('找学员', 'Find a member')) + '" value="' + escape(state.prevSearch || '') + '"></section>'
+        + '<div class="duty-list card">' + (list.length ? list.map(prevRowHtml).join('') : '<p class="empty-state">' + escape(tr('还没有 Previous。', 'No Previous yet.')) + '</p>') + '</div>';
+    }
+    function moreMenu(items) {
+      return '<details class="duty-more"><summary aria-label="' + escape(tr('更多', 'More')) + '">⋯</summary><div class="duty-more-menu">' + items.join('') + '</div></details>';
     }
     function recRowHtml(row) {
-      return '<tr>'
-        + '<td data-label="' + escape(tr('日期', 'Date')) + '">' + escape(row.date || '') + '</td>'
-        + '<td data-label="' + escape(tr('活动', 'Activity')) + '">' + escape(activityName(row.activityId)) + '</td>'
-        + '<td data-label="' + escape(tr('学员', 'Member')) + '">' + escape(memberName(row.memberId)) + '</td>'
-        + '<td data-label="' + escape(tr('小时', 'Hours')) + '" class="svc-num">' + escape(formatHours(row.hours)) + '</td>'
-        + '<td data-label="' + escape(tr('备注', 'Note')) + '">' + escape(row.note || '') + '</td>'
-        + '<td data-label="' + escape(tr('操作', 'Actions')) + '">'
-        + '<button type="button" class="button small" data-duty-rec-edit="' + escape(row.id) + '">' + escape(tr('编辑', 'Edit')) + '</button> '
-        + '<button type="button" class="button small btn-return" data-duty-rec-del="' + escape(row.id) + '">' + escape(tr('删除', 'Delete')) + '</button>'
-        + '</td></tr>';
+      return '<div class="duty-item">'
+        + '<div class="duty-item-main"><strong>' + escape(memberName(row.memberId)) + '</strong>'
+        + (row.note ? '<small>' + escape(row.note) + '</small>' : '') + '</div>'
+        + '<span class="duty-item-hours">' + escape(formatHours(row.hours)) + ' h</span>'
+        + moreMenu([
+          '<button type="button" class="button small" data-duty-rec-edit="' + escape(row.id) + '">' + escape(tr('编辑', 'Edit')) + '</button>',
+          '<button type="button" class="button small danger" data-duty-rec-del="' + escape(row.id) + '">' + escape(tr('删除', 'Delete')) + '</button>'
+        ])
+        + '</div>';
     }
-    function recSectionHtml() {
-      const f = state.editRec || { memberId: '', activityId: '', date: '', hours: '', note: '' };
-      const rows = state.records.map(recRowHtml).join('');
-      return '<section class="svc-step">' + stepHeading(2, tr('手动登记 Duty Hours', 'Log Duty Hours manually'))
-        + '<p class="hint">' + escape(tr('记录谁在哪一天参加哪一场 Duty、做了几小时。例如：陈美玲在校运会值勤 3.5 小时。已经用 Excel 导入的记录会显示在这里，无需再填。', 'Record who did duty, at which event, on what date, and for how many hours. For example: Tan Mei Ling worked 3.5 hours at Sports Day. Imported Excel entries appear here too.')) + '</p>'
-        + tableWrap([tr('日期', 'Date'), tr('活动', 'Activity'), tr('学员', 'Member'), tr('小时', 'Hours'), tr('备注', 'Note'), tr('操作', 'Actions')], rows, tr('还没有登记任何 Duty Hours。', 'No duty records yet.'))
+    // ----- log tab: one event, many members (Owner 2026-12-18) -----
+    function pickedIds() { return state.ev.picked.map(p => String(p.memberId)); }
+    function pickerHtml() {
+      const search = (state.ev.search || '').trim().toLowerCase();
+      const picked = new Set(pickedIds());
+      const matches = state.members.filter(m => m && (!search || String(m.name || '').toLowerCase().indexOf(search) >= 0 || String(m.sjamId || '').toLowerCase().indexOf(search) >= 0));
+      const shown = matches.slice(0, 60);
+      return shown.map(m => '<label class="duty-pick' + (picked.has(String(m.id)) ? ' on' : '') + '"><input type="checkbox" data-duty-pick="' + escape(m.id) + '"' + (picked.has(String(m.id)) ? ' checked' : '') + '><span>' + escape(memberOptionLabel(m)) + '</span></label>').join('')
+        + (matches.length > shown.length ? '<p class="hint duty-hint">' + escape(tr('还有 ' + (matches.length - shown.length) + ' 人，打名字找。', (matches.length - shown.length) + ' more, type a name to find them.')) + '</p>' : '')
+        + (!matches.length ? '<p class="hint duty-hint">' + escape(tr('找不到这个名字。', 'No member matches.')) + '</p>' : '');
+    }
+    function pickedHtml() {
+      if (!state.ev.picked.length) return '<p class="hint duty-hint">' + escape(tr('还没选人。在下面勾选去了的学员。', 'Nobody yet. Tick the members who went below.')) + '</p>';
+      return state.ev.picked.map(p => '<div class="duty-picked-row"><span>' + escape(memberName(p.memberId)) + '</span>'
+        + '<input type="number" min="0" max="24" step="any" inputmode="decimal" aria-label="' + escape(tr('时数', 'Hours')) + '" data-duty-picked-hours="' + escape(p.memberId) + '" value="' + escape(p.hours) + '"><span class="muted">h</span>'
+        + '<button type="button" class="button small" aria-label="' + escape(tr('移除', 'Remove')) + '" data-duty-unpick="' + escape(p.memberId) + '">✕</button></div>').join('');
+    }
+    function refreshPicker() {
+      const pick = container.querySelector('#duty-ev-picker');
+      if (pick) pick.innerHTML = pickerHtml();
+      const sel = container.querySelector('#duty-ev-picked');
+      if (sel) sel.innerHTML = pickedHtml();
+      const count = container.querySelector('#duty-ev-count');
+      if (count) count.textContent = eventCountText();
+      const submit = container.querySelector('[data-duty-rec-save]');
+      if (submit) submit.textContent = submitText();
+    }
+    function eventCountText() {
+      const total = state.ev.picked.reduce((sum, p) => sum + (Number(p.hours) || 0), 0);
+      return tr('已选 ' + state.ev.picked.length + ' 人 · 共 ' + formatHours(total) + ' h', state.ev.picked.length + ' picked · ' + formatHours(total) + ' h total');
+    }
+    function submitText() {
+      return state.ev.picked.length ? tr('提交 ' + state.ev.picked.length + ' 人', 'Submit ' + state.ev.picked.length) : tr('提交', 'Submit');
+    }
+    function eventCardHtml() {
+      const ev = state.ev;
+      return '<section class="card duty-card" id="duty-rec-form">'
+        + '<h3>' + escape(tr('登记一场 Duty', 'Log one Duty event')) + '</h3>'
+        + '<p class="hint duty-hint">' + escape(tr('活动和日期只填一次，再勾选去了的人。每人的时数预设一样，可以个别改。', 'Fill the activity and date once, then tick who went. Everyone gets the same hours; change any one if needed.')) + '</p>'
         + '<datalist id="duty-activity-names">' + Array.from(new Set(orderedActivities().map(a => a.name).filter(Boolean))).map(name => '<option value="' + escape(name) + '"></option>').join('') + '</datalist>'
-        + '<div id="duty-rec-form">'
-        + (!state.editRec ? '<div id="duty-entry-list">' + dutyEntryRow() + '</div><div class="toolbar">'
-          + '<button type="button" class="button" data-duty-add-row>' + escape(tr('加一行', 'Add row')) + '</button>'
-          + '<button type="button" class="button primary" data-duty-rec-save>' + escape(tr('一次提交', 'Submit all rows')) + '</button>'
-          + '</div>' : '<div class="toolbar">'
+        + '<div class="duty-form-grid">'
+        + labelled(tr('活动名称', 'Activity name'), '<input id="duty-ev-activity" list="duty-activity-names" maxlength="200" autocomplete="off" placeholder="' + escape(tr('打字找已有活动，或输入新活动', 'Pick an existing activity or type a new one')) + '" value="' + escape(ev.activity) + '">', true)
+        + labelled(tr('值勤日期', 'Duty date'), '<input id="duty-ev-date" type="date" value="' + escape(ev.date) + '">', true)
+        + labelled(tr('每人时数', 'Hours each'), '<input id="duty-ev-hours" type="number" min="0" max="24" step="any" inputmode="decimal" placeholder="3.5" value="' + escape(ev.hours) + '">', true)
+        + labelled(tr('备注', 'Note'), '<input id="duty-ev-note" maxlength="200" value="' + escape(ev.note) + '">')
+        + '</div>'
+        + '<div class="duty-ev-who"><div class="duty-ev-who-head"><strong>' + escape(tr('去了的人', 'Who went')) + '</strong><span class="muted" id="duty-ev-count">' + escape(eventCountText()) + '</span></div>'
+        + '<div id="duty-ev-picked" class="duty-picked">' + pickedHtml() + '</div>'
+        + '<input type="search" class="duty-search" id="duty-ev-search" placeholder="' + escape(tr('打名字或 SJAM ID 找学员', 'Type a name or SJAM ID')) + '" value="' + escape(ev.search) + '">'
+        + '<div id="duty-ev-picker" class="duty-picker">' + pickerHtml() + '</div></div>'
+        + '<div class="duty-actions"><button type="button" class="button primary" data-duty-rec-save="1">' + escape(submitText()) + '</button>'
+        + (ev.picked.length || ev.activity || ev.date ? '<button type="button" class="button" data-duty-ev-clear="1">' + escape(tr('清空', 'Clear')) + '</button>' : '')
+        + '</div></section>';
+    }
+    function editRecCardHtml() {
+      const f = state.editRec;
+      return '<section class="card duty-card" id="duty-rec-form">'
+        + '<h3>' + escape(tr('修改这条记录', 'Edit this record')) + '</h3>'
+        + '<div class="duty-form-grid">'
         + labelled(tr('学员', 'Member'), '<select id="duty-rec-member">' + memberOptions(f.memberId) + '</select>', true)
         + labelled(tr('活动', 'Activity'), '<select id="duty-rec-activity">' + activityOptions(f.activityId) + '</select>', true)
         + labelled(tr('日期', 'Date'), '<input id="duty-rec-date" type="date" value="' + escape(f.date) + '">', true)
-        + labelled(tr('小时', 'Hours'), '<input id="duty-rec-hours" type="number" min="0" max="24" step="any" value="' + escape(f.hours) + '">', true)
+        + labelled(tr('小时', 'Hours'), '<input id="duty-rec-hours" type="number" min="0" max="24" step="any" inputmode="decimal" value="' + escape(f.hours) + '">', true)
         + labelled(tr('备注', 'Note'), '<input id="duty-rec-note" type="text" maxlength="200" value="' + escape(f.note) + '">')
         + '</div>'
-        + '<div class="toolbar">'
-        + '<button type="button" class="button primary" data-duty-rec-save="1">' + escape(state.editRec ? tr('保存修改', 'Save changes') : tr('添加', 'Add')) + '</button>'
-        + (state.editRec ? '<button type="button" class="button" data-duty-rec-cancel="1">' + escape(tr('取消编辑', 'Cancel edit')) + '</button>' : '')
-        + '</div>') + '</div></section>';
+        + '<div class="duty-actions">'
+        + '<button type="button" class="button primary" data-duty-rec-save="1">' + escape(tr('保存修改', 'Save changes')) + '</button>'
+        + '<button type="button" class="button" data-duty-rec-cancel="1">' + escape(tr('取消', 'Cancel')) + '</button>'
+        + '</div></section>';
+    }
+    function recSectionHtml() {
+      const search = (state.recSearch || '').trim().toLowerCase();
+      const rows = state.records.filter(row => String(row.year) === state.rankingYear)
+        .filter(row => !search || memberName(row.memberId).toLowerCase().indexOf(search) >= 0 || activityName(row.activityId).toLowerCase().indexOf(search) >= 0);
+      const groups = new Map();
+      rows.forEach(row => {
+        const key = row.activityId + '|' + row.date;
+        if (!groups.has(key)) groups.set(key, { activityId: row.activityId, date: row.date, rows: [] });
+        groups.get(key).rows.push(row);
+      });
+      const list = [...groups.values()].sort((a, b) => String(b.date).localeCompare(String(a.date)) || activityName(a.activityId).localeCompare(activityName(b.activityId)));
+      const groupHtml = list.map(g => {
+        const total = g.rows.reduce((sum, row) => sum + Number(row.hours), 0);
+        g.rows.sort((a, b) => memberName(a.memberId).localeCompare(memberName(b.memberId)));
+        return '<div class="card duty-group"><div class="duty-group-head"><div><strong>' + escape(activityName(g.activityId)) + '</strong><small>' + escape(g.date || '') + '</small></div>'
+          + '<span class="pill">' + escape(tr(g.rows.length + ' 人 · ' + formatHours(total) + ' h', g.rows.length + ' · ' + formatHours(total) + ' h')) + '</span></div>'
+          + g.rows.map(recRowHtml).join('') + '</div>';
+      }).join('');
+      return (state.editRec ? editRecCardHtml() : eventCardHtml())
+        + '<section class="duty-list-head"><h3>' + escape(tr(state.rankingYear + ' 年的记录', 'Records in ' + state.rankingYear)) + ' <span class="muted">' + rows.length + '</span></h3>'
+        + '<input type="search" class="duty-search" id="duty-rec-search" placeholder="' + escape(tr('找学员或活动', 'Find a member or activity')) + '" value="' + escape(state.recSearch || '') + '"></section>'
+        + (groupHtml || '<div class="card"><p class="empty-state">' + escape(tr('这个年度还没有记录。', 'No records for this year.')) + '</p></div>');
     }
     function reportSectionHtml() {
       const report = state.report;
@@ -761,7 +868,7 @@
       } else {
         summary = '<p class="muted">' + escape(tr('选择学员和年度后载入报表。', 'Pick a member and a year, then load the report.')) + '</p>';
       }
-      return '<section class="svc-step">' + stepHeading(3, tr('生成个人 Duty Record', 'Generate a personal Duty Record'))
+      return '<section class="card duty-card"><h3>' + escape(tr('生成个人 Duty Record', 'Generate a personal Duty Record')) + '</h3>'
         + '<p class="hint">' + escape(tr('选学员和年份，查看当年的值勤记录和 Previous。可预览 PDF，或下载申请用的文件。', 'Choose a cadet and year to review duty entries and Previous hours, preview the PDF, or download the application files.')) + '</p>'
         + '<div class="toolbar">'
         + labelled(tr('学员', 'Member'), '<select id="duty-report-member">' + memberOptions(state.reportMemberId) + '</select>', true)
@@ -830,14 +937,28 @@
     }
     function dashboardHtml() {
       const rows = rankingRows();
+      const max = rows.reduce((m, row) => Math.max(m, row.hours), 0) || 1;
+      return '<section class="duty-list-head"><h3>' + escape(tr('勤务时数排名', 'Duty Hours Ranking')) + '</h3></section>'
+        + '<p class="hint duty-hint">' + escape(tr('按 ' + state.rankingYear + ' 年已登记的 Duty 时数排名。Previous 和秘书填写的年度时数另计。', 'Ranked by hours logged in ' + state.rankingYear + '. Previous and Secretary-entered annual totals are separate.')) + '</p>'
+        + (rows.length ? '<div class="card duty-list duty-rank">' + rows.map(row => '<div class="duty-item">'
+          + '<span class="duty-rank-no' + (row.rank <= 3 ? ' top' : '') + '">' + row.rank + '</span>'
+          + '<div class="duty-item-main"><strong>' + escape(memberName(row.memberId)) + '</strong>'
+          + '<small>' + escape(tr(row.count + ' 次 Duty', row.count + ' duty entries')) + '</small>'
+          + '<span class="duty-bar"><span style="width:' + Math.max(4, Math.round(row.hours / max * 100)) + '%"></span></span></div>'
+          + '<span class="duty-item-hours">' + formatHours(row.hours) + ' h</span></div>').join('') + '</div>'
+          : '<div class="card"><p class="empty-state">' + escape(tr('这个年度还没有勤务记录。到「登记」加一场 Duty，或到「导入导出」上传 Excel。', 'No duty records for this year. Log one under Log, or upload Excel under Import & export.')) + '</p></div>');
+    }
+    function statsHtml() {
+      const rows = rankingRows();
       const sum = rows.reduce((total, row) => total + row.hours, 0);
-      return '<section class="svc-step"><h3>' + escape(tr('勤务时数排名', 'Duty Hours Ranking')) + '</h3>'
-        + '<div class="toolbar">' + labelled(tr('年度', 'Year'), '<select id="duty-ranking-year">' + optionList(reportYearOptions().map(value => ({ value, label: value })), state.rankingYear) + '</select>') + '</div>'
-        + '<p class="hint">' + escape(tr('按本年度已录入的勤务时数排名。Previous 和秘书填写的年度时数另计。', 'Ranked by logged hours for the selected year. Previous and Secretary-entered annual totals are separate.')) + '</p>'
-        + '<p><strong>' + rows.length + '</strong> ' + escape(tr('位学员 · 合计', 'members · total')) + ' <strong>' + formatHours(sum) + ' h</strong></p>'
-        + (rows.length ? '<div class="table-wrap"><table><thead><tr>' + [tr('排名', 'Rank'), tr('学员', 'Member'), tr('勤务次数', 'Duty entries'), tr('时数', 'Hours')].map(label => '<th scope="col">' + escape(label) + '</th>').join('')
-          + '</tr></thead><tbody>' + rows.map(row => '<tr><td>' + row.rank + '</td><td>' + escape(memberName(row.memberId)) + '</td><td>' + row.count + '</td><td><strong>' + formatHours(row.hours) + '</strong></td></tr>').join('')
-          + '</tbody></table></div>' : '<p class="muted">' + escape(tr('这个年度还没有勤务记录。可先到「导入导出」上传 Excel。', 'No duty records for this year. Upload an Excel file under Import & export.')) + '</p>') + '</section>';
+      const missing = missingPrevious(state.rankingYear).length;
+      return '<div class="duty-top">'
+        + '<label class="duty-year"><span>' + escape(tr('年度', 'Year')) + '</span><select id="duty-ranking-year">' + optionList(reportYearOptions().map(value => ({ value, label: value })), state.rankingYear) + '</select></label>'
+        + '<div class="duty-stats">'
+        + '<div class="duty-stat"><span class="duty-stat-value">' + formatHours(sum) + '</span><small>' + escape(tr('总时数', 'Total hours')) + '</small></div>'
+        + '<div class="duty-stat"><span class="duty-stat-value">' + rows.length + '</span><small>' + escape(tr('有 Duty 的人', 'Members with Duty')) + '</small></div>'
+        + '<button type="button" class="duty-stat' + (missing ? ' warn' : ' ok') + '" data-duty-goto-missing="1"><span class="duty-stat-value">' + missing + '</span><small>' + escape(missing ? tr('还没填 Previous →', 'Missing Previous →') : tr('Previous 都填了 ✓', 'Previous all done ✓')) + '</small></button>'
+        + '</div></div>';
     }
     function exportDutyWorkbook(template) {
       if (template) return root.KPTWorkbook.downloadDutyRecordTemplate({ Members: state.members, Activities: state.activities });
@@ -856,11 +977,10 @@
     }
 
     function importSectionHtml() {
-      return '<section class="svc-step"><h3>' + escape(tr('导入导出 · Duty Record', 'Import & export · Duty Record')) + '</h3>'
+      return '<section class="card duty-card"><h3>' + escape(tr('导入导出 · Duty Record', 'Import & export · Duty Record')) + '</h3>'
         + '<div class="toolbar">'
         + '<button type="button" class="button" data-duty-export="template">' + escape(tr('下载 Excel 模板', 'Download Excel template')) + '</button>'
-        + labelled(tr('导出年度', 'Export year'), '<select id="duty-ranking-year">' + optionList(reportYearOptions().map(value => ({ value, label: value })), state.rankingYear) + '</select>')
-        + '<button type="button" class="button" data-duty-export="records">' + escape(tr('导出该年度明细', 'Export duty records')) + '</button>'
+        + '<button type="button" class="button" data-duty-export="records">' + escape(tr('导出 ' + state.rankingYear + ' 年明细', 'Export ' + state.rankingYear + ' records')) + '</button>'
         + '</div><p class="hint">' + escape(tr('每位学员每次 Duty 填一行。Activity 直接填活动名称，校外活动也可以。日期另填 Date，例如 2026-03-14。', 'Enter one cadet per duty entry. Type the activity name, including external activities. Enter the date separately, e.g. 2026-03-14.')) + '</p>'
         + (canAttachService ? labelled(tr('导入类型', 'Import type'), '<select id="duty-import-mode"' + (state.importPending ? ' disabled' : '') + '>' + optionList([
           { value: 'records', label: 'Duty Record' }, { value: 'previous', label: 'Previous' }
@@ -870,19 +990,43 @@
         + '<div id="duty-import-area">' + importAreaHtml() + '</div></section>';
     }
 
-    // ----- render + bind -----
-    function render() {
-      container.innerHTML = '<div class="svc-admin duty-workspace" id="duty-workspace">'
-        + '<section class="svc-step"><div class="section-heading">'
-        + '<h2 class="svc-step-heading">' + escape(tr('勤务记录（Duty In Charge）', 'Duty In Charge / Duty record')) + '</h2>'
-        + langToggleHtml() + '</div>'
-        + '<div id="duty-notice" class="message" role="status" aria-live="polite"></div></section>'
-        + '<div class="toolbar" aria-label="Duty Record">'
-        + [['dashboard', tr('总览', 'Dashboard')], ['records', tr('记录与报表', 'Records & reports')], ['import', tr('导入导出', 'Import & export')]].map(([key, label]) =>
-          '<button type="button" class="button' + (state.tab === key ? ' primary' : '') + '" aria-pressed="' + (state.tab === key) + '" data-duty-tab="' + key + '">' + escape(label) + '</button>').join('')
+    // Keep what was typed when the page redraws (search, picking members, year change).
+    function readEventForm() {
+      const get = id => { const el = container.querySelector(id); return el ? String(el.value == null ? '' : el.value).trim() : null; };
+      const activity = get('#duty-ev-activity');
+      if (activity === null) return;
+      state.ev.activity = activity;
+      state.ev.date = get('#duty-ev-date');
+      state.ev.hours = get('#duty-ev-hours');
+      state.ev.note = get('#duty-ev-note');
+      container.querySelectorAll('[data-duty-picked-hours]').forEach(input => {
+        const p = state.ev.picked.find(item => String(item.memberId) === input.getAttribute('data-duty-picked-hours'));
+        if (p) p.hours = String(input.value).trim();
+      });
+    }
+    function keepPrevForm() {
+      if (!container.querySelector('#duty-prev-member')) return;
+      const values = readPrevForm();
+      if (state.editPrev) Object.assign(state.editPrev, values);
+      else if (values.memberId || values.hours || values.note) state.prevDraft = values;
+    }
+    // render(true) keeps typed values (search, year, tab, reload); plain render() after a save/edit starts clean.
+    function render(keep) {
+      if (keep) { readEventForm(); keepPrevForm(); }
+      const tabs = [['dashboard', tr('排名', 'Ranking')], ['log', tr('登记', 'Log')], ['previous', 'Previous'], ['report', tr('个人报表', 'Personal report')], ['import', tr('导入导出', 'Import & export')]];
+      const body = state.tab === 'log' ? recSectionHtml()
+        : state.tab === 'previous' ? prevSectionHtml()
+        : state.tab === 'report' ? reportSectionHtml()
+        : state.tab === 'import' ? importSectionHtml()
+        : dashboardHtml();
+      container.innerHTML = '<div class="svc-admin duty-workspace duty-v2" id="duty-workspace">'
+        + '<div id="duty-notice" class="message" role="status" aria-live="polite"></div>'
+        + statsHtml()
+        + '<div class="duty-tabs" role="tablist" aria-label="Duty Record">'
+        + tabs.map(([key, label]) => '<button type="button" role="tab" class="chip' + (state.tab === key ? ' active' : '') + '" aria-pressed="' + (state.tab === key) + '" data-duty-tab="' + key + '">' + escape(label)
+          + (key === 'previous' && missingPrevious(state.rankingYear).length ? ' <span class="duty-dot" aria-hidden="true"></span>' : '') + '</button>').join('')
         + '</div>'
-        + (state.tab === 'dashboard' ? dashboardHtml() : state.tab === 'import' ? importSectionHtml()
-          : prevSectionHtml() + recSectionHtml() + reportSectionHtml())
+        + '<div class="duty-body">' + body + '</div>'
         + '</div>';
       bind();
     }
@@ -895,22 +1039,22 @@
       const commit = container.querySelector('[data-duty-import-commit]');
       if (commit) commit.addEventListener('click', () => commitImport(commit));
     }
+    function scrollToForm(id) {
+      const el = container.querySelector(id);
+      if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }
     function bind() {
-      container.querySelectorAll('[data-duty-lang]').forEach(btn => btn.addEventListener('click', () => {
-        lang = lang === 'zh' ? 'en' : 'zh';
-        if (root.KPTI18n && root.KPTI18n.setLangFromModule) root.KPTI18n.setLangFromModule(lang);
-        render();
-      }));
       const on = (selector, handler) => container.querySelectorAll(selector).forEach(btn => btn.addEventListener('click', () => handler(btn)));
       on('[data-duty-tab]', btn => {
         if (busy || state.tab === btn.dataset.dutyTab) return;
         if (state.dirty && !root.confirm(tr('离开后会失去未保存的修改。继续？', 'Discard unsaved changes and switch tabs?'))) return;
+        if (state.dirty) { state.ev = { activity: '', date: '', hours: '', note: '', search: '', picked: [] }; state.prevDraft = null; state.editPrev = null; state.editRec = null; }
         state.dirty = false;
         state.tab = btn.dataset.dutyTab;
         render();
       });
       const rankingYear = container.querySelector('#duty-ranking-year');
-      if (rankingYear) rankingYear.addEventListener('change', () => { state.rankingYear = rankingYear.value; render(); });
+      if (rankingYear) rankingYear.addEventListener('change', () => { state.rankingYear = rankingYear.value; render(true); });
       on('[data-duty-export]', btn => operate(btn, '', () => exportDutyWorkbook(btn.dataset.dutyExport === 'template')));
       on('[data-duty-prev-save]', btn => savePrev(btn));
       ['#duty-prev-member', '#duty-prev-year'].forEach(selector => {
@@ -921,25 +1065,88 @@
       const legacyUse = legacyBox && legacyBox.querySelector('[data-duty-prev-use-legacy]');
       const legacyHours = container.querySelector('#duty-prev-hours');
       if (legacyUse && legacyHours) legacyUse.addEventListener('click', () => { legacyHours.value = legacyUse.getAttribute('data-duty-prev-use-legacy'); state.dirty = true; });
-      on('[data-duty-prev-cancel]', () => { state.editPrev = null; state.dirty = false; render(); });
+      on('[data-duty-prev-cancel]', () => { state.editPrev = null; state.prevDraft = null; container.querySelectorAll('#duty-prev-member, #duty-prev-hours, #duty-prev-note').forEach(el => { el.value = ''; }); state.dirty = false; render(); });
       on('[data-duty-prev-edit]', btn => {
         const row = state.previous.find(item => String(item.id) === btn.getAttribute('data-duty-prev-edit'));
         if (!row) return;
         state.editPrev = { id: row.id, version: row.version, memberId: row.memberId, year: row.year, hours: row.hours, note: row.note || '' };
         state.dirty = false;
         render();
+        scrollToForm('#duty-prev-form');
       });
       on('[data-duty-prev-del]', btn => {
         const row = state.previous.find(item => String(item.id) === btn.getAttribute('data-duty-prev-del'));
         if (row) removePrev(btn, row);
       });
-      on('[data-duty-add-row]', () => {
-        if (busy) return;
-        const list = container.querySelector('#duty-entry-list');
-        list.insertAdjacentHTML('beforeend', dutyEntryRow());
-        list.lastElementChild.querySelector('select').focus();
-      });
       on('[data-duty-rec-save]', btn => saveRec(btn));
+      // ----- V2 controls (Owner 2026-12-18) -----
+      const searchBox = (id, key) => {
+        const el = container.querySelector(id);
+        if (!el) return;
+        el.addEventListener('input', () => {
+          state[key] = el.value;
+          render(true);
+          const again = container.querySelector(id);
+          if (again) { again.focus(); const end = again.value.length; try { again.setSelectionRange(end, end); } catch (error) { /* search inputs may refuse */ } }
+        });
+      };
+      searchBox('#duty-rec-search', 'recSearch');
+      searchBox('#duty-prev-search', 'prevSearch');
+      const evSearch = container.querySelector('#duty-ev-search');
+      if (evSearch) evSearch.addEventListener('input', () => { state.ev.search = evSearch.value; refreshPicker(); });
+      const evHours = container.querySelector('#duty-ev-hours');
+      if (evHours) evHours.addEventListener('change', () => {
+        // New default hours: members still on the old default follow it.
+        const old = state.ev.hours;
+        readEventForm();
+        state.ev.hours = String(evHours.value).trim();
+        state.ev.picked.forEach(p => { if (p.hours === '' || p.hours === old) p.hours = state.ev.hours; });
+        refreshPicker();
+      });
+      const evBox = container.querySelector('#duty-rec-form');
+      if (evBox && !state.editRec) {
+        evBox.addEventListener('change', event => {
+          const t = event.target;
+          if (t && t.hasAttribute && t.hasAttribute('data-duty-pick')) {
+            readEventForm();
+            const id = t.getAttribute('data-duty-pick');
+            if (t.checked) { if (pickedIds().indexOf(id) < 0) state.ev.picked.push({ memberId: id, hours: state.ev.hours || '' }); }
+            else state.ev.picked = state.ev.picked.filter(p => String(p.memberId) !== id);
+            refreshPicker();
+          } else if (t && t.hasAttribute && t.hasAttribute('data-duty-picked-hours')) {
+            readEventForm();
+            const count = container.querySelector('#duty-ev-count');
+            if (count) count.textContent = eventCountText();
+          }
+        });
+        evBox.addEventListener('click', event => {
+          const t = event.target && event.target.closest ? event.target.closest('[data-duty-unpick]') : null;
+          if (!t) return;
+          readEventForm();
+          state.ev.picked = state.ev.picked.filter(p => String(p.memberId) !== t.getAttribute('data-duty-unpick'));
+          refreshPicker();
+        });
+      }
+      on('[data-duty-ev-clear]', () => { state.ev = { activity: '', date: '', hours: '', note: '', search: '', picked: [] }; container.querySelectorAll('#duty-ev-activity, #duty-ev-date, #duty-ev-hours, #duty-ev-note').forEach(el => { el.value = ''; }); state.dirty = false; render(); });
+      on('[data-duty-goto-missing]', () => {
+        if (busy) return;
+        if (state.dirty && !root.confirm(tr('离开后会失去未保存的修改。继续？', 'Discard unsaved changes and switch tabs?'))) return;
+        state.dirty = false;
+        state.tab = 'previous';
+        render();
+        const box = container.querySelector('#duty-missing') || container.querySelector('#duty-prev-form');
+        if (box && box.scrollIntoView) box.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      });
+      on('[data-duty-prev-fill]', btn => {
+        state.editPrev = null;
+        state.prevDraft = { memberId: btn.getAttribute('data-duty-prev-fill'), year: state.rankingYear, hours: '', note: '' };
+        render();
+        refreshLegacyHint();
+        const form = container.querySelector('#duty-prev-form');
+        if (form && form.scrollIntoView) form.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        const hours = container.querySelector('#duty-prev-hours');
+        if (hours) hours.focus({ preventScroll: true });
+      });
       on('[data-duty-rec-cancel]', () => { state.editRec = null; state.dirty = false; render(); });
       on('[data-duty-rec-edit]', btn => {
         const row = state.records.find(item => String(item.id) === btn.getAttribute('data-duty-rec-edit'));
@@ -947,6 +1154,7 @@
         state.editRec = { id: row.id, version: row.version, memberId: row.memberId, activityId: row.activityId, date: row.date, hours: row.hours, note: row.note || '' };
         state.dirty = false;
         render();
+        scrollToForm('#duty-rec-form');
       });
       on('[data-duty-rec-del]', btn => {
         const row = state.records.find(item => String(item.id) === btn.getAttribute('data-duty-rec-del'));
@@ -976,7 +1184,7 @@
     // Unsaved-edit tracking for the two add/edit forms (polling safety).
     container.addEventListener('input', event => {
       const target = event.target;
-      if (target && typeof target.closest === 'function' && target.closest('#duty-prev-form, #duty-rec-form')) state.dirty = true;
+      if (target && typeof target.closest === 'function' && target.closest('#duty-prev-form, #duty-rec-form') && target.type !== 'search') state.dirty = true;
     });
 
     render();

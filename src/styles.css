@@ -672,3 +672,78 @@ dialog{border-radius:24px;border-color:transparent}
 .todo-item{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:10px 12px}
 .todo-item>.button{grid-column:2;justify-self:start}
 .todo-item .todo-text strong{overflow-wrap:anywhere}
+/* Duty Record V2 (Owner 2026-12-18): stats on top, one-job tabs, one event many members, cards on phone. */
+.duty-v2 #duty-notice:empty{display:none}
+.duty-top{display:flex;align-items:stretch;gap:14px;margin-bottom:16px;flex-wrap:wrap}
+.duty-year{display:flex;flex-direction:column;justify-content:center;gap:4px;font-size:.78rem;font-weight:650;color:var(--muted);background:#fff;border-radius:22px;padding:14px 18px;box-shadow:0 1px 2px #2a141a0d,0 8px 24px #2a141a0a}
+.duty-year select{min-height:40px;border:1px solid #c8cfd7;border-radius:12px;padding:6px 10px;font-weight:700;color:var(--ink);background:#fff}
+.duty-stats{flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;min-width:0}
+.duty-stat{display:flex;flex-direction:column;gap:2px;text-align:left;background:#fff;border:1px solid transparent;border-radius:22px;padding:14px 18px;box-shadow:0 1px 2px #2a141a0d,0 8px 24px #2a141a0a;color:var(--ink);min-width:0}
+.duty-stat small{font-size:.78rem;font-weight:600;color:var(--muted)}
+.duty-stat-value{font-size:1.9rem;line-height:1.1;font-weight:800;letter-spacing:-.03em}
+button.duty-stat.warn{border-color:#eaddb8;background:#fffaf0}
+button.duty-stat.warn .duty-stat-value,button.duty-stat.warn small{color:var(--warn)}
+button.duty-stat.ok small{color:var(--good)}
+.duty-tabs{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 6px;margin-bottom:14px;scrollbar-width:none}
+.duty-tabs::-webkit-scrollbar{display:none}
+.duty-tabs .chip{flex-shrink:0;cursor:pointer}
+.duty-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--brand-gold)}
+.duty-card h3{margin-bottom:6px}
+.duty-hint{margin:0 0 14px}
+.duty-form-grid{display:grid;grid-template-columns:2fr 1fr 1fr 1.4fr;gap:12px}
+.duty-form-grid .field>span{font-size:.8rem;font-weight:600}
+.duty-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.duty-ev-who{margin-top:16px;border-top:1px solid var(--line);padding-top:14px}
+.duty-ev-who-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:8px;flex-wrap:wrap}
+.duty-picked{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
+.duty-picked .duty-hint{margin:0}
+.duty-picked-row{display:grid;grid-template-columns:minmax(0,1fr) 84px auto auto;align-items:center;gap:8px;background:var(--soft);border-radius:14px;padding:6px 8px 6px 14px;font-weight:600;font-size:.88rem}
+.duty-picked-row input{min-height:38px;width:100%;border:1px solid #c8cfd7;border-radius:10px;padding:4px 8px;text-align:right}
+.duty-search{width:100%;min-height:44px;border:1px solid #c8cfd7;border-radius:999px;padding:8px 16px;background:#fff}
+.duty-picker{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:4px;max-height:300px;overflow:auto;margin-top:10px;border:1px solid var(--line);border-radius:14px;padding:6px}
+.duty-pick{display:flex;align-items:center;gap:10px;padding:10px;border-radius:10px;font-size:.86rem;cursor:pointer;min-width:0}
+.duty-pick span{overflow-wrap:anywhere}
+.duty-pick:hover{background:var(--surface)}
+.duty-pick.on{background:var(--soft);font-weight:650}
+.duty-pick input{width:20px;height:20px;flex-shrink:0;accent-color:var(--accent)}
+.duty-picker .duty-hint{grid-column:1/-1;margin:6px}
+.duty-list-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:22px 0 10px;flex-wrap:wrap}
+.duty-list-head h3{margin:0}
+.duty-list-head .duty-search{max-width:300px}
+.duty-list{padding:6px 18px}
+.duty-group{padding:6px 18px 8px;margin-bottom:12px}
+.duty-group-head{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0 8px;border-bottom:1px solid var(--line)}
+.duty-group-head strong{display:block}
+.duty-group-head small{color:var(--muted)}
+.duty-item{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);min-width:0}
+.duty-item:last-child{border-bottom:0}
+.duty-item-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.duty-item-main strong{overflow-wrap:anywhere}
+.duty-item-main small{color:var(--muted);font-size:.78rem;overflow-wrap:anywhere}
+.duty-item-hours{font-weight:800;font-size:1.05rem;white-space:nowrap}
+.duty-rank-no{width:34px;height:34px;flex-shrink:0;border-radius:50%;display:grid;place-items:center;background:var(--surface);font-weight:700;font-size:.85rem}
+.duty-rank-no.top{background:var(--brand-navy);color:#fff}
+.duty-bar{display:block;height:6px;border-radius:4px;background:var(--surface);margin-top:4px;overflow:hidden}
+.duty-bar span{display:block;height:100%;background:var(--accent);border-radius:4px}
+.duty-more{position:relative}
+.duty-more summary{list-style:none;cursor:pointer;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-weight:800;color:var(--muted)}
+.duty-more summary::-webkit-details-marker{display:none}
+.duty-more summary:hover,.duty-more[open] summary{background:var(--surface);color:var(--ink)}
+.duty-more-menu{position:absolute;right:0;top:42px;z-index:20;display:flex;flex-direction:column;gap:6px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:8px;box-shadow:0 12px 30px #20262e26;min-width:120px}
+.duty-chip-row{display:flex;flex-wrap:wrap;gap:8px}
+.duty-missing{border-color:#eaddb8;background:#fffaf0}
+.duty-v2 .empty-state{padding:28px 12px;margin:0}
+@media(max-width:900px){.duty-form-grid{grid-template-columns:1fr 1fr}}
+@media(max-width:760px){
+ .duty-top{gap:10px}
+ .duty-year{flex-direction:row;align-items:center;justify-content:space-between;width:100%;padding:10px 16px;border-radius:18px}
+ .duty-stats{gap:8px;flex-basis:100%}
+ .duty-stat{padding:12px;border-radius:18px}
+ .duty-stat-value{font-size:1.45rem}
+ .duty-stat small{font-size:.72rem;line-height:1.25}
+ .duty-form-grid{grid-template-columns:1fr}
+ .duty-list,.duty-group{padding-inline:14px}
+ .duty-list-head .duty-search{max-width:none}
+ .duty-picker{grid-template-columns:1fr;max-height:320px}
+ .duty-actions .button.primary{flex:1}
+}
