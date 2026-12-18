@@ -9,6 +9,49 @@ const BASE = process.env.IMPORT_BASE || 'http://127.0.0.1:4186';
 
 const { chromium } = await import(playwrightUrl);
 
+// New UI (2026-12-18): on a phone the menu is a sheet behind the bottom bar's More button,
+// and less used pages sit in the collapsed "More tools" group. Open both before clicking.
+async function revealNav(page, selector) {
+  // New UI V2 (2026-12-18): less-used pages live on the "More tools" page and the
+  // application pages under "Applications"; on a phone the menu sits behind the bottom bar.
+  await page.waitForFunction(() => document.querySelector('#navigation button'), null, { timeout: 30000 });
+  const phone = await page.locator('#tabbar').isVisible().catch(() => false);
+  const openSheet = async () => {
+    if (await page.evaluate(() => document.body.classList.contains('nav-sheet-open'))) return;
+    const old = page.locator('#tabbar [data-tab-more]');
+    if (await old.count()) await old.click();
+    else { await page.locator('#tabbar [data-tab="More"]').click(); await page.locator('#content [data-open-sheet]').click(); }
+    await page.waitForTimeout(300);
+  };
+  const key = (selector.match(/data-nav="([^"]+)"/) || [])[1];
+  if (key) {
+    const direct = page.locator('#navigation [data-nav="' + key + '"]').first();
+    if (await direct.count()) {
+      if (phone) {
+        const tab = page.locator('#tabbar [data-tab="' + key + '"]');
+        if (await tab.count()) return tab.first();
+        await openSheet();
+      }
+      return direct;
+    }
+    const parent = page.locator('#navigation [data-nav-children~="' + key + '"]').first();
+    if (await parent.count()) {
+      const parentKey = await parent.getAttribute('data-nav');
+      const tab = page.locator('#tabbar [data-tab="' + parentKey + '"]');
+      if (phone && await tab.count()) await tab.first().click();
+      else { if (phone) await openSheet(); await parent.click(); }
+      await page.waitForTimeout(300);
+      const inner = page.locator('#content [data-action="navigate"][data-id="' + key + '"]').first();
+      if (await inner.count()) return inner;
+      return phone && await tab.count() ? tab.first() : parent;
+    }
+  }
+  if (phone) await openSheet();
+  await page.waitForTimeout(150);
+  return page.locator(selector).first();
+}
+
+
 const MOCK_WORKBOOK = `
 window.KPTWorkbook = {
   parse(buffer, options) {
@@ -54,8 +97,8 @@ window.KPTWorkbook = {
     const adminMode = page.locator('[data-action="setMode"][data-id="admin"]');
     if (await adminMode.count()) { const menu = page.locator('[data-action="toggleModeMenu"]'); if (await menu.count()) await menu.first().click(); await adminMode.first().click(); }
     await page.waitForTimeout(100);
-    const importNav = page.locator('[data-nav="Import"]');
-    if (await importNav.count()) await importNav.first().click();
+    const importNav = page.locator('[data-nav="Import"], [data-nav-children~="Import"]');
+    if (await importNav.count()) await (await revealNav(page, '[data-nav="Import"]')).click();
     else {
       await page.evaluate(() => {
         const btn = [...document.querySelectorAll('[data-action="navigate"]')].find(b => b.dataset.id === 'Import');

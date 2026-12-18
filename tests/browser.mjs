@@ -18,14 +18,47 @@ const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, ac
 const errors = [];
 page.on('pageerror', error => errors.push(error.message));
 const base = process.env.KPT_PREVIEW_URL || 'http://127.0.0.1:4174';
-async function navigate(view) {
-  const target = page.locator('[data-nav="' + view + '"]');
-  const group = target.locator('xpath=ancestor::*[contains(concat(" ",normalize-space(@class)," ")," nav-group ")]');
-  if (await group.count()) {
-    const toggle = group.locator('.nav-group-toggle');
-    if (await toggle.count() && await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+async function revealNav(page, selector) {
+  // New UI V2 (2026-12-18): less-used pages live on the "More tools" page and the
+  // application pages under "Applications"; on a phone the menu sits behind the bottom bar.
+  await page.waitForFunction(() => document.querySelector('#navigation button'), null, { timeout: 30000 });
+  const phone = await page.locator('#tabbar').isVisible().catch(() => false);
+  const openSheet = async () => {
+    if (await page.evaluate(() => document.body.classList.contains('nav-sheet-open'))) return;
+    const old = page.locator('#tabbar [data-tab-more]');
+    if (await old.count()) await old.click();
+    else { await page.locator('#tabbar [data-tab="More"]').click(); await page.locator('#content [data-open-sheet]').click(); }
+    await page.waitForTimeout(300);
+  };
+  const key = (selector.match(/data-nav="([^"]+)"/) || [])[1];
+  if (key) {
+    const direct = page.locator('#navigation [data-nav="' + key + '"]').first();
+    if (await direct.count()) {
+      if (phone) {
+        const tab = page.locator('#tabbar [data-tab="' + key + '"]');
+        if (await tab.count()) return tab.first();
+        await openSheet();
+      }
+      return direct;
+    }
+    const parent = page.locator('#navigation [data-nav-children~="' + key + '"]').first();
+    if (await parent.count()) {
+      const parentKey = await parent.getAttribute('data-nav');
+      const tab = page.locator('#tabbar [data-tab="' + parentKey + '"]');
+      if (phone && await tab.count()) await tab.first().click();
+      else { if (phone) await openSheet(); await parent.click(); }
+      await page.waitForTimeout(300);
+      const inner = page.locator('#content [data-action="navigate"][data-id="' + key + '"]').first();
+      if (await inner.count()) return inner;
+      return phone && await tab.count() ? tab.first() : parent;
+    }
   }
-  await target.click();
+  if (phone) await openSheet();
+  await page.waitForTimeout(150);
+  return page.locator(selector).first();
+}
+async function navigate(view) {
+  await (await revealNav(page, '[data-nav="' + view + '"]')).click();
 }
 async function saveRecord() { await page.locator('#record-form button[type="submit"]').click(); await page.waitForFunction(() => !document.querySelector('#editor').open); }
 try {
@@ -44,8 +77,8 @@ try {
   await page.screenshot({ path: path.join(results, 'public-mobile.png'), fullPage: true });
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(base + '/admin.html?mode=admin&view=Overview');
-  await page.locator('.metric .value').first().waitFor();
-  assert.equal(await page.locator('.metric .value').first().textContent(), '500');
+  await page.locator('.home-stats').waitFor();
+  assert.match(await page.locator('.home-stats').textContent(), /of 500 on record/);
   await page.screenshot({ path: path.join(results, 'admin-desktop.png'), fullPage: true });
   await navigate('Phase');
   await page.getByRole('heading', { name: '学生名单进入系统' }).waitFor();
@@ -62,12 +95,13 @@ try {
   await page.locator('#field-form').selectOption('Form 1');
   await saveRecord();
   await page.locator('#filter').fill('Browser Test Student');
-  await page.getByRole('cell', { name: /Browser Test Student/ }).waitFor();
-  assert.equal(await page.locator('tbody tr').count(), 1);
+  await page.locator('.member-card', { hasText: 'Browser Test Student' }).waitFor();
+  assert.equal(await page.locator('.member-list .member-card').count(), 1);
   await page.locator('[data-action="edit"]').click();
   await page.locator('#field-sjamId').fill('000999');
   await saveRecord();
-  assert.equal(await page.getByRole('cell', { name: '000999', exact: true }).count(), 1);
+  await page.locator('.member-card', { hasText: '000999' }).waitFor();
+  assert.equal(await page.locator('.member-card', { hasText: '000999' }).count(), 1);
   // Annual Duty is no longer in the sidebar; it opens from a button on Duty Record.
   assert.equal(await page.locator('[data-nav="Duty"]').count(), 0);
   await navigate('DutyRecord');
@@ -119,7 +153,8 @@ try {
   await navigate('Members');
   await page.locator('#filter').fill('Browser Test Student');
   // List masks IC and has no inline Delete; View shows full IC + Delete.
-  await page.getByRole('cell', { name: '000000-01-****', exact: true }).waitFor();
+  await page.locator('.member-card', { hasText: 'IC 000000-01-****' }).waitFor();
+  assert.equal(await page.locator('.member-list', { hasText: '000000-01-0999' }).count(), 0);
   assert.equal(await page.locator('#content [data-action="delete"]').count(), 0);
   await page.locator('#content [data-action="detail"]').first().click();
   await page.locator('#editor').getByText('000000-01-0999', { exact: true }).waitFor();
@@ -136,7 +171,7 @@ try {
   await page.getByText('Record restored from Recycle Bin.', { exact: true }).waitFor();
   await navigate('Members');
   await page.locator('#filter').fill('Browser Test Student');
-  await page.getByRole('cell', { name: /Browser Test Student/ }).waitFor();
+  await page.locator('.member-card', { hasText: 'Browser Test Student' }).waitFor();
   await navigate('Settings');
   await page.locator('[data-action="backup"]').click();
   await page.getByText(/Private backup created/).waitFor();

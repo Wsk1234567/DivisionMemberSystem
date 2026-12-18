@@ -17,6 +17,49 @@ const BASE = process.env.SERVICE_BASE || 'http://127.0.0.1:4197';
 
 const { chromium } = await import(playwrightUrl);
 
+// New UI (2026-12-18): on a phone the menu is a sheet behind the bottom bar's More button,
+// and less used pages sit in the collapsed "More tools" group. Open both before clicking.
+async function revealNav(page, selector) {
+  // New UI V2 (2026-12-18): less-used pages live on the "More tools" page and the
+  // application pages under "Applications"; on a phone the menu sits behind the bottom bar.
+  await page.waitForFunction(() => document.querySelector('#navigation button'), null, { timeout: 30000 });
+  const phone = await page.locator('#tabbar').isVisible().catch(() => false);
+  const openSheet = async () => {
+    if (await page.evaluate(() => document.body.classList.contains('nav-sheet-open'))) return;
+    const old = page.locator('#tabbar [data-tab-more]');
+    if (await old.count()) await old.click();
+    else { await page.locator('#tabbar [data-tab="More"]').click(); await page.locator('#content [data-open-sheet]').click(); }
+    await page.waitForTimeout(300);
+  };
+  const key = (selector.match(/data-nav="([^"]+)"/) || [])[1];
+  if (key) {
+    const direct = page.locator('#navigation [data-nav="' + key + '"]').first();
+    if (await direct.count()) {
+      if (phone) {
+        const tab = page.locator('#tabbar [data-tab="' + key + '"]');
+        if (await tab.count()) return tab.first();
+        await openSheet();
+      }
+      return direct;
+    }
+    const parent = page.locator('#navigation [data-nav-children~="' + key + '"]').first();
+    if (await parent.count()) {
+      const parentKey = await parent.getAttribute('data-nav');
+      const tab = page.locator('#tabbar [data-tab="' + parentKey + '"]');
+      if (phone && await tab.count()) await tab.first().click();
+      else { if (phone) await openSheet(); await parent.click(); }
+      await page.waitForTimeout(300);
+      const inner = page.locator('#content [data-action="navigate"][data-id="' + key + '"]').first();
+      if (await inner.count()) return inner;
+      return phone && await tab.count() ? tab.first() : parent;
+    }
+  }
+  if (phone) await openSheet();
+  await page.waitForTimeout(150);
+  return page.locator(selector).first();
+}
+
+
 // A real one-page PDF — not just magic bytes — so upload validation and
 // downstream PDF merging both see a valid document.
 async function makePdfBytes(title) {
@@ -111,16 +154,16 @@ async function makePdfBytes(title) {
     await secretary.waitForFunction(() => window.KPTTransport && document.querySelector('#account'));
     await enterAdminWork(secretary);
     await secretary.waitForTimeout(200);
-    await secretary.locator('#navigation [data-nav="Service"]').click();
+    await (await revealNav(secretary, '#navigation [data-nav="Service"]')).click();
     await secretary.waitForTimeout(500);
     const listText = await secretary.locator('#content').innerText();
     assert.match(listText, /Strict QA Cadet/, 'the submitted application appears in the Secretary list');
 
     // ---- 3) The two service pages separate applications and share a group badge ----
-    await secretary.locator('#navigation [data-nav="SpecialServiceShield"]').click();
+    await (await revealNav(secretary, '#navigation [data-nav="SpecialServiceShield"]')).click();
     await secretary.locator('#content').getByText('SSS-01', { exact: false }).first().waitFor({ state: 'attached' }); // guide is collapsed by default
     assert.doesNotMatch(await secretary.locator('#content').innerText(), /Strict QA Cadet/);
-    await secretary.locator('#navigation [data-nav="Service"]').click();
+    await (await revealNav(secretary, '#navigation [data-nav="Service"]')).click();
     await secretary.locator('#content').getByText('Strict QA Cadet', { exact: true }).waitFor();
     assert.ok(Number(await secretary.locator('#service-group-badge').textContent()) > 0);
 
@@ -358,7 +401,7 @@ async function makePdfBytes(title) {
     await mobileShot.waitForFunction(() => window.KPTTransport && document.querySelector('#account'));
     await enterAdminWork(mobileShot);
     await mobileShot.waitForTimeout(200);
-    await mobileShot.locator('#navigation [data-nav="Service"]').click();
+    await (await revealNav(mobileShot, '#navigation [data-nav="Service"]')).click();
     await mobileShot.waitForTimeout(500);
     await mobileShot.screenshot({ path: SCREENSHOT_DIR + '/mobile-applications.png', fullPage: true });
     await mobileShot.locator('[data-svc-tab="batches"]').click();

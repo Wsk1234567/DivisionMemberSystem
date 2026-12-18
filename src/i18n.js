@@ -5,7 +5,9 @@
     en: {
       'lang.en': 'EN',
       'lang.zh': '中',
-      'nav.Overview': 'Overview',
+      'nav.Overview': 'Home',
+      'nav.Apps': 'Applications',
+      'nav.More': 'More tools',
       'nav.Phase': 'TCCD Data System Phase',
       'nav.Members': 'Members',
       'nav.Activities': 'Attendance',
@@ -337,7 +339,9 @@
     zh: {
       'lang.en': 'EN',
       'lang.zh': '中',
-      'nav.Overview': '总览',
+      'nav.Overview': '首页',
+      'nav.Apps': '申请',
+      'nav.More': '更多工具',
       'nav.Phase': '系统阶段',
       'nav.Members': '会员',
       'nav.Activities': '出席记录',
