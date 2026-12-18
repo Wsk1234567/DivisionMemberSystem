@@ -180,6 +180,7 @@
     const call = (api && api.call) || (root.KPTTransport && root.KPTTransport.call);
     if (!container || typeof call !== 'function') return null;
     const canAttachService = !!((options && options.owner) || (options && options.admin));
+    const showAnnualDuty = !!(options && options.annualDuty);
     const state = {
       revision: 0,
       members: [], activities: [], records: [], previous: [], legacy: [],
@@ -1025,6 +1026,7 @@
         + '<div class="duty-tabs" role="tablist" aria-label="Duty Record">'
         + tabs.map(([key, label]) => '<button type="button" role="tab" class="chip' + (state.tab === key ? ' active' : '') + '" aria-pressed="' + (state.tab === key) + '" data-duty-tab="' + key + '">' + escape(label)
           + (key === 'previous' && missingPrevious(state.rankingYear).length ? ' <span class="duty-dot" aria-hidden="true"></span>' : '') + '</button>').join('')
+        + (showAnnualDuty ? '<button type="button" class="chip duty-annual-chip" data-action="navigate" data-id="Duty" title="' + escape(tr('旧的年度总时数（Duty Record 之前）', 'Old yearly totals (before Duty Record)')) + '">' + escape(tr('Annual Duty（年度总时数）', 'Annual Duty (yearly totals)')) + '</button>' : '')
         + '</div>'
         + '<div class="duty-body">' + body + '</div>'
         + '</div>';
