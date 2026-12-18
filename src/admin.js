@@ -1783,7 +1783,10 @@
     Service: ['02_Applications_Service_Stripe_Star_SSS_Awards.pdf', 5], SpecialServiceShield: ['02_Applications_Service_Stripe_Star_SSS_Awards.pdf', 18], Awards: ['02_Applications_Service_Stripe_Star_SSS_Awards.pdf', 23],
     Documents: ['03_Annual_Activity.pdf', 2],
     Exams: ['04_Data_Tools_Exams_DataCenter_Import_RecycleBin.pdf', 2], Data: ['04_Data_Tools_Exams_DataCenter_Import_RecycleBin.pdf', 4], Import: ['04_Data_Tools_Exams_DataCenter_Import_RecycleBin.pdf', 5], Trash: ['04_Data_Tools_Exams_DataCenter_Import_RecycleBin.pdf', 10],
-    DutyRecord: ['05_Duty_Record.pdf', 2], Duty: ['05_Duty_Record.pdf', 11]
+    DutyRecord: ['05_Duty_Record.pdf', 2], Duty: ['05_Duty_Record.pdf', 11],
+    // Activity finance manual (Owner 2026-12-19): Treasurer workspace + OT finance workbench.
+    TreasurerHome: ['07_Activity_Finance_OT_OC_Treasurer.pdf', 9], TreasurerFinance: ['07_Activity_Finance_OT_OC_Treasurer.pdf', 12],
+    OtFinance: ['07_Activity_Finance_OT_OC_Treasurer.pdf', 3]
   };
   function updateHelpLink(key) {
     const link = byId('help-link');
@@ -1814,7 +1817,8 @@
       const yearField = document.querySelector('.admin-top .field');
       if (yearField) yearField.hidden = true;
       byId('content').innerHTML = hubView();
-      updateHelpLink('Documents');
+      const hubRoles = user && !user.owner && !user.admin ? packageRolesFor(hubPackage(), user.email) : [];
+      updateHelpLink(hubRoles.length && hubRoles.every(role => role === 'ot') ? 'OtFinance' : 'Documents');
       hubRefreshBadges();
       applyFinanceReadOnly();
       byId('sync-notice').hidden = sync.ok;
@@ -1902,7 +1906,7 @@
     // The reporting year only matters on pages that list one year (U6).
     if (yearField) yearField.hidden = ocShell || workspaceMode === 'treasurer' || !['Overview', 'Activities', 'Exams', 'Duty', 'Data'].includes(view);
     byId('content').innerHTML = (APP_KEYS.includes(view) ? appSwitcher() : '') + (views[view] ? views[view]() : '');
-    updateHelpLink(view);
+    updateHelpLink(workspaceMode === 'treasurer' ? ({ Overview: 'TreasurerHome', Finance: 'TreasurerFinance' }[view] || view) : view);
     applyFinanceReadOnly();
     byId('sync-notice').hidden = sync.ok;
     byId('sync-notice').innerHTML = sync.ok ? '' : 'Private data is saved. The public directory update is pending and will be retried in the background.' + (user && (user.admin || user.owner) ? ' <button type="button" class="button small" data-action="retrySync">Retry now</button>' : '');
