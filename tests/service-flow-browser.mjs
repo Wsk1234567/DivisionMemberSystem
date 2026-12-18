@@ -17,6 +17,23 @@ const BASE = process.env.SERVICE_BASE || 'http://127.0.0.1:4197';
 
 const { chromium } = await import(playwrightUrl);
 
+// New UI (2026-12-18): on a phone the menu is a sheet behind the bottom bar's More button,
+// and less used pages sit in the collapsed "More tools" group. Open both before clicking.
+async function revealNav(page, selector) {
+  await page.waitForFunction(() => document.querySelector('#navigation [data-nav]'), null, { timeout: 30000 });
+  const more = page.locator('#tabbar [data-tab-more]');
+  if (await more.isVisible().catch(() => false) && !(await page.evaluate(() => document.body.classList.contains('nav-sheet-open')))) await more.click();
+  const target = page.locator(selector).first();
+  const group = target.locator('xpath=ancestor::*[contains(concat(" ",normalize-space(@class)," ")," nav-group ")]');
+  if (await group.count()) {
+    const toggle = group.locator('.nav-group-toggle');
+    if (await toggle.count() && await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+  }
+  await page.waitForTimeout(250);
+  return target;
+}
+
+
 // A real one-page PDF — not just magic bytes — so upload validation and
 // downstream PDF merging both see a valid document.
 async function makePdfBytes(title) {
@@ -358,7 +375,7 @@ async function makePdfBytes(title) {
     await mobileShot.waitForFunction(() => window.KPTTransport && document.querySelector('#account'));
     await enterAdminWork(mobileShot);
     await mobileShot.waitForTimeout(200);
-    await mobileShot.locator('#navigation [data-nav="Service"]').click();
+    await (await revealNav(mobileShot, '#navigation [data-nav="Service"]')).click();
     await mobileShot.waitForTimeout(500);
     await mobileShot.screenshot({ path: SCREENSHOT_DIR + '/mobile-applications.png', fullPage: true });
     await mobileShot.locator('[data-svc-tab="batches"]').click();

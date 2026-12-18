@@ -1,5 +1,21 @@
 import assert from 'node:assert/strict';
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
+
+// New UI (2026-12-18): on a phone the menu is a sheet behind the bottom bar's More button,
+// and less used pages sit in the collapsed "More tools" group. Open both before clicking.
+async function revealNav(page, selector) {
+  const more = page.locator('#tabbar [data-tab-more]');
+  if (await more.isVisible().catch(() => false) && !(await page.evaluate(() => document.body.classList.contains('nav-sheet-open')))) await more.click();
+  const target = page.locator(selector).first();
+  const group = target.locator('xpath=ancestor::*[contains(concat(" ",normalize-space(@class)," ")," nav-group ")]');
+  if (await group.count()) {
+    const toggle = group.locator('.nav-group-toggle');
+    if (await toggle.count() && await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+  }
+  await page.waitForTimeout(250);
+  return target;
+}
+
 const browser = await chromium.launch({ headless: true, ...(process.env.CHROMIUM_EXECUTABLE ? { executablePath: process.env.CHROMIUM_EXECUTABLE } : {}) });
 const base = process.env.HUB_UI_BASE || 'http://127.0.0.1:4195';
 try {
@@ -79,7 +95,7 @@ try {
   console.log('PASS: OT personal draft, dirty sidebar guard, OC read-only finance and explicit Treasurer handoff');
 
   await page.setViewportSize({ width: 375, height: 812 });
-  await action('toggleLang').click();
+  await (await revealNav(page, '[data-action="toggleLang"]')).click();
   assert.match(await nav('studio').innerText(), /我的工作台/);
   assert.match(await nav('hall').innerText(), /提交与审批/);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);

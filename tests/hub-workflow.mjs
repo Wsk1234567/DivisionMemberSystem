@@ -1,5 +1,21 @@
 import assert from 'node:assert/strict';
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
+
+// New UI (2026-12-18): on a phone the menu is a sheet behind the bottom bar's More button,
+// and less used pages sit in the collapsed "More tools" group. Open both before clicking.
+async function revealNav(page, selector) {
+  const more = page.locator('#tabbar [data-tab-more]');
+  if (await more.isVisible().catch(() => false) && !(await page.evaluate(() => document.body.classList.contains('nav-sheet-open')))) await more.click();
+  const target = page.locator(selector).first();
+  const group = target.locator('xpath=ancestor::*[contains(concat(" ",normalize-space(@class)," ")," nav-group ")]');
+  if (await group.count()) {
+    const toggle = group.locator('.nav-group-toggle');
+    if (await toggle.count() && await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+  }
+  await page.waitForTimeout(250);
+  return target;
+}
+
 const browser = await chromium.launch({ headless: true, ...(process.env.CHROMIUM_EXECUTABLE ? { executablePath: process.env.CHROMIUM_EXECUTABLE } : {}) });
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
@@ -158,7 +174,7 @@ try {
   await page.evaluate(() => { KPTTransport.call = hubRestoreCall; });
   console.log('PASS: multiple activities, concurrent roles, dirty polling/navigation, badge separation and failed read markers');
   await role('os'); await page.setViewportSize({ width: 375, height: 812 });
-  await action('toggleLang').click();
+  await (await revealNav(page, '[data-action="toggleLang"]')).click();
   assert.match(await page.locator('[data-action="hubTab"][data-id="studio"]').first().innerText(), /^我的工作台(?:\s+\d+)?$/);
   await action('toggleLang').click();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1), false);

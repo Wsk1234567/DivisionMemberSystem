@@ -5,6 +5,22 @@ const require = createRequire(import.meta.url);
 const XLSX = require('../vendor/xlsx.full.min.js');
 const KPT = require('../src/domain.js');
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
+
+// New UI (2026-12-18): on a phone the menu is a sheet behind the bottom bar's More button,
+// and less used pages sit in the collapsed "More tools" group. Open both before clicking.
+async function revealNav(page, selector) {
+  const more = page.locator('#tabbar [data-tab-more]');
+  if (await more.isVisible().catch(() => false) && !(await page.evaluate(() => document.body.classList.contains('nav-sheet-open')))) await more.click();
+  const target = page.locator(selector).first();
+  const group = target.locator('xpath=ancestor::*[contains(concat(" ",normalize-space(@class)," ")," nav-group ")]');
+  if (await group.count()) {
+    const toggle = group.locator('.nav-group-toggle');
+    if (await toggle.count() && await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+  }
+  await page.waitForTimeout(250);
+  return target;
+}
+
 const browser = await chromium.launch({ headless: true, ...(process.env.CHROMIUM_EXECUTABLE ? { executablePath: process.env.CHROMIUM_EXECUTABLE } : {}) });
 const base = process.env.IMPORT_BASE || 'http://127.0.0.1:4197';
 function file(rows, extras = {}) {
@@ -21,7 +37,7 @@ try {
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(base + '/admin.html?mode=admin');
   await page.waitForFunction(() => document.querySelector('#account')?.textContent.includes('@'));
-  await page.locator('[data-nav="Import"]').click();
+  await (await revealNav(page, '[data-nav="Import"]')).click();
   const choice = page.locator('#content select').first();
   await choice.waitFor();
   assert.equal(await choice.inputValue(), 'Members', 'Beginner import defaults to members.');

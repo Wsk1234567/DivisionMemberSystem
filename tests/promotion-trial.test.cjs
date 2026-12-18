@@ -159,7 +159,7 @@ test('Promotion is integrated into the public portal and Owner workspace', () =>
   assert.match(publicCode, /promotionFrame\.dataset\.src/);
   assert.match(publicCode, /tccd-promotion-height/);
   assert.match(adminCode, /\['Promotion', 'Promotion'\]/);
-  assert.match(adminCode, /\['Documents', 'Promotion', 'Service', 'SpecialServiceShield', 'Awards'\]/);
+  assert.match(adminCode, /\['申请', 'Applications', \['Promotion', 'Service', 'SpecialServiceShield'\]\]/);
   assert.match(adminCode, /promotion-owner\.html\?embedded=1/);
   assert.match(adminCode, /document\.currentScript\.src/);
   assert.match(i18n, /'nav\.Promotion': 'NCO Promotion'/);

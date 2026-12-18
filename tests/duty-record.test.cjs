@@ -616,7 +616,7 @@ test('F12: admin projection carries Duty Records so Efficient matches on the adm
 
 test('Annual Duty is a button inside Duty Record, not a sidebar item', () => {
   const admin = fs.readFileSync(path.join(__dirname, '..', 'src', 'admin.js'), 'utf8');
-  assert.match(admin, /\['Members', 'Activities', 'Exams', 'DutyRecord'\]/);
+  assert.match(admin, /const MAIN_NAV = \['Members', 'Activities', 'DutyRecord', 'Documents'\];/);
   assert.match(admin, /button\(langLabel\('Annual Duty \(yearly totals\)'/);
   assert.match(admin, /Back to Duty Record/);
 });

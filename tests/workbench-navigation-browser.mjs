@@ -7,6 +7,22 @@ const BASE = process.env.WORKBENCH_BASE || 'http://127.0.0.1:4184';
 
 const { chromium } = await import(playwrightUrl);
 
+// New UI (2026-12-18): on a phone the menu is a sheet behind the bottom bar's More button,
+// and less used pages sit in the collapsed "More tools" group. Open both before clicking.
+async function revealNav(page, selector) {
+  const more = page.locator('#tabbar [data-tab-more]');
+  if (await more.isVisible().catch(() => false) && !(await page.evaluate(() => document.body.classList.contains('nav-sheet-open')))) await more.click();
+  const target = page.locator(selector).first();
+  const group = target.locator('xpath=ancestor::*[contains(concat(" ",normalize-space(@class)," ")," nav-group ")]');
+  if (await group.count()) {
+    const toggle = group.locator('.nav-group-toggle');
+    if (await toggle.count() && await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+  }
+  await page.waitForTimeout(250);
+  return target;
+}
+
+
 const PROXY_TRANSPORT = `window.KPTTransport = {
   demo: true,
   publicUrl: 'index.html',
@@ -108,7 +124,7 @@ const PROXY_TRANSPORT = `window.KPTTransport = {
     assert.ok(await ocPage.locator('#navigation [data-action="hubTab"]').count() >= 3, 'sidebar nav visible on mobile');
 
     // --- Language toggle reachable ---
-    await ocPage.locator('#navigation [data-action="toggleLang"]').click();
+    await (await revealNav(ocPage, '#navigation [data-action="toggleLang"]')).click();
     await ocPage.waitForTimeout(100);
     const zhNav = await ocPage.locator('#navigation').innerText();
     assert.match(zhNav, /工作台|Workbench/);

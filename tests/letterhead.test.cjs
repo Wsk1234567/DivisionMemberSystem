@@ -147,7 +147,7 @@ test('Admin workspace shows Letter Head; consent / NCO / Cadet Leader tools are 
   const admin = fs.readFileSync(path.join(__dirname, '..', 'src', 'admin.js'), 'utf8');
   assert.match(admin, /if \(user && user\.owner && mode === 'owner'\) return base\.concat\(\[letterHeadTool\], ownerTools\);/);
   assert.match(admin, /if \(user && \(user\.admin \|\| user\.owner\) && \(mode === 'admin' \|\| !nav\[mode\]\)\) return base\.concat\(\[letterHeadTool\]\);/);
-  assert.match(admin, /\['工具', 'Tools', \['LetterHead'\]\]/);
+  assert.match(admin, /\['更多工具', 'More tools', \['Exams', 'Awards', 'Finance', 'LetterHead',/);
   const transport = fs.readFileSync(path.join(__dirname, '..', 'src', 'transport.js'), 'utf8');
   const core = fs.readFileSync(path.join(__dirname, '..', 'src', 'fast-data-core.mjs'), 'utf8');
   const code = fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'admin', 'Code.gs'), 'utf8');

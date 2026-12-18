@@ -18,6 +18,8 @@
   const ownerTools = [['ConsentLetter', 'Parent Consent Letter'], ['NcoLetter', 'NCO Letter'], ['CadetLeaderApp', 'Cadet Leader Application']];
   const letterHeadTool = ['LetterHead', 'Letter Head'];
   const navLabel = key => t('nav.' + key);
+  const MAIN_NAV = ['Members', 'Activities', 'DutyRecord', 'Documents'];
+  const TAB_PREFS = ['Overview', 'Portal', 'Members', 'Activities', 'DutyRecord', 'Documents', 'Service', 'Promotion', 'Finance', 'Owner', 'Settings'];
   const workspaceNav = mode => {
     if (mode === 'portal') return nav.portal;
     if (mode === 'oc') {
@@ -94,7 +96,7 @@
     { title: '奖项、权限、备份与正式使用', owner: 'Owner', goal: '完成最后检查，再放入真实完整资料。', steps: ['整理 Awards，并检查公开页面没有 IC、证书编号或内部备注。', '确认 Owner 与 Secretary 权限，以及每日 Backup。', '完成手机、Excel 导入、同步失败和恢复测试后正式使用。'] }
   ];
   const icon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h4"/></svg>';
-  const navIcons = {"Overview": "<path d=\"M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z\"/>", "Portal": "<path d=\"M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z\"/>", "Members": "<circle cx=\"12\" cy=\"8\" r=\"3.5\"/><path d=\"M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5\"/>", "Activities": "<rect x=\"4\" y=\"4\" width=\"16\" height=\"16\" rx=\"3\"/><path d=\"M8 12l2.5 2.5L16 9\"/>", "Exams": "<path d=\"M7 3h7l4 4v14H7z\"/><path d=\"M14 3v4h4M10 13h5M10 17h5\"/>", "Duty": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M12 8v4l3 2\"/>", "DutyRecord": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M12 8v4l3 2\"/><path d=\"M4 4l2 2\"/>", "Documents": "<rect x=\"4\" y=\"5\" width=\"16\" height=\"15\" rx=\"2\"/><path d=\"M4 10h16M9 3v4M15 3v4\"/>", "Promotion": "<path d=\"M6 14l6-5 6 5M6 19l6-5 6 5\"/>", "Service": "<path d=\"M12 4l2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z\"/>", "SpecialServiceShield": "<path d=\"M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z\"/>", "Awards": "<circle cx=\"12\" cy=\"9\" r=\"5\"/><path d=\"M9 13.5L7.5 21l4.5-2.5 4.5 2.5-1.5-7.5\"/>", "Finance": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M14.5 9.5c-.5-1-1.4-1.5-2.5-1.5-1.5 0-2.5.8-2.5 2 0 2.8 5 1.4 5 4 0 1.2-1.1 2-2.5 2-1.2 0-2.1-.5-2.6-1.5M12 6.5V8M12 16v1.5\"/>", "ConsentLetter": "<rect x=\"3.5\" y=\"6\" width=\"17\" height=\"12\" rx=\"2\"/><path d=\"M4 7l8 6 8-6\"/>", "NcoLetter": "<rect x=\"3.5\" y=\"6\" width=\"17\" height=\"12\" rx=\"2\"/><path d=\"M4 7l8 6 8-6\"/>", "LetterHead": "<path d=\"M6 3h12v18H6z\"/><path d=\"M9 3v18M11 7h5M11 10h4\"/>", "CadetLeaderApp": "<path d=\"M7 3h7l4 4v14H7z\"/><path d=\"M10 15l2-2 2 2M12 13v5\"/>", "Owner": "<circle cx=\"8\" cy=\"12\" r=\"3.5\"/><path d=\"M11.5 12H20M17 12v3M20 12v2\"/>", "Data": "<path d=\"M5 20V10M10 20V5M15 20v-7M20 20V8\"/>", "Import": "<path d=\"M12 4v11M8 11l4 4 4-4M5 20h14\"/>", "Phase": "<path d=\"M6 21V4M6 4h11l-2 4 2 4H6\"/>", "Setup": "<path d=\"M5 7h14M5 12h14M5 17h14\"/><circle cx=\"9\" cy=\"7\" r=\"1.6\"/><circle cx=\"15\" cy=\"12\" r=\"1.6\"/><circle cx=\"8\" cy=\"17\" r=\"1.6\"/>", "Trash": "<path d=\"M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13\"/>", "Settings": "<circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8\"/>", "Telegram": "<path d=\"M20 5L3.5 11.5l5 1.8L18 7.5l-7.5 7v4.5l3-3 4 3z\"/>", "Lang": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M4 12h16M12 4c2.5 2.5 2.5 13.5 0 16M12 4c-2.5 2.5-2.5 13.5 0 16\"/>"};
+  const navIcons = {"Overview": "<path d=\"M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z\"/>", "Portal": "<path d=\"M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z\"/>", "Members": "<circle cx=\"12\" cy=\"8\" r=\"3.5\"/><path d=\"M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5\"/>", "Activities": "<rect x=\"4\" y=\"4\" width=\"16\" height=\"16\" rx=\"3\"/><path d=\"M8 12l2.5 2.5L16 9\"/>", "Exams": "<path d=\"M7 3h7l4 4v14H7z\"/><path d=\"M14 3v4h4M10 13h5M10 17h5\"/>", "Duty": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M12 8v4l3 2\"/>", "DutyRecord": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M12 8v4l3 2\"/><path d=\"M4 4l2 2\"/>", "Documents": "<rect x=\"4\" y=\"5\" width=\"16\" height=\"15\" rx=\"2\"/><path d=\"M4 10h16M9 3v4M15 3v4\"/>", "Promotion": "<path d=\"M6 14l6-5 6 5M6 19l6-5 6 5\"/>", "Service": "<path d=\"M12 4l2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z\"/>", "SpecialServiceShield": "<path d=\"M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z\"/>", "Awards": "<circle cx=\"12\" cy=\"9\" r=\"5\"/><path d=\"M9 13.5L7.5 21l4.5-2.5 4.5 2.5-1.5-7.5\"/>", "Finance": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M14.5 9.5c-.5-1-1.4-1.5-2.5-1.5-1.5 0-2.5.8-2.5 2 0 2.8 5 1.4 5 4 0 1.2-1.1 2-2.5 2-1.2 0-2.1-.5-2.6-1.5M12 6.5V8M12 16v1.5\"/>", "ConsentLetter": "<rect x=\"3.5\" y=\"6\" width=\"17\" height=\"12\" rx=\"2\"/><path d=\"M4 7l8 6 8-6\"/>", "NcoLetter": "<rect x=\"3.5\" y=\"6\" width=\"17\" height=\"12\" rx=\"2\"/><path d=\"M4 7l8 6 8-6\"/>", "LetterHead": "<path d=\"M6 3h12v18H6z\"/><path d=\"M9 3v18M11 7h5M11 10h4\"/>", "CadetLeaderApp": "<path d=\"M7 3h7l4 4v14H7z\"/><path d=\"M10 15l2-2 2 2M12 13v5\"/>", "Owner": "<circle cx=\"8\" cy=\"12\" r=\"3.5\"/><path d=\"M11.5 12H20M17 12v3M20 12v2\"/>", "Data": "<path d=\"M5 20V10M10 20V5M15 20v-7M20 20V8\"/>", "Import": "<path d=\"M12 4v11M8 11l4 4 4-4M5 20h14\"/>", "Phase": "<path d=\"M6 21V4M6 4h11l-2 4 2 4H6\"/>", "Setup": "<path d=\"M5 7h14M5 12h14M5 17h14\"/><circle cx=\"9\" cy=\"7\" r=\"1.6\"/><circle cx=\"15\" cy=\"12\" r=\"1.6\"/><circle cx=\"8\" cy=\"17\" r=\"1.6\"/>", "Trash": "<path d=\"M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13\"/>", "Settings": "<circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8\"/>", "Telegram": "<path d=\"M20 5L3.5 11.5l5 1.8L18 7.5l-7.5 7v4.5l3-3 4 3z\"/>", "Lang": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M4 12h16M12 4c2.5 2.5 2.5 13.5 0 16M12 4c-2.5 2.5-2.5 13.5 0 16\"/>", "More": "<circle cx=\"5\" cy=\"12\" r=\"1.4\"/><circle cx=\"12\" cy=\"12\" r=\"1.4\"/><circle cx=\"19\" cy=\"12\" r=\"1.4\"/>"};
   const iconFor = key => navIcons[key] ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + navIcons[key] + '</svg>' : icon;
   const memberOptions = () => state.Members.map(row => [row.id, row.name + ' · ' + (row.sjamId || row.id)]);
   const standardOptions = (values, current) => ['', ...values, ...(current && !values.includes(current) ? [[current, current + ' (Legacy)']] : [])];
@@ -489,6 +491,8 @@
   function serviceRefreshBadge() {
     // Partial update only — never re-render the page (would clobber dirty inputs).
     const total = Number(serviceSummary.unreadCount || 0) + (user && user.owner ? Number(serviceSummary.ownerReviewCount || 0) : 0);
+    const todo = byId('todo-host');
+    if (todo && view === 'Overview') todo.outerHTML = todoHtml();
     const groupBadge = byId('service-group-badge');
     if (groupBadge) {
       groupBadge.textContent = String(total);
@@ -933,13 +937,17 @@
       ['工具', 'Tools', ['LetterHead', 'ConsentLetter', 'NcoLetter', 'CadetLeaderApp']],
       ['系统', 'System', ['Owner', 'Settings']]
     ] : [
-      ['会员资料', 'Member records', ['Members', 'Activities', 'Exams', 'DutyRecord']],
-      ['活动与奖励', 'Activities & awards', ['Documents', 'Promotion', 'Service', 'SpecialServiceShield', 'Awards']],
-      ['财政', 'Finance', ['Finance']],
-      ['工具', 'Tools', ['LetterHead']],
-      ['资料与设置', 'Data & settings', ['Owner', 'Data', 'Import', 'Phase', 'Setup', 'Trash', 'Settings']]
+      ['申请', 'Applications', ['Promotion', 'Service', 'SpecialServiceShield']],
+      ['更多工具', 'More tools', ['Exams', 'Awards', 'Finance', 'LetterHead', 'Owner', 'Data', 'Import', 'Phase', 'Setup', 'Trash', 'Settings']]
     ];
-    let html = ['Overview', 'Portal'].filter(key => allowed.has(key)).map(navButton).join('');
+    // New UI (2026-12-18): the everyday pages sit at the top; everything else is one tap away.
+    let html = ['Overview', 'Portal'].concat(workspaceMode === 'owner' ? [] : MAIN_NAV).filter(key => allowed.has(key)).map(navButton).join('');
+    // Small workspaces (Treasurer, Duty Record, Home) list their few pages without group headings.
+    if (workspaceMode !== 'admin' && workspaceMode !== 'owner') {
+      const listed = new Set(html.match(/data-nav="([^"]+)"/g) || []);
+      html += [...allowed].filter(key => !listed.has('data-nav="' + key + '"')).map(navButton).join('');
+      groups.length = 0;
+    }
     groups.forEach(([zh, en, keys]) => {
       const links = keys.filter(key => allowed.has(key)).map(navButton).join('');
       if (!links) return;
@@ -947,7 +955,7 @@
       const badge = allowed.has('Service') && keys.includes('Service') ? '<span id="service-group-badge" class="hub-badge" hidden></span>' : '';
       if (workspaceMode === 'admin') {
         const id = 'nav-section-' + keys[0];
-        const expanded = navGroups[id] ?? true;
+        const expanded = navGroups[id] ?? (id !== 'nav-section-Exams');
         html += '<div class="nav-group"><button type="button" class="nav-group-toggle" aria-expanded="' + expanded + '" aria-controls="' + id + '">' + label + badge + '</button><div class="nav-group-links" id="' + id + '">' + links + '</div></div>';
         return;
       }
@@ -963,11 +971,32 @@
       }
     }
     byId('navigation').innerHTML = html;
+    renderTabbar(allowed, lang);
     renderAccountTools();
     serviceRefreshBadge();
     document.querySelectorAll('[data-package]').forEach(element => {
       element.classList.toggle('active', !!openDocPackageId && element.dataset.package === openDocPackageId);
     });
+  }
+  // Phone: a fixed bottom bar with the 4 most used pages + More (opens the full menu as a sheet).
+  function renderTabbar(allowed, lang) {
+    const bar = byId('tabbar');
+    if (!bar) return;
+    const keys = TAB_PREFS.filter(key => allowed.has(key)).slice(0, 4);
+    const label = key => {
+      const short = { Activities: ['Attendance', '出席'], DutyRecord: ['Duty', 'Duty'], Documents: ['Activity', '活动'], Service: ['Service', 'Service'], SpecialServiceShield: ['SSS', 'SSS'], Finance: ['Finance', '财务'], Settings: ['Settings', '设置'], Owner: ['Access', '权限'], Promotion: ['NCO', 'NCO'] }[key];
+      return short ? (lang === 'zh' ? short[1] : short[0]) : navLabel(key);
+    };
+    const navView = view === 'Duty' ? 'DutyRecord' : view;
+    bar.innerHTML = keys.map(key => '<button type="button" data-tab="' + key + '"' + (key === navView ? ' class="active" aria-current="page"' : '') + '>' + iconFor(key) + '<span>' + escape(label(key)) + '</span></button>').join('')
+      + '<button type="button" data-tab-more aria-expanded="' + (document.body.classList.contains('nav-sheet-open') ? 'true' : 'false') + '">' + iconFor('More') + '<span>' + escape(lang === 'zh' ? '更多' : 'More') + '</span></button>';
+    bar.hidden = !keys.length;
+  }
+  function setNavSheet(open) {
+    document.body.classList.toggle('nav-sheet-open', !!open);
+    byId('nav-backdrop').hidden = !open;
+    const more = document.querySelector('[data-tab-more]');
+    if (more) more.setAttribute('aria-expanded', open ? 'true' : 'false');
   }
   // Language + Telegram live with the account (bottom of the sidebar), not as pages.
   function renderAccountTools() {
@@ -987,7 +1016,15 @@
     document.body.dataset.mode = workspaceMode !== 'duty' && (isOcOnly() || workspaceMode === 'oc') ? 'oc' : workspaceMode;
   }
   const year = () => Number(byId('year').value);
-  function notice(message, error) { byId('notice').className = 'message' + (error ? ' error' : ''); byId('notice').textContent = message || ''; }
+  // Success messages show as a small toast that fades out; errors stay in the page until replaced.
+  let noticeTimer = null;
+  function notice(message, error) {
+    const host = byId('notice');
+    clearTimeout(noticeTimer);
+    host.className = 'message' + (error ? ' error' : message ? ' toast' : '');
+    host.textContent = message || '';
+    if (message && !error) noticeTimer = setTimeout(() => { if (host.classList.contains('toast')) host.classList.add('toast-gone'); }, 4000);
+  }
   function clearSessionHash() {
     try { history.replaceState({}, '', location.pathname + location.search.replace(/[?&]mode=portal/g, '').replace(/[?&]package=[^&]*/g, '')); } catch (error) { /* ignore */ }
   }
@@ -1016,7 +1053,7 @@
       reader.readAsDataURL(file);
     });
   }
-  function busyNotice(message) { byId('notice').className = 'message working'; byId('notice').innerHTML = '<span class="spinner" aria-hidden="true"></span> ' + escape(message); }
+  function busyNotice(message) { clearTimeout(noticeTimer); byId('notice').className = 'message working'; byId('notice').innerHTML = '<span class="spinner" aria-hidden="true"></span> ' + escape(message); }
   function pill(value) { return '<span class="pill ' + (['Active', 'Efficient', 'Pending', 'Pass', 'Fail', 'Absent', 'Current', 'Completed', 'Upcoming', 'Ready', 'Missing', 'Approved', 'Rejected'].includes(value) ? value : '') + '">' + escape(value) + '</span>'; }
   function memberName(id) { const row = state.Members.find(member => member.id === id); return row ? row.name : id; }
   function button(label, action, id, table) { return '<button class="button small" type="button" data-action="' + action + '" data-id="' + escape(id || '') + '" data-table="' + escape(table || '') + '">' + escape(label) + '</button>'; }
@@ -1066,7 +1103,38 @@
       const progress = docProgress(pkg);
       return '<div class="activity-line"><div><strong>' + escape(pkg.activityType + ' (' + pkg.year + ')') + '</strong><small>' + escape((pkg.eventDate || 'Date TBC') + ' · ' + (progress.total ? progress.approved + '/' + progress.total + ' approved' : pkg.status)) + '</small></div>' + button('Open', 'docOpen', pkg.id) + '</div>';
     }).join('') + '</div></section>' : '';
-    return letterHeadReminder() + '<p class="page-intro">Your division’s records, connected in one place. Select a year to review annual participation and efficiency.</p><div class="metrics">' + metrics.map(([label, value, caption]) => '<div class="metric"><div class="label">' + label + '</div><div class="value">' + value + '</div><small>' + caption + '</small></div>').join('') + '</div><div class="grid-two"><section class="card"><div class="section-heading" style="margin-top:0"><h2>Recent activities</h2>' + button('Manage', 'navigate', 'Activities') + '</div>' + (activities.length ? activities.map(row => '<div class="activity-line"><div><strong>' + escape(row.name) + '</strong><small>' + escape(row.date + ' · ' + row.tags.join(' / ')) + '</small></div>' + button('Attendance', 'attendance', row.id) + '</div>').join('') : '<p class="muted">No activities recorded for this year.</p>') + '</section><section class="card"><div class="section-heading" style="margin-top:0"><h2>Efficient ' + year() + '</h2>' + button('See list', 'navigate', 'Data') + '</div><div class="eff-counts">' + [['Efficient', 'Efficient'], ['Pending', 'Pending'], ['Not efficient', 'Fail']].map(([label, tone]) => '<div class="eff-count"><span class="pill ' + tone + '">' + label + '</span><strong>' + summaries.filter(row => row.efficient === label).length + '</strong></div>').join('') + '</div><details class="rule-details"><summary>' + escape(langLabel('Rules', '条件')) + '</summary><p class="muted">All conditions must be met within ' + year() + '.</p><ul class="rule-list"><li><span>Duty service</span><strong>≥ 60 hours</strong></li><li><span>DIM participation</span><strong>≥ 12 activities</strong></li><li><span>Inspection</span><strong>Participated</strong></li><li><span>Examination</span><strong>Participated</strong></li></ul><p class="inline-help">Pass or Fail both count as participation. Absent does not. Pending results count only when participation is confirmed.</p></details></section></div>' + packageCard + '<section class="card" style="margin-top:24px"><h2>Recent changes</h2>' + table(['When', 'Administrator', 'Change'], (state.audit || []).slice(-5).reverse().map(row => [escape(new Date(row.at).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' })), escape(row.actor), escape(row.action)])) + '</section>';
+    return todoHtml() + '<div class="metrics">' + metrics.map(([label, value, caption]) => '<div class="metric"><div class="label">' + label + '</div><div class="value">' + value + '</div><small>' + caption + '</small></div>').join('') + '</div><div class="grid-two"><section class="card"><div class="section-heading" style="margin-top:0"><h2>Recent activities</h2>' + button('Manage', 'navigate', 'Activities') + '</div>' + (activities.length ? activities.map(row => '<div class="activity-line"><div><strong>' + escape(row.name) + '</strong><small>' + escape(row.date + ' · ' + row.tags.join(' / ')) + '</small></div>' + button('Attendance', 'attendance', row.id) + '</div>').join('') : '<p class="muted">No activities recorded for this year.</p>') + '</section><section class="card"><div class="section-heading" style="margin-top:0"><h2>Efficient ' + year() + '</h2>' + button('See list', 'navigate', 'Data') + '</div><div class="eff-counts">' + [['Efficient', 'Efficient'], ['Pending', 'Pending'], ['Not efficient', 'Fail']].map(([label, tone]) => '<div class="eff-count"><span class="pill ' + tone + '">' + label + '</span><strong>' + summaries.filter(row => row.efficient === label).length + '</strong></div>').join('') + '</div><details class="rule-details"><summary>' + escape(langLabel('Rules', '条件')) + '</summary><p class="muted">All conditions must be met within ' + year() + '.</p><ul class="rule-list"><li><span>Duty service</span><strong>≥ 60 hours</strong></li><li><span>DIM participation</span><strong>≥ 12 activities</strong></li><li><span>Inspection</span><strong>Participated</strong></li><li><span>Examination</span><strong>Participated</strong></li></ul><p class="inline-help">Pass or Fail both count as participation. Absent does not. Pending results count only when participation is confirmed.</p></details></section></div>' + packageCard + '<section class="card" style="margin-top:24px"><h2>Recent changes</h2>' + table(['When', 'Administrator', 'Change'], (state.audit || []).slice(-5).reverse().map(row => [escape(new Date(row.at).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' })), escape(row.actor), escape(row.action)])) + '</section>';
+  }
+  // Home "To do" (new UI 2026-12-18): what needs someone today, most important first.
+  // Only reads data already loaded on the page; it adds no new requests.
+  function todoTasks() {
+    if (!user || !(user.admin || user.owner) || workspaceMode !== 'admin') return [];
+    const tasks = [];
+    const has = key => workspaceNav(workspaceMode).some(([navKey]) => navKey === key);
+    const apps = Number(serviceSummary.unreadCount || 0);
+    if (apps && has('Service')) tasks.push({ icon: 'Service', tone: 'rose', title: langLabel(apps + (apps === 1 ? ' Service application needs you' : ' Service applications need you'), apps + ' 份 Service 申请等你处理'), meta: langLabel('Service Stripe & Star / Special Service Shield', 'Service Stripe & Star / Special Service Shield'), label: langLabel('Check now', '开始核对'), action: 'navigate', id: 'Service' });
+    const ownerApps = user.owner ? Number(serviceSummary.ownerReviewCount || 0) : 0;
+    if (ownerApps && has('Service')) tasks.push({ icon: 'Service', tone: 'rose', title: langLabel(ownerApps + ' waiting for Owner OK', ownerApps + ' 份等 Owner OK'), meta: langLabel('Documents complete', '文件齐全'), label: langLabel('Review', '查看'), action: 'navigate', id: 'Service' });
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' });
+    const marked = new Set((state.Attendance || []).map(row => row.activityId));
+    (state.Activities || []).filter(row => !row.archived && row.date <= today && Number(row.date.slice(0, 4)) === year() && !marked.has(row.id))
+      .sort((first, second) => second.date.localeCompare(first.date)).slice(0, 2)
+      .forEach(row => tasks.push({ icon: 'Activities', tone: 'blue', title: langLabel('Take attendance: ', '点名：') + row.name, meta: row.date + ' · ' + langLabel('nobody marked yet', '还没有人被点名'), label: langLabel('Take attendance', '去点名'), action: 'attendance', id: row.id }));
+    // Same count as the "Duty awaiting entry" figure on this page.
+    const missingDuty = annualMembers().filter(member => KPT.summary(state, member.id, year()).hours === null).length;
+    if (missingDuty && has('DutyRecord')) tasks.push({ icon: 'DutyRecord', tone: 'amber', title: langLabel(missingDuty + ' members have no Duty hours for ' + year(), missingDuty + ' 位会员还没有 ' + year() + ' 的 Duty 时数'), meta: langLabel('Needed for Efficient · Duty In Charge fills these', 'Efficient 需要 · 由 Duty In Charge 填写'), label: langLabel('Open Duty Record', '打开 Duty Record'), action: 'navigate', id: 'DutyRecord' });
+    if (letterHeadReminder()) tasks.push({ icon: 'LetterHead', tone: 'grey', title: langLabel('Generate the ' + klYear() + ' Letter Head', '生成 ' + klYear() + ' Letter Head'), meta: langLabel('Yearly reminder · goes away after Submit', '每年提醒 · Submit 之后就会消失'), label: langLabel('Open', '打开'), action: 'navigate', id: 'LetterHead' });
+    return tasks;
+  }
+  function todoHtml() {
+    if (!user || !(user.admin || user.owner) || workspaceMode !== 'admin') return '<div id="todo-host"></div>';
+    const tasks = todoTasks();
+    const taskButton = (task, extra) => '<button class="button' + (extra || '') + '" type="button" data-action="' + task.action + '" data-id="' + escape(task.id) + '" data-table="">' + escape(task.label) + '</button>';
+    if (!tasks.length) return '<div id="todo-host"><section class="todo-hero done"><div><div class="todo-kicker">' + escape(langLabel('To do', '待办')) + '</div><h2>' + escape(langLabel('All caught up', '全部处理好了')) + '</h2><p>' + escape(langLabel('Nothing needs you right now.', '现在没有要你处理的事。')) + '</p></div></section></div>';
+    const [first, ...rest] = tasks;
+    const hero = '<section class="todo-hero"><div><div class="todo-kicker">' + escape(langLabel('Most important now', '现在最重要')) + '</div><h2>' + escape(first.title) + '</h2><p>' + escape(first.meta) + '</p>' + taskButton(first, ' todo-cta') + '</div><div class="todo-count" aria-label="' + escape(tasks.length + ' to do') + '"><strong>' + tasks.length + '</strong><span>' + escape(langLabel('to do', '件待办')) + '</span></div></section>';
+    const list = rest.length ? '<section class="todo-list"><h2>' + escape(langLabel('Then do these', '接着做')) + '</h2><div class="todo-grid">' + rest.map(task => '<div class="todo-item"><span class="todo-icon ' + task.tone + '">' + iconFor(task.icon) + '</span><div class="todo-text"><strong>' + escape(task.title) + '</strong><small>' + escape(task.meta) + '</small></div>' + taskButton(task, ' small') + '</div>').join('') + '</div></section>' : '';
+    return '<div id="todo-host">' + hero + list + '</div>';
   }
   function phaseView() {
     const controls = user.owner ? '<div class="phase-owner"><div><strong>Owner control</strong><small>选择目前正在进行的阶段。这个选择不会自动改变，也不会跟着资料备份恢复。</small></div><div class="phase-buttons">' + phases.map((phase, index) => '<button class="button small' + (currentPhase === index + 1 ? ' primary' : '') + '" type="button" data-action="setPhase" data-id="' + (index + 1) + '">Phase ' + (index + 1) + '</button>').join('') + '</div></div>' : '<div class="message warning">目前是 Phase ' + currentPhase + '。只有 Owner 可以更改 Current Phase；Secretary 可以查看所有说明。</div>';
@@ -1499,7 +1567,7 @@
       String(item.sortOrder),
       escape(item.title) + (item.required ? '' : ' <small>· optional</small>') + (item.role ? '<br><small>' + escape(item.role) + '</small>' : '') + (item.assignee ? '<br><small>PIC · ' + escape(item.assignee) + '</small>' : ''),
       escape(docDueBadge(pkg, item)),
-      taskStatusPill(item) + ' ' + pill(workflowStatusLabel(item.status)) + (item.rejectStage ? '<br><small>' + escape(langLabel('Returned at ', '退回于 ') + item.rejectStage) + '</small>' : '') + (item.remarks ? '<br><small style="color:#852b3d">' + escape(item.remarks) + '</small>' : ''),
+      taskStatusPill(item) + ' ' + pill(workflowStatusLabel(item.status)) + (item.rejectStage ? '<br><small>' + escape(langLabel('Returned at ', '退回于 ') + item.rejectStage) + '</small>' : '') + (item.remarks ? '<br><small style="color:var(--accent)">' + escape(item.remarks) + '</small>' : ''),
       escape(item.fileName || '—'),
       '<div class="row-tools">' + (item.taskStatus === 'Done' ? button('Reopen', 'taskOpen', item.id) : button('Done', 'taskDone', item.id)) + (item.taskStatus !== 'Cancelled' ? button('Cancel', 'taskCancel', item.id) : button('Uncancel', 'taskOpen', item.id)) + docActionsFor(item) + '</div>'
     ]);
@@ -1546,7 +1614,7 @@
       + '<p class="muted">OT fills Income &amp; Expenses, Reimbursement forms and Receipts here. Submit to OC for check, then OC forwards for Treasurer review.</p>'
       + (book ? '<p>Finance status: <span class="pill ' + pillClass + '">' + escape(workflowStatusLabel(status)) + '</span>'
         + (book.rejectStage ? ' · ' + escape(langLabel('Returned at ', '退回于 ') + book.rejectStage) : '')
-        + (book.remarks ? '<br><small style="color:#852b3d">' + escape(book.remarks) + '</small>' : '')
+        + (book.remarks ? '<br><small style="color:var(--accent)">' + escape(book.remarks) + '</small>' : '')
         + '</p><div class="toolbar">'
         + (canSubmitFinance && (status === 'Draft' || status === 'Rejected') ? button('Submit to OC', 'finSubmit', book.id) : '')
         + (canCheckFinance && status === 'AwaitingOC' ? button('Check pass', 'finCheck', book.id, 'pass') + button('Return', 'finCheck', book.id) : '')
@@ -1604,6 +1672,10 @@
     if (useHub) {
       hubSidebar();
       document.body.dataset.mode = 'hub';
+      // Phone: the Activity workspace keeps its own menu; the bottom bar only opens it.
+      byId('global-search').hidden = true;
+      byId('tabbar').innerHTML = '<button type="button" data-tab-more aria-expanded="false">' + iconFor('More') + '<span>' + escape(langLabel('Menu', '菜单')) + '</span></button>';
+      byId('tabbar').hidden = false;
       const eyebrow = document.querySelector('.admin-top .eyebrow');
       if (eyebrow) eyebrow.textContent = t('brand.ActivityWorkspace');
       const brandSub = document.querySelector('.sidebar .brand-sub');
@@ -1630,6 +1702,8 @@
     byId('mode-switcher-slot').innerHTML = ocShell ? '' : modeSwitcher();
     const navView = view === 'Duty' ? 'DutyRecord' : view;
     document.querySelectorAll('[data-nav]').forEach(element => { element.classList.toggle('active', element.dataset.nav === navView); element.setAttribute('aria-current', element.dataset.nav === navView ? 'page' : 'false'); });
+    document.querySelectorAll('[data-tab]').forEach(element => { element.classList.toggle('active', element.dataset.tab === navView); if (element.dataset.tab === navView) element.setAttribute('aria-current', 'page'); else element.removeAttribute('aria-current'); });
+    byId('global-search').hidden = view === 'Members' || !(workspaceNav(workspaceMode).some(([key]) => key === 'Members'));
     const views = {
       Overview: overview,
       Phase: phaseView,
@@ -1787,7 +1861,7 @@
     const linkedView = new URLSearchParams(location.search).get('view');
     if (workspaceMode === 'admin' && linkedView && workspaceNav('admin').some(([key]) => key === linkedView) && view !== linkedView) {
       view = linkedView;
-      const group = { Members: 'Members', Activities: 'Members', Exams: 'Members', Duty: 'Members', Documents: 'Documents', Promotion: 'Documents', Service: 'Documents', SpecialServiceShield: 'Documents', Awards: 'Documents', Data: 'Owner', Import: 'Owner', Phase: 'Owner', Setup: 'Owner', Trash: 'Owner', Settings: 'Owner' }[view];
+      const group = { Promotion: 'Promotion', Service: 'Promotion', SpecialServiceShield: 'Promotion', Exams: 'Exams', Awards: 'Exams', Finance: 'Exams', LetterHead: 'Exams', Owner: 'Exams', Data: 'Exams', Import: 'Exams', Phase: 'Exams', Setup: 'Exams', Trash: 'Exams', Settings: 'Exams' }[view];
       if (group) navGroups['nav-section-' + group] = true;
     }
     byId('account').textContent = user.email;
@@ -2652,6 +2726,7 @@
     const element = event.target.closest('[data-action]');
     if (!element) return;
     if (busy) return;
+    if (element.closest('.sidebar') && element.dataset.action !== 'toggleModeMenu' && element.dataset.action !== 'toggleLang') setNavSheet(false);
     action(element).catch(error => { if (byId('editor').open) byId('editor-message').textContent = error.message; else notice(error.message, true); });
   });
   byId('navigation').addEventListener('click', event => {
@@ -2689,7 +2764,29 @@
         history.replaceState({}, '', url);
       } catch (error) { /* URL unavailable */ }
     }
-    view = element.dataset.nav; query = ''; page = 0; notice(''); render();
+    view = element.dataset.nav; query = ''; page = 0; notice(''); setNavSheet(false); render();
+  });
+  byId('tabbar').addEventListener('click', event => {
+    if (event.target.closest('[data-tab-more]')) { setNavSheet(!document.body.classList.contains('nav-sheet-open')); return; }
+    const tab = event.target.closest('[data-tab]');
+    if (!tab) return;
+    const target = byId('navigation').querySelector('[data-nav="' + tab.dataset.tab + '"]');
+    if (target) target.click();
+    window.scrollTo(0, 0);
+  });
+  byId('nav-backdrop').addEventListener('click', () => setNavSheet(false));
+  document.addEventListener('keydown', event => { if (event.key === 'Escape' && document.body.classList.contains('nav-sheet-open')) setNavSheet(false); });
+  // Global member search (top bar): jumps to Members with the name already filtered.
+  byId('global-search').addEventListener('submit', event => {
+    event.preventDefault();
+    if (busy || !state) return;
+    const text = byId('global-search-input').value.trim();
+    const target = byId('navigation').querySelector('[data-nav="Members"]');
+    if (target) target.click();
+    query = text; page = 0; render();
+    byId('global-search-input').value = '';
+    const filter = byId('filter');
+    if (filter) filter.blur();
   });
   byId('close-editor').addEventListener('click', () => { if (!busy) byId('editor').close(); });
   byId('reload').addEventListener('click', () => {

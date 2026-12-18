@@ -19,6 +19,8 @@ const errors = [];
 page.on('pageerror', error => errors.push(error.message));
 const base = process.env.KPT_PREVIEW_URL || 'http://127.0.0.1:4174';
 async function navigate(view) {
+  const more = page.locator('#tabbar [data-tab-more]');
+  if (await more.isVisible().catch(() => false) && !(await page.evaluate(() => document.body.classList.contains('nav-sheet-open')))) await more.click();
   const target = page.locator('[data-nav="' + view + '"]');
   const group = target.locator('xpath=ancestor::*[contains(concat(" ",normalize-space(@class)," ")," nav-group ")]');
   if (await group.count()) {
