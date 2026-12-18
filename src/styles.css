@@ -563,3 +563,6 @@ dialog{border-radius:24px;border-color:transparent}
   .admin-top>div:first-child{padding-right:56px}
   #reload{position:absolute;top:0;right:0}
 }
+/* Logo on its dark tile (Owner 2026-12-18): white mark + gold star, like the app icon. */
+.admin-shell .sidebar .brand-mark{background:#0f1729;color:#fff;box-shadow:0 0 0 1px #ffffff2e;border-radius:12px}
+.brand-mark .tccd-mark path:last-child{fill:#ffbe35}
