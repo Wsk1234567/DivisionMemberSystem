@@ -410,6 +410,34 @@
   // (combinedSignedStripe / combinedSignedStar) win — when present they are the
   // single merged document and per-person files are NOT appended on top.
   // A failed download is an error, never a silent skip.
+  // Speed (2026-12-18): files and the private templates still come from Google Drive
+  // through Apps Script, so each one is fetched once per page session and reused.
+  // An uploaded attachment never changes (a new upload gets a new id).
+  const sharedTemplates = {};
+  const fileCache = new Map();
+  function downloadCached(call, attachmentId) {
+    const id = String(attachmentId || '');
+    if (fileCache.has(id)) return fileCache.get(id);
+    const pending = Promise.resolve(call({ action: 'serviceDownload', attachmentId: id })).then(file => {
+      if (!file || !file.base64) fileCache.delete(id);
+      return file;
+    }, error => { fileCache.delete(id); throw error; });
+    fileCache.set(id, pending);
+    while (fileCache.size > 40) fileCache.delete(fileCache.keys().next().value);
+    return pending;
+  }
+  const templateLoads = new Map();
+  function loadTemplates(call, app) {
+    const kinds = app.awardType === 'SpecialServiceShield' ? ['SSS'] : (YEAR_MAP[app.confirmedYear] || []);
+    if (!kinds.length || kinds.every(kind => sharedTemplates[kind])) return Promise.resolve(sharedTemplates);
+    const key = app.id + ':' + app.version;
+    if (!templateLoads.has(key)) {
+      templateLoads.set(key, Promise.resolve(call({ action: 'serviceGetTemplates', applicationId: app.id, version: app.version }))
+        .then(result => { Object.assign(sharedTemplates, (result && result.templates) || {}); return sharedTemplates; })
+        .finally(() => templateLoads.delete(key)));
+    }
+    return templateLoads.get(key);
+  }
   function gatherSignedDocs(call, batch, applications, kind) {
     const isSSS = kind === 'SSS';
     const wantStripe = kind === 'Stripe';
@@ -421,7 +449,7 @@
       if (!year || !YEAR_MAP[year]) return false;
       return YEAR_MAP[year].indexOf(kind) >= 0;
     };
-    const downloadOne = src => Promise.resolve(call({ action: 'serviceDownload', attachmentId: src.id }))
+    const downloadOne = src => downloadCached(call, src.id)
       .then(file => {
         if (!file || !file.base64) throw new Error('Attachment download failed: ' + (src.fileName || src.id));
         return { bytes: toBytes(file.base64), filename: file.fileName || src.fileName || 'signed.pdf' };
@@ -444,7 +472,9 @@
   async function checklistSigningTemplate(call, applications, kind) {
     const app = applications.find(row => kind === 'SSS' ? row.awardType === 'SpecialServiceShield' : (YEAR_MAP[row.confirmedYear] || []).includes(kind));
     if (!app) throw new Error('No Service ' + kind + ' applications in this batch.');
+    if (sharedTemplates[kind]) return sharedTemplates[kind];
     const result = await call({ action: 'serviceGetTemplates', applicationId: app.id, version: app.version });
+    Object.assign(sharedTemplates, (result && result.templates) || {});
     return result && result.templates && result.templates[kind];
   }
   async function gatherDutyDocuments(call, batch, applications, kind) {
@@ -470,7 +500,7 @@
     }
     const sources = missing === -1 ? perApp : [combined];
     return Promise.all(sources.map(async att => {
-      const file = await call({ action: 'serviceDownload', attachmentId: att.id });
+      const file = await downloadCached(call, att.id);
       if (!file || !file.base64) throw new Error('Attachment download failed: ' + att.fileName);
       return { bytes: toBytes(file.base64), filename: file.fileName || att.fileName };
     }));
@@ -683,7 +713,7 @@
     if (!container || typeof call !== 'function') return null;
     const state = { applications: [], batches: [], unreadCount: 0, selectedId: null, filter: '', statusFilter: '', tab: 'applications', dirty: false };
 
-    const cachedTemplates = {};
+    const cachedTemplates = sharedTemplates;
     let busy = false;
     let toastTimer;
     const tr = (zh, en) => lang === 'zh' ? zh : en;
@@ -768,10 +798,7 @@
         if (!current || !current.reference) throw new Error(t('refMissing'));
         if (payload.awardType === 'SpecialServiceShield' && !current.currentSSS) throw new Error(tr('请先选 Current SSS Achieved（没有就选 None），SSS-02 要勾这一格。', 'Choose Current SSS Achieved first (None if they have none). SSS-02 ticks this box.'));
         progress(tr('读取私人模板…', 'Loading private templates…'));
-        if (kinds.some(kind => !cachedTemplates[kind])) {
-          const result = await timed('template read', () => call({ action: 'serviceGetTemplates', applicationId: current.id, version: current.version }));
-          Object.assign(cachedTemplates, (result && result.templates) || {});
-        }
+        if (kinds.some(kind => !cachedTemplates[kind])) await timed('template read', () => loadTemplates(call, current));
         progress(tr('生成 PDF…', 'Generating PDFs…'));
         const files = await timed('PDF generation', () => Promise.all(kinds.map(async kind => {
           if (!cachedTemplates[kind]) throw new Error(tr('无法读取私人签名模板，请让 Owner 检查 TCCD Admin 的模板设置和 Drive 权限：', 'Private signed template unavailable. Ask the Owner to check TCCD Admin template settings and Drive access: ') + kind);
@@ -853,7 +880,7 @@
       setTimeout(() => URL.revokeObjectURL(url), 60000);
     }
     async function downloadAttachment(attachmentId) {
-      const file = await call({ action: 'serviceDownload', attachmentId });
+      const file = await downloadCached(call, attachmentId);
       if (!file || !file.base64) throw new Error(tr('文件无法读取。', 'File unavailable.'));
       downloadFile(file.base64, file.fileName, file.mime);
     }
@@ -881,16 +908,42 @@
       });
     }
 
-    function appRow(app) {
-      const label = app.applicant && app.applicant.name ? app.applicant.name : (lang === 'zh' ? '(没有姓名)' : '(no name)');
-      const expanded = state.selectedId === app.id;
-      return '<tr class="svc-row' + (expanded ? ' svc-row-selected' : '') + '">'
-        + '<td data-label="' + escape(t('thApplicant')) + '">' + escape(label) + '</td>'
-        + '<td data-label="' + escape(t('thYear')) + '" class="svc-num">' + escape(String(app.year || '—')) + '</td>'
-        + '<td data-label="' + escape(t('thStatus')) + '">' + statusPill(app.status) + '</td>'
-        + '<td data-label="' + escape(t('thFiles')) + '" class="svc-num">' + escape(String((app.attachments || []).length)) + '</td>'
-        + '<td data-label="' + escape(t('viewCol')) + '"><button type="button" class="button small" data-svc-open="' + escape(app.id) + '" aria-expanded="' + (expanded ? 'true' : 'false') + '">' + escape(expanded ? t('hideCol') : t('viewCol')) + '</button></td>'
-        + '</tr>';
+    // V2 (2026-12-18): applications as cards; an opened one fills the page.
+    function appCard(app) {
+      const a = app.applicant || {};
+      const name = a.name || (lang === 'zh' ? '(没有姓名)' : '(no name)');
+      const initials = String(name).trim().split(/\s+/).filter(Boolean).slice(0, 2).map(word => word[0]).join('').toUpperCase() || '?';
+      const files = (app.attachments || []).filter(att => att.active !== false).length;
+      const meta = [app.reference || tr('未有编号', 'No reference yet'), app.year || '—', String(app.createdAt || '').slice(0, 10), files + ' ' + tr('个文件', files === 1 ? 'file' : 'files')].join(' · ');
+      return '<article class="svc-app-card"><span class="avatar blue" aria-hidden="true">' + escape(initials) + '</span>'
+        + '<div class="svc-app-text"><strong>' + escape(name) + '</strong><small>' + escape(meta) + '</small><span class="svc-app-status">' + statusPill(app.status) + '</span></div>'
+        + '<button type="button" class="button small" data-svc-open="' + escape(app.id) + '" aria-expanded="false">' + escape(t('viewCol')) + '</button></article>';
+    }
+    // Where the application is: Secretary check → Owner OK → Eligible → Submitted → Approved.
+    function progressHtml(app) {
+      const steps = [tr('秘书核对', 'Secretary check'), 'Owner OK', tr('符合资格', 'Eligible'), tr('已提交', 'Submitted'), tr('已批准', 'Approved')];
+      const at = { AwaitingOwner: 1, Ready: 2, Submitted: 3, Approved: 4, Recorded: 5 }[app.status] ?? 0;
+      return '<ol class="svc-progress" aria-label="' + escape(tr('进度', 'Progress')) + '">' + steps.map((label, index) => '<li class="' + (index < at ? 'done' : index === at ? 'now' : '') + '"' + (index === at ? ' aria-current="step"' : '') + '><span></span>' + escape(label) + '</li>').join('') + '</ol>';
+    }
+    // What the system already checked, from data on the page (nothing new is fetched).
+    function checksHtml(app) {
+      const items = [];
+      const member = memberById(members, app.memberId);
+      items.push([!!member, member ? tr('已绑定会员：', 'Member linked: ') + member.name + (member.sjamId ? ' · ' + member.sjamId : '') : tr('还没绑定会员', 'Member not linked yet')]);
+      let kinds;
+      if (isSSS) {
+        items.push([!!app.dutyConfirmed, app.dutyConfirmed ? tr('Duty Previous 已确认', 'Duty Previous confirmed') : tr('Duty Previous 还没确认', 'Duty Previous not confirmed yet')]);
+        items.push([app.confirmedTier != null, app.confirmedTier != null ? tr('等级：', 'Tier: ') + sssTierLabel(app.confirmedTier) + (app.confirmedDutyHours != null ? ' · ' + app.confirmedDutyHours + 'h' : '') : tr('还没确认 SSS 等级', 'SSS tier not confirmed yet')]);
+        kinds = app.confirmedTier != null ? ['SSS'] : [];
+      } else {
+        kinds = YEAR_MAP[app.confirmedYear] || [];
+        items.push([!!kinds.length, kinds.length ? tr('Efficient 年数：', 'Efficient years: ') + app.confirmedYear + ' · ' + kinds.map(formName).join(' + ') : tr('还没确认 Efficient 年数', 'Efficient years not confirmed yet')]);
+      }
+      kinds.map(kind => ['signed' + kind, formName(kind)]).concat([['duty', 'Duty Record']]).forEach(([kind, label]) => {
+        const has = !!latestAttachment(app, kind);
+        items.push([has, label + (has ? tr(' 已附上', ' attached') : tr(' 还没附上', ' not attached yet'))]);
+      });
+      return '<section class="svc-syscheck"><h3>' + escape(tr('系统帮你检查了', 'Already checked for you')) + '</h3><ul>' + items.map(([ok, text]) => '<li class="' + (ok ? 'ok' : 'todo') + '"><span aria-hidden="true">' + (ok ? '✓' : '!') + '</span>' + escape(text) + '</li>').join('') + '</ul></section>';
     }
     function batchRow(b) {
       const expanded = selectedBatchId === b.id;
@@ -1196,13 +1249,15 @@
       const statusOpts = ['<option value="">' + escape(t('allStatuses')) + '</option>']
         .concat(isSSS ? [] : [['todo', tr('等我处理', 'My next steps')], ['waiting', tr('等别人处理', 'Waiting on others')], ['done', tr('已登记奖项', 'Award recorded')]].map(([key, label]) => '<option value="work:' + key + '"' + (state.statusFilter === 'work:' + key ? ' selected' : '') + '>' + escape(label) + '</option>'))
         .concat(STATUS_FILTERS.map(s => '<option value="' + escape(s) + '"' + (state.statusFilter === s ? ' selected' : '') + '>' + escape(statusLabel(s)) + '</option>')).join('');
+      const focused = isApps ? list.find(app => app.id === state.selectedId) : null;
       const listBlock = isApps ? (() => {
-        const rows = list.map(app => appRow(app) + (state.selectedId === app.id
-          ? '<tr class="svc-expand-row"><td colspan="5">' + detailBlock(app) + '</td></tr>' : '')).join('')
-          || '<tr><td colspan="5" class="empty">' + escape(t('noMatch')) + '</td></tr>';
-        return '<div class="table-wrap"><table class="svc-table"><thead><tr>'
-          + '<th>' + escape(t('thApplicant')) + '</th><th>' + escape(t('thYear')) + '</th><th>' + escape(t('thStatus')) + '</th><th>' + escape(t('thFiles')) + '</th><th>' + escape(t('viewCol')) + '</th>'
-          + '</tr></thead><tbody>' + rows + '</tbody></table></div>';
+        if (focused) {
+          const index = list.indexOf(focused);
+          return '<div class="svc-focus"><div class="svc-focus-bar"><button type="button" class="button small" data-svc-open="' + escape(focused.id) + '" aria-expanded="true">← ' + escape(tr('返回列表', 'Back to list')) + '</button>'
+            + '<span class="svc-focus-count">' + (index + 1) + ' / ' + list.length + '</span></div>'
+            + progressHtml(focused) + checksHtml(focused) + detailBlock(focused) + '</div>';
+        }
+        return list.length ? '<div class="svc-app-list">' + list.map(appCard).join('') + '</div>' : '<p class="empty">' + escape(t('noMatch')) + '</p>';
       })() : (() => {
         const rows = state.batches.filter(matchesAward).map(batch => batchRow(batch) + (selectedBatchId === batch.id
           ? '<tr class="svc-expand-row"><td colspan="5">' + batchDetailBlock(batch) + '</td></tr>' : '')).join('')
@@ -1212,8 +1267,8 @@
           + '</tr></thead><tbody>' + rows + '</tbody></table></div>';
       })();
       container.innerHTML =
-        '<div class="svc-admin" id="svc-admin">'
-        + documentGuide()
+        '<div class="svc-admin' + (focused ? ' svc-admin-focused' : '') + '" id="svc-admin">'
+        + (focused ? '' : documentGuide())
         + '<section class="svc-step"><div class="section-heading">' + stepHeading(1, tr('查看 ' + awardLabel + ' 申请', awardLabel + ' applications'), 'h2')
         + (state.unreadCount ? '<span class="hub-badge">' + state.unreadCount + ' ' + escape(t('newApps')) + '</span>' : '')
         + langToggleHtml() + '</div>'
@@ -1229,8 +1284,8 @@
         + '<label class="field"><span class="svc-sr">' + escape(t('statusFilterLabel')) + '</span><select id="svc-status-filter" aria-label="' + escape(t('statusFilterLabel')) + '">' + statusOpts + '</select></label>' : '')
         + '<button type="button" class="button" data-svc-reload="1">' + escape(t('reload')) + '</button>'
         + '</div>'
-        + '<details class="svc-status-guide"><summary>' + escape(lang === 'zh' ? '查看全部状态' : 'View all statuses') + '</summary>'
-        + '<ul>' + STATUS_FILTERS.map(status => '<li>' + statusPill(status) + '</li>').join('') + '</ul></details>'
+        + (focused ? '' : '<details class="svc-status-guide"><summary>' + escape(lang === 'zh' ? '查看全部状态' : 'View all statuses') + '</summary>'
+        + '<ul>' + STATUS_FILTERS.map(status => '<li>' + statusPill(status) + '</li>').join('') + '</ul></details>')
         + listBlock
         + '</section>'
         + '</div>';
@@ -1242,6 +1297,10 @@
         state.selectedId = state.selectedId === id ? null : id;
         state.dirty = false;
         render();
+        // Warm the private templates while the Secretary reads the application,
+        // so "Generate and upload" does not wait for Drive later.
+        const opened = state.selectedId && state.applications.find(app => app.id === state.selectedId);
+        if (opened && !lockedApplication(opened)) loadTemplates(call, opened).catch(() => {});
       }));
       container.querySelectorAll('[data-svc-batch-open]').forEach(btn => btn.addEventListener('click', () => {
         const id = btn.getAttribute('data-svc-batch-open');

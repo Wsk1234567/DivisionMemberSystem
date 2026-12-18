@@ -566,3 +566,37 @@ dialog{border-radius:24px;border-color:transparent}
 /* Logo on its dark tile (Owner 2026-12-18): white mark + gold star, like the app icon. */
 .admin-shell .sidebar .brand-mark{background:#0f1729;color:#fff;box-shadow:0 0 0 1px #ffffff2e;border-radius:12px}
 .brand-mark .tccd-mark path:last-child{fill:#ffbe35}
+/* V2 Service page (2026-12-18): application cards, focused application, progress, checks */
+.svc-app-list{display:grid;gap:10px;margin-top:12px}
+.svc-app-card{display:flex;align-items:center;gap:12px;background:#fff;border-radius:18px;padding:12px 14px;box-shadow:0 1px 2px #2a141a0d,0 6px 18px #2a141a08}
+.svc-app-text{flex:1;min-width:0}
+.svc-app-text strong{display:block;font-size:.95rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.svc-app-status{display:block;margin-top:6px}
+.svc-app-text small{display:block;font-size:.76rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.svc-focus-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0}
+.svc-focus-count{font-weight:700;color:var(--muted);font-size:.85rem}
+.svc-progress{list-style:none;display:grid;grid-template-columns:repeat(5,1fr);gap:6px;padding:16px;margin:0 0 12px;background:#fff;border-radius:18px;box-shadow:0 1px 2px #2a141a0d,0 6px 18px #2a141a08}
+.svc-progress li{display:flex;flex-direction:column;gap:6px;font-size:.74rem;font-weight:650;color:var(--muted)}
+.svc-progress li span{display:block;height:6px;border-radius:3px;background:#ece6df}
+.svc-progress li.done span{background:#1f9d64}
+.svc-progress li.now{color:var(--ink)}
+.svc-progress li.now span{background:var(--accent)}
+.svc-syscheck{background:#fff;border-radius:18px;padding:16px 18px;margin:0 0 14px;box-shadow:0 1px 2px #2a141a0d,0 6px 18px #2a141a08}
+.svc-syscheck h3{margin:0 0 8px;font-size:.95rem}
+.svc-syscheck ul{list-style:none;margin:0;padding:0}
+.svc-syscheck li{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line);font-size:.88rem;font-weight:600}
+.svc-syscheck li:first-child{border-top:0}
+.svc-syscheck li span{width:26px;height:26px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;font-weight:800;font-size:.8rem}
+.svc-syscheck li.ok span{background:#dff2e7;color:#13603d}
+.svc-syscheck li.todo span{background:#fff0cc;color:#7a5000}
+.svc-admin .svc-step{border-radius:18px}
+.svc-admin .button{border-radius:999px}
+.svc-tabs .svc-tab{border-radius:999px}
+@media(max-width:760px){
+  .svc-app-card{align-items:flex-start}
+  .svc-app-text strong{white-space:normal}
+  .svc-toast{left:12px;right:12px;bottom:88px;max-width:none;z-index:70;box-sizing:border-box}
+  .svc-progress{grid-template-columns:repeat(5,minmax(0,1fr));padding:12px;gap:4px}
+  .svc-progress li{font-size:.62rem}
+  .svc-focus .svc-step:has(> .toolbar [data-svc-save]),.svc-focus .svc-step:has(> .toolbar [data-svc-status]){position:sticky;bottom:72px;z-index:5;box-shadow:0 -6px 20px #2a141a1a}
+}
