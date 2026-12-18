@@ -9,7 +9,7 @@
   const escape = value => String(value == null ? '' : value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
   const nav = {
     treasurer: [['Overview', 'Dashboard'], ['Finance', 'Organizing Treasurer'], ['Settings', 'Settings']],
-    admin: [['Overview', 'Overview'], ['Phase', 'Phase'], ['Members', 'Members'], ['Activities', 'Activities'], ['Exams', 'Exams'], ['Duty', 'Duty'], ['DutyRecord', 'Duty Record'], ['Awards', 'Awards'], ['Documents', 'Documents'], ['Data', 'Data'], ['Setup', 'Setup'], ['Import', 'Import'], ['Service', 'Service'], ['SpecialServiceShield', 'SpecialServiceShield'], ['Trash', 'Trash'], ['Settings', 'Settings']],
+    admin: [['Overview', 'Overview'], ['Members', 'Members'], ['Activities', 'Activities'], ['Exams', 'Exams'], ['Duty', 'Duty'], ['DutyRecord', 'Duty Record'], ['Awards', 'Awards'], ['Documents', 'Documents'], ['Data', 'Data'], ['Setup', 'Setup'], ['Import', 'Import'], ['Service', 'Service'], ['SpecialServiceShield', 'SpecialServiceShield'], ['Trash', 'Trash'], ['Settings', 'Settings']],
     owner: [['Owner', 'Owner'], ['Promotion', 'Promotion'], ['Service', 'Service'], ['SpecialServiceShield', 'SpecialServiceShield'], ['Settings', 'Settings']],
     portal: [['Portal', 'Portal']],
     oc: []
@@ -105,14 +105,6 @@
     workspaceNav(mode).forEach(([key]) => { map[key] = navLabel(key); });
     return map;
   };
-  const phases = [
-    { title: '学生名单进入系统', owner: 'Secretary', goal: '先把学生名单安全地放进系统。', steps: ['在 Excel 的 Members sheet 填写 name 和 sjamId；sjamId 可以暂时留空。', 'id、version 和 status 留空，系统会自动建立内部 ID，并设为 Active。', '先按 Preview Import 检查，再按 Confirm Import 正式加入资料。'] },
-    { title: '补完整学生资料', owner: 'Owner & Secretary', goal: '名单确认后，再慢慢补齐个人资料。', steps: ['补上 ic、race、form、joined 和正确的 status。', '不需要一次填完，空白资料以后仍然可以补上。', '补资料时使用系统内部 id，原本的历史记录不会断开。'] },
-    { title: '准备考试与奖项类别', owner: 'Owner & Secretary', goal: '先整理好以后会使用的选项。', steps: ['在 System Setup 设置 Exam、Award、Promotion 和其他类别。', '确认奖项名称、类别和等级，避免之后重复输入不同写法。', '不再使用的选项可以 Archive，旧记录会继续保留。'] },
-    { title: '开始记录活动与出席', owner: 'Secretary', goal: '建立活动，并记录谁有参加。', steps: ['建立 Activity，选择 DIM、Inspection、Exam 或 Other。', '在 Attendance 批量勾选出席学生。', '同一活动可以有多个类别，但同一学生每场 DIM 最多计算一次。'] },
-    { title: '记录考试、Duty 与 Efficient', owner: 'Owner & Secretary', goal: '完成每年的参与和效率资料。', steps: ['记录 Exam 结果，以及每位学生每年的 Duty Hour。', '系统会检查 Duty、DIM、Inspection 和 Exam Participation。', '资料齐全后显示 Efficient 或 Not Efficient；资料不足显示 Pending。'] },
-    { title: '奖项、权限、备份与正式使用', owner: 'Owner', goal: '完成最后检查，再放入真实完整资料。', steps: ['整理 Awards，并检查公开页面没有 IC、证书编号或内部备注。', '确认 Owner 与 Secretary 权限，以及每日 Backup。', '完成手机、Excel 导入、同步失败和恢复测试后正式使用。'] }
-  ];
   const icon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h4"/></svg>';
   const navIcons = {"Overview": "<path d=\"M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z\"/>", "Portal": "<path d=\"M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z\"/>", "Members": "<circle cx=\"12\" cy=\"8\" r=\"3.5\"/><path d=\"M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5\"/>", "Activities": "<rect x=\"4\" y=\"4\" width=\"16\" height=\"16\" rx=\"3\"/><path d=\"M8 12l2.5 2.5L16 9\"/>", "Exams": "<path d=\"M7 3h7l4 4v14H7z\"/><path d=\"M14 3v4h4M10 13h5M10 17h5\"/>", "Duty": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M12 8v4l3 2\"/>", "DutyRecord": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M12 8v4l3 2\"/><path d=\"M4 4l2 2\"/>", "Documents": "<rect x=\"4\" y=\"5\" width=\"16\" height=\"15\" rx=\"2\"/><path d=\"M4 10h16M9 3v4M15 3v4\"/>", "Promotion": "<path d=\"M6 14l6-5 6 5M6 19l6-5 6 5\"/>", "Service": "<path d=\"M12 4l2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z\"/>", "SpecialServiceShield": "<path d=\"M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z\"/>", "Awards": "<circle cx=\"12\" cy=\"9\" r=\"5\"/><path d=\"M9 13.5L7.5 21l4.5-2.5 4.5 2.5-1.5-7.5\"/>", "Finance": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M14.5 9.5c-.5-1-1.4-1.5-2.5-1.5-1.5 0-2.5.8-2.5 2 0 2.8 5 1.4 5 4 0 1.2-1.1 2-2.5 2-1.2 0-2.1-.5-2.6-1.5M12 6.5V8M12 16v1.5\"/>", "ConsentLetter": "<rect x=\"3.5\" y=\"6\" width=\"17\" height=\"12\" rx=\"2\"/><path d=\"M4 7l8 6 8-6\"/>", "NcoLetter": "<rect x=\"3.5\" y=\"6\" width=\"17\" height=\"12\" rx=\"2\"/><path d=\"M4 7l8 6 8-6\"/>", "LetterHead": "<path d=\"M6 3h12v18H6z\"/><path d=\"M9 3v18M11 7h5M11 10h4\"/>", "CadetLeaderApp": "<path d=\"M7 3h7l4 4v14H7z\"/><path d=\"M10 15l2-2 2 2M12 13v5\"/>", "Owner": "<circle cx=\"8\" cy=\"12\" r=\"3.5\"/><path d=\"M11.5 12H20M17 12v3M20 12v2\"/>", "Data": "<path d=\"M5 20V10M10 20V5M15 20v-7M20 20V8\"/>", "Import": "<path d=\"M12 4v11M8 11l4 4 4-4M5 20h14\"/>", "Phase": "<path d=\"M6 21V4M6 4h11l-2 4 2 4H6\"/>", "Setup": "<path d=\"M5 7h14M5 12h14M5 17h14\"/><circle cx=\"9\" cy=\"7\" r=\"1.6\"/><circle cx=\"15\" cy=\"12\" r=\"1.6\"/><circle cx=\"8\" cy=\"17\" r=\"1.6\"/>", "Trash": "<path d=\"M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13\"/>", "Settings": "<circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8\"/>", "Telegram": "<path d=\"M20 5L3.5 11.5l5 1.8L18 7.5l-7.5 7v4.5l3-3 4 3z\"/>", "Lang": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M4 12h16M12 4c2.5 2.5 2.5 13.5 0 16M12 4c-2.5 2.5-2.5 13.5 0 16\"/>", "More": "<circle cx=\"5\" cy=\"12\" r=\"1.4\"/><circle cx=\"12\" cy=\"12\" r=\"1.4\"/><circle cx=\"19\" cy=\"12\" r=\"1.4\"/>"};
   const iconFor = key => navIcons[key] ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + navIcons[key] + '</svg>' : icon;
@@ -1002,7 +994,6 @@
     CadetLeaderApp: ['Cadet Leader Application forms', 'Cadet Leader 申请表'],
     Data: ['Efficient list and full export', 'Efficient 名单和完整汇出'],
     Import: ['Bring in or export Excel', 'Excel 导入 / 导出'],
-    Phase: ['System setup steps', '系统阶段'],
     Setup: ['Exam, award and form options', '考试、奖项、选项设定'],
     Trash: ['Restore deleted records', '找回删除的资料'],
     Owner: ['Who can use the system', '谁可以用系统'],
@@ -1232,10 +1223,6 @@
     const hero = '<section class="todo-hero"><div><div class="todo-kicker">' + me + escape(greeting + ' · ' + langLabel('most important now', '现在最重要')) + '</div><h2>' + escape(first.title) + '</h2><p>' + escape(first.meta) + '</p>' + taskButton(first, ' todo-cta') + '</div><div class="todo-count" aria-label="' + escape(tasks.length + ' to do') + '"><strong>' + tasks.length + '</strong><span>' + escape(langLabel('to do', '件待办')) + '</span></div></section>';
     const list = rest.length ? '<section class="todo-list"><h2>' + escape(langLabel('Then do these', '接着做')) + '</h2><div class="todo-grid">' + rest.map(task => '<div class="todo-item"><span class="todo-icon ' + task.tone + '">' + iconFor(task.icon) + '</span><div class="todo-text"><strong>' + escape(task.title) + '</strong><small>' + escape(task.meta) + '</small></div>' + taskButton(task, ' small') + '</div>').join('') + '</div></section>' : '';
     return '<div id="todo-host">' + hero + homeStats() + list + '</div>';
-  }
-  function phaseView() {
-    const controls = user.owner ? '<div class="phase-owner"><div><strong>Owner control</strong><small>选择目前正在进行的阶段。这个选择不会自动改变，也不会跟着资料备份恢复。</small></div><div class="phase-buttons">' + phases.map((phase, index) => '<button class="button small' + (currentPhase === index + 1 ? ' primary' : '') + '" type="button" data-action="setPhase" data-id="' + (index + 1) + '">Phase ' + (index + 1) + '</button>').join('') + '</div></div>' : '<div class="message warning">目前是 Phase ' + currentPhase + '。只有 Owner 可以更改 Current Phase；Secretary 可以查看所有说明。</div>';
-    return '<p class="page-intro">这页把整个系统分成 6 个容易跟着做的阶段。一次完成一个阶段，不需要一开始就把所有资料填满。</p>' + controls + '<div class="phase-grid">' + phases.map((phase, index) => { const number = index + 1; const status = number < currentPhase ? 'Completed' : number === currentPhase ? 'Current' : 'Upcoming'; return '<section class="phase-card ' + status.toLowerCase() + '"><div class="phase-card-top"><span class="phase-number">Phase ' + number + '</span>' + pill(status) + '</div><h2>' + escape(phase.title) + '</h2><p>' + escape(phase.goal) + '</p><div class="phase-owner-label"><span>负责人</span><strong>' + escape(phase.owner) + '</strong></div><ol>' + phase.steps.map(step => '<li>' + escape(step) + '</li>').join('') + '</ol></section>'; }).join('') + '</div>';
   }
   let memberScope = 'all';
   // Bulk edit (Owner 2026-12-18): pick several members, then set Form or Status once.
@@ -1851,7 +1838,6 @@
     byId('global-search').hidden = view === 'Members' || !(workspaceNav(workspaceMode).some(([key]) => key === 'Members'));
     const views = {
       Overview: overview,
-      Phase: phaseView,
       Members: memberList,
       Activities: activityList,
       Finance: () => (financeDraft ? financeEditor() : financeList()),
@@ -2008,7 +1994,7 @@
     const linkedView = new URLSearchParams(location.search).get('view');
     if (workspaceMode === 'admin' && linkedView && workspaceNav('admin').some(([key]) => key === linkedView) && view !== linkedView) {
       view = linkedView;
-      const group = { Promotion: 'Promotion', Service: 'Promotion', SpecialServiceShield: 'Promotion', Exams: 'Exams', Awards: 'Exams', Finance: 'Exams', LetterHead: 'Exams', Owner: 'Exams', Data: 'Exams', Import: 'Exams', Phase: 'Exams', Setup: 'Exams', Trash: 'Exams', Settings: 'Exams' }[view];
+      const group = { Promotion: 'Promotion', Service: 'Promotion', SpecialServiceShield: 'Promotion', Exams: 'Exams', Awards: 'Exams', Finance: 'Exams', LetterHead: 'Exams', Owner: 'Exams', Data: 'Exams', Import: 'Exams', Setup: 'Exams', Trash: 'Exams', Settings: 'Exams' }[view];
       if (group) navGroups['nav-section-' + group] = true;
     }
     byId('account').textContent = user.email;
@@ -2518,15 +2504,6 @@
       notice('Recycle Bin item permanently deleted.');
       return;
     }
-    if (name === 'setPhase') {
-      const phase = Number(id);
-      if (!confirm('Set Phase ' + phase + ' as the Current Phase?')) return;
-      const result = await call({ action: 'setCurrentPhase', phase });
-      currentPhase = result.currentPhase;
-      render();
-      notice('Current Phase updated to Phase ' + currentPhase + '.');
-      return;
-    }
     if (name === 'previewSetup') {
       setupDefaultsPreview = KPT.setupPreview(state);
       render();
@@ -2874,19 +2851,6 @@
       return;
     }
     if (name === 'retrySync') { applySave(await call({ action: 'retrySync' })); notice(sync.ok ? 'Public directory is up to date.' : 'Public directory update is still pending. It will retry in the background.', !sync.ok); return; }
-    if (name === 'migrationAccess') {
-      if (!user || !user.owner) throw new Error('Only the Owner can export access lists.');
-      const result = await call({ action: 'migrationAccess' });
-      const blob = new Blob([JSON.stringify(result, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'TCCD-Private-Access-Migration.json';
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      notice('权限名单已下载，没有修改任何权限。请私人保存，不要上传 GitHub。');
-      return;
-    }
     if (name === 'backup') { const result = await call({ action: 'backup' }); notice('Private backup created: ' + result.name); return; }
     if (name === 'listBackups') { backups = await call({ action: 'listBackups' }); renderBackups(); if (!backups.length) notice('No backups yet. Use Back up now.'); return; }
     if (name === 'installBackup') { const result = await call({ action: 'installBackup' }); notice(result.message); return; }

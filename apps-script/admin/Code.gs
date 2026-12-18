@@ -849,33 +849,6 @@ function rpcInternal_(request, apiEmail) {
     const documentApproveActions = ['docItemReview'];
     const documentOcActions = ['docItemCheck', 'docItemForward'];
     const documentSubmitActions = ['docItemUpload', 'docItemSubmit'];
-    if (request.action === 'migrationPrepareFirestore') {
-      const actor = identity_(true, true, apiEmail);
-      return withLock_(function () {
-        if (firestoreEnabled_()) throw new Error('Migration preparation requires the old Sheets backend to remain active.');
-        const next = request.state;
-        KPT.validateState(next);
-        if (next.Members.length !== 51 || KPT.tables.some(table => table !== 'Members' && next[table].length)
-          || ['audit', 'trash', 'notificationEvents', 'finAttachments', 'serviceApplications', 'serviceBatches'].some(key => !Array.isArray(next[key]) || next[key].length)) {
-          throw new Error('Only the reviewed 51-member clean migration is allowed.');
-        }
-        const old = loadState_();
-        backup_(old, 'Before preparing Firestore migration');
-        TCCDFirestoreStore.initialize(next);
-        const restored = TCCDFirestoreStore.load();
-        if (JSON.stringify(restored.Members) !== JSON.stringify(next.Members)) throw new Error('Migration comparison failed. Old backend remains active.');
-        return { ok: true, data: { count: restored.Members.length, verified: true, activeBackend: 'sheets' } };
-      });
-    }
-    if (request.action === 'migrationAccess') {
-      const actor = identity_(true, true, apiEmail);
-      const config = actor.config;
-      return { ok: true, data: {
-        schema: 1, kind: 'TCCD_MIGRATION_ACCESS', exportedAt: new Date().toISOString(),
-        owner: config.owner, admins: config.admins, treasurers: config.treasurers,
-        ocs: config.ocs, dutyInCharges: config.dutyInCharges
-      } };
-    }
     if (request.action === 'bootstrap') return withLock_(() => ({ ok: true, data: bootstrap_(identity_(false, true, apiEmail)) }));
     // Lightweight live probe: no Sheet read, no business state, no writes.
     // Returns only a per-identity irreversible changeKey — never global counters or raw config.

@@ -80,14 +80,7 @@ try {
   await page.locator('.home-stats').waitFor();
   assert.match(await page.locator('.home-stats').textContent(), /of 500 on record/);
   await page.screenshot({ path: path.join(results, 'admin-desktop.png'), fullPage: true });
-  await navigate('Phase');
-  await page.getByRole('heading', { name: '学生名单进入系统' }).waitFor();
-  assert.equal(await page.locator('.phase-card').count(), 6);
-  assert.equal(await page.locator('.phase-card.current').count(), 1);
-  page.once('dialog', dialog => dialog.accept());
-  await page.locator('[data-action="setPhase"][data-id="2"]').click();
-  await page.getByText('Current Phase updated to Phase 2.', { exact: true }).waitFor();
-  assert.equal(await page.locator('.phase-card.current h2').textContent(), '补完整学生资料');
+  assert.equal(await page.locator('#navigation [data-nav="Phase"], [data-id="Phase"]').count(), 0, 'Phase page removed');
   await navigate('Members');
   await page.locator('[data-action="add"][data-table="Members"]').click();
   await page.locator('#field-name').fill('Browser Test Student');

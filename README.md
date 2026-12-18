@@ -26,13 +26,15 @@ npm start
 
 - 固定内部学员 ID、可选 SJAM ID、IC/SJAM 查重、历史入队记录、毕业/退出状态。
 - 标准成员选项、可配置考试类型、多类别活动、批量考勤与关联考试。
-- 年度 Duty 合计支持小数与缺失值；年度 Efficient 需至少 60 小时、12 次 DIM、Inspection 参与以及 examination 参与。
+- 按次 Duty Record（含 Previous 旧时数、Excel 导入、个人 PDF、排名）；旧的年度 Annual Duty 合计保留在 Duty Record 的一个 tab。Efficient 用两者较大者；年度 Efficient 需至少 60 小时、12 次 DIM、Inspection 参与以及 examination 参与。
 - System Setup 安装已确认的 Probadge、Promotion、Special Service Shield 与 Service Stripe & Star 目录。系统会根据 Duty/Efficient 数据建议资格，但**必须由管理员确认**每项奖项与日期。
-- 奖项历史；公开字段仅限成员姓名、SJAM ID、状态、奖项名称/日期/类别/等级。
+- 奖项历史；公开字段仅限成员姓名、SJAM ID、状态、奖项名称/日期/类别/等级，以及 Duty 累计总时数（`dutyHours`）。
+- Service Stripe & Star / SSS 申请流程、NCO Promotion、Annual Activity 文件包、财务、Letter Head 与信件工具。
+- V2 界面（2026-12）：手机底部 tab、平板 icon rail、会员卡片与批量修改、Undo、3 步 Excel 导入、每页「?」打开操作手册。
 - 私有 Data Center、Excel 模板与往返导入导出、导入预览与版本冲突检查、导入/恢复前安全备份。
 - Google 身份验证的管理员、Owner 专属授权/恢复、每日私人备份保留、可重试的公开同步。
 
-BF1、BFC4 与按次 Duty 记录暂缓实现。
+BF1、BFC4 与 Telegram 通知暂缓。
 
 ## 托管与存储
 
