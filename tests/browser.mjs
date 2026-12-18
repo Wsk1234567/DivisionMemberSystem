@@ -143,13 +143,15 @@ try {
   await saveRecord();
   await navigate('Import');
   const downloadPromise = page.waitForEvent('download');
+  await page.locator('.import-export summary').click();
   await page.locator('[data-action="export"]').click();
   const download = await downloadPromise;
   const exportedPath = path.join(results, 'roundtrip.xlsx');
   await download.saveAs(exportedPath);
   await page.locator('#excel-file').setInputFiles(exportedPath);
   await page.locator('[data-action="previewImport"]').click();
-  await page.getByText('0 proposed changes · 0 errors', { exact: true }).waitFor();
+  await page.locator('.import-result .import-tally', { hasText: /0\s+(rows ready|行没问题)/ }).waitFor();
+  assert.match(await page.locator('.import-result .import-tally').innerText(), /0\s+(rows with problems|行有问题)/);
   await navigate('Members');
   await page.locator('#filter').fill('Browser Test Student');
   // List masks IC and has no inline Delete; View shows full IC + Delete.

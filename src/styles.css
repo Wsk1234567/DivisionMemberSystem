@@ -600,3 +600,46 @@ dialog{border-radius:24px;border-color:transparent}
   .svc-progress li{font-size:.62rem}
   .svc-focus .svc-step:has(> .toolbar [data-svc-save]),.svc-focus .svc-step:has(> .toolbar [data-svc-status]){position:sticky;bottom:72px;z-index:5;box-shadow:0 -6px 20px #2a141a1a}
 }
+/* "?" manual button, bulk edit, Undo toast, 3-step import (2026-12-18) */
+.help-button{min-width:40px;font-weight:800;font-size:1rem;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+.help-button[hidden]{display:none}
+.chip-select{margin-left:auto;border-style:dashed}
+.chip-select.active{border-style:solid}
+.bulk-bar{position:sticky;top:8px;z-index:20;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:4px 0 14px;padding:12px 14px;background:#fff;border:1px solid #c9d7ee;border-radius:18px;box-shadow:0 8px 24px #18243d1f}
+.bulk-count{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-weight:600}
+.bulk-count strong{font-size:1.25rem;color:var(--accent)}
+.bulk-fields{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.bulk-fields select{min-height:40px;border-radius:12px;padding:0 10px;border:1px solid var(--line);background:#fff}
+.member-card.picking .member-main{cursor:pointer}
+.member-check{width:22px;height:22px;flex-shrink:0;accent-color:var(--accent)}
+.member-card.picked{outline:2px solid var(--accent);outline-offset:-2px}
+.undo-toast{display:flex;align-items:center;gap:12px;justify-content:space-between}
+.undo-toast .button{background:#fff;color:#1f3a2c;border-color:#fff}
+.import-stepper{list-style:none;display:flex;gap:8px;padding:0;margin:8px 0 16px;flex-wrap:wrap}
+.import-stepper li{display:flex;align-items:center;gap:8px;padding:8px 14px 8px 8px;border-radius:999px;background:#fff;color:var(--muted);font-weight:650;font-size:.88rem;border:1px solid var(--line)}
+.import-stepper li span{width:26px;height:26px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:#ece6df;font-weight:800}
+.import-stepper li.now{color:var(--ink);border-color:var(--accent)}
+.import-stepper li.now span{background:var(--accent);color:#fff}
+.import-stepper li.done span{background:#1f9d64;color:#fff}
+.import-flow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.import-step-head{display:flex;gap:12px;align-items:flex-start;margin-bottom:10px}
+.import-step-head h2{margin:2px 0 4px;font-size:1.1rem}
+.import-step-head .hint{margin:0}
+.import-step-no{width:34px;height:34px;border-radius:50%;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;background:#ece6df;color:var(--muted);font-weight:800}
+.import-step-no.on{background:var(--accent);color:#fff}
+.import-tally{display:flex;gap:10px;flex-wrap:wrap;margin:8px 0 14px}
+.import-tally span{padding:8px 14px;border-radius:14px;font-weight:650}
+.import-tally .ok{background:#dff2e7;color:#13603d}
+.import-tally .bad{background:#fde3e3;color:#8a1f1f}
+.import-result.has-problems{border-left:5px solid #c0392b}
+.import-problems-title{color:#8a1f1f}
+.import-flag{display:inline-block;padding:2px 8px;border-radius:8px;background:#fde3e3;color:#8a1f1f;font-weight:700}
+.import-export{margin-top:18px}
+.import-export summary{cursor:pointer;font-weight:700}
+@media(max-width:760px){
+  .import-flow{grid-template-columns:minmax(0,1fr)}
+  .bulk-bar{top:auto;bottom:80px;position:sticky}
+  .bulk-fields{width:100%}
+  .bulk-fields select{flex:1 1 40%}
+  .bulk-fields .button{width:100%}
+}
