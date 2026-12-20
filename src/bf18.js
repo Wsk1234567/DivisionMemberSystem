@@ -15,7 +15,8 @@
   const KAUM_LABEL = { M: 'Melayu', C: 'Cina', I: 'India', L: 'Lain-lain' };
   const RACE_TO_KAUM = { Melayu: 'M', Cina: 'C', India: 'I', Other: 'L' };
   const RANKS = ['Cadet', 'Lance Corporal', 'Corporal', 'Sergeant', 'Cadet Leader'];
-  const RANK_SHORT = { Cadet: 'KDT', 'Lance Corporal': 'L/KPL', Corporal: 'KPL', Sergeant: 'SJN', 'Cadet Leader': 'PK' };
+  // Owner 2026-12-20: full rank names; plain Cadet (and anything else) stays blank.
+  const PANGKAT = ['Lance Corporal', 'Corporal', 'Sergeant', 'Cadet Leader', 'Junior Divisional Officer', 'Divisional Officer'];
   const BULAN = ['JANUARI', 'FEBRUARI', 'MAC', 'APRIL', 'MEI', 'JUN', 'JULAI', 'OGOS', 'SEPTEMBER', 'OKTOBER', 'NOVEMBER', 'DISEMBER'];
   const PAGE1_ROWS = { first: 55, count: 20 };   // list page of "BF18 (Pg1 & Last)": 20 lines x 2 columns
   const PAGE2_ROWS = { first: 9, count: 30 };    // each "BF18 (Pg2)": 30 lines x 2 columns
@@ -82,9 +83,9 @@
       const status = (act.status || {})[member.id];
       return {
         key: member.id, memberId: member.id, name: str(member.name).toUpperCase(), sjamId: str(member.sjamId),
-        pangkat: keep.pangkat != null ? keep.pangkat : (adult ? '' : RANK_SHORT[rank]),
+        pangkat: keep.pangkat != null && (keep.pangkat === '' || PANGKAT.includes(keep.pangkat)) ? keep.pangkat : (PANGKAT.includes(rank) ? rank : ''),
         rankOrder: adult ? 10 : RANKS.indexOf(rank),
-        category: CATEGORIES.includes(keep.category) ? keep.category : (adult ? 'Pegawai' : 'Ahli Kadet'),
+        category: CATEGORIES.includes(keep.category) ? keep.category : (adult ? 'Ahli Dewasa' : 'Ahli Kadet'),
         gender: keep.gender || genderFromIc(member.ic),
         kaum: keep.kaum || RACE_TO_KAUM[member.race] || '',
         status: STATUSES.includes(status) ? status : auto,
@@ -92,7 +93,7 @@
       };
     });
     (act.extra || []).forEach((p, i) => rows.push({
-      key: 'extra-' + i, extra: i, memberId: '', name: str(p.name).toUpperCase(), sjamId: str(p.sjamId), pangkat: str(p.pangkat),
+      key: 'extra-' + i, extra: i, memberId: '', name: str(p.name).toUpperCase(), sjamId: str(p.sjamId), pangkat: PANGKAT.includes(p.pangkat) ? p.pangkat : '',
       rankOrder: 10, category: CATEGORIES.includes(p.category) ? p.category : 'Yang Dipertua', gender: p.gender === 'P' ? 'P' : (p.gender === 'L' ? 'L' : ''),
       kaum: KAUM.includes(p.kaum) ? p.kaum : '', status: STATUSES.includes(p.status) ? p.status : 'H', attended: false
     }));
@@ -134,6 +135,7 @@
     else cell = attrs + ' t="inlineStr"><is><t xml:space="preserve">' + escapeXml(value) + '</t></is></c>';
     return xml.slice(0, match.index) + cell + xml.slice(match.index + match[0].length);
   }
+  let pangkatStyle = '';
   function fillList(xml, rows, first, count) {
     for (let i = 0; i < count * 2; i++) {
       const cols = i < count ? LEFT : RIGHT;
@@ -141,6 +143,7 @@
       const row = rows[i];
       const values = row ? [row.sjamId, row.pangkat, row.name, row.kaum, row.status] : ['', '', '', '', ''];
       cols.forEach((col, c) => { xml = setCell(xml, col + r, values[c]); });
+      if (pangkatStyle) xml = xml.replace(new RegExp('(<c r="' + cols[1] + r + '") s="\\d+"'), '$1 s="' + pangkatStyle + '"');
     }
     return xml;
   }
@@ -164,6 +167,14 @@
     const columns = { 'Yang Dipertua': ['Q', 'U'], Pegawai: ['Y', 'AC'], 'Ahli Dewasa': ['AG', 'AK'], 'Ahli Kadet': ['AO', 'AS'], 'St. John Muda': ['AW', 'BA'], JUMLAH: ['BE', 'BI'] };
     const statusRow = { H: 14, TH: 15, K: 16, JUMLAH: 17 };
 
+    // Extra cell style = the list's centred cell in 7pt + wrap, so long Pangkat names fit the narrow column.
+    let styles = dec(files.get('xl/styles.xml'));
+    const xfs = /<cellXfs count="(\d+)">([\s\S]*?)<\/cellXfs>/.exec(styles);
+    const list = xfs[2].match(/<xf [^>]*?(?:\/>|>[\s\S]*?<\/xf>)/g);
+    pangkatStyle = String(list.length);
+    const shrink = list[160].replace('fontId="3"', 'fontId="12"').replace('<alignment horizontal="center" vertical="center"/>', '<alignment horizontal="center" vertical="center" wrapText="1"/>');
+    styles = styles.replace(xfs[0], '<cellXfs count="' + (list.length + 1) + '">' + xfs[2] + shrink + '</cellXfs>');
+    files.set('xl/styles.xml', enc(styles));
     let page1 = dec(files.get('xl/worksheets/sheet1.xml'));
     page1 = setCell(page1, 'B7', 'PERBARISAN : ' + report.perbarisan);
     page1 = setCell(page1, 'B8', 'Kawasan/Bahagian/Kor*: ' + report.kawasan);
@@ -278,7 +289,7 @@
         '<div class="bf18-name">' + (row.extra != null
           ? '<input type="text" data-x="name" value="' + escape(row.name) + '" placeholder="NAMA" aria-label="Nama"><input type="text" data-x="sjamId" value="' + escape(row.sjamId) + '" placeholder="No. Kad SJAM" aria-label="No. Kad SJAM">'
           : '<strong>' + escape(row.name) + '</strong><small class="muted">' + (row.sjamId ? 'SJAM ' + escape(row.sjamId) : 'No SJAM ID') + (row.attended ? ' · came to Inspection' : '') + '</small>') + '</div>' +
-        '<label class="bf18-f bf18-pangkat"><span>Pangkat</span><input type="text" data-f="pangkat" value="' + escape(row.pangkat) + '" maxlength="12"></label>' +
+        '<label class="bf18-f bf18-pangkat"><span>Pangkat</span><select data-f="pangkat">' + options(PANGKAT, row.pangkat, null, '—') + '</select></label>' +
         '<label class="bf18-f bf18-cat"><span>Keahlian</span><select data-f="category">' + options(CATEGORIES, row.category) + '</select></label>' +
         '<label class="bf18-f bf18-gender"><span>L/P</span><select data-f="gender">' + options(['L', 'P'], row.gender, null, '—') + '</select></label>' +
         '<label class="bf18-f bf18-kaum-f"><span>Kaum</span><select data-f="kaum">' + options(KAUM, row.kaum, KAUM_LABEL, '—') + '</select></label>' +
@@ -349,7 +360,7 @@
       if (!line) return;
       const row = rowByKey(line.dataset.row);
       if (!row) return;
-      if (el.dataset.f) { setField(row, el.dataset.f, el.dataset.f === 'pangkat' ? el.value.trim().toUpperCase() : el.value); save(); draw(); }
+      if (el.dataset.f) { setField(row, el.dataset.f, el.value); save(); draw(); }
       else if (el.dataset.x) { actStore().extra[row.extra][el.dataset.x] = el.value; save(); draw(); }
     });
     host.addEventListener('input', event => {
@@ -392,6 +403,6 @@
     draw();
   }
 
-  root.KPTBf18 = { DIVISION, CATEGORIES, RANK_SHORT, RACE_TO_KAUM, malayDate, genderFromIc, inspections, buildRows, tally, createWorkbook, fileName, render };
+  root.KPTBf18 = { DIVISION, CATEGORIES, PANGKAT, RACE_TO_KAUM, malayDate, genderFromIc, inspections, buildRows, tally, createWorkbook, fileName, render };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.KPTBf18;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

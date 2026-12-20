@@ -30,9 +30,11 @@ test('BF18 roster: Inspection attendance gives H/TH, adults are Pegawai, ranks a
   const rows = BF.buildRows(state, state.Activities[0], { activities: { INSP: { status: { M3: 'K' } } } });
   assert.equal(rows.length, 6, 'graduated member without attendance is left out');
   assert.equal(rows[0].memberId, 'M0');
-  assert.equal(rows[0].category, 'Pegawai');
+  assert.equal(rows[0].category, 'Ahli Dewasa');
+  assert.equal(rows[0].pangkat, '');
   assert.equal(rows[1].memberId, 'M2');
-  assert.equal(rows[1].pangkat, 'SJN');
+  assert.equal(rows[1].pangkat, 'Sergeant');
+  assert.equal(rows.find(r => r.memberId === 'M1').pangkat, '');
   assert.equal(rows.find(r => r.memberId === 'M1').status, 'TH');
   assert.equal(rows.find(r => r.memberId === 'M3').status, 'K');
   assert.equal(rows.find(r => r.memberId === 'M4').kaum, 'M');
