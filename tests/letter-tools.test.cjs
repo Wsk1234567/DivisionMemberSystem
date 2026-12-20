@@ -91,7 +91,7 @@ test('NCO letter rejects the wrong base PDF and missing data', async () => {
 
 test('letter tools are Owner-only in the admin sidebar', () => {
   const admin = fs.readFileSync(path.join(__dirname, '..', 'src', 'admin.js'), 'utf8');
-  assert.match(admin, /user && user\.owner && mode === 'owner'\) return base\.concat\(\[letterHeadTool\], ownerTools\)/);
+  assert.match(admin, /user && user\.owner && mode === 'owner'\) return base\.concat\(\[letterHeadTool, bf18Tool\], ownerTools\)/);
   assert.match(admin, /function letterToolView\(kind\) \{\n\s+if \(!user \|\| !user\.owner\) return/);
 });
 

@@ -24,8 +24,8 @@ test('built admin page embeds literal scripts without unresolved placeholders', 
   const html = read('build/apps-script/admin/Admin.html');
   assert.equal(/__(STYLE|LIBRARY|DOMAIN|WORKBOOK|FINANCETPL|FINANCEWB|FINANCEPDF|TRANSPORT|ADMIN|CONFIG)__/.test(html), false);
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(match => match[1]);
-  // 15 legacy inline scripts + duty-pdf + duty-record-ui + letter-pdf + letterhead + letter-tools-ui + brand + annual-finance-doc + annual-finance-ui
-  assert.equal(scripts.length, 23);
+  // 15 legacy inline scripts + duty-pdf + duty-record-ui + letter-pdf + letterhead + letter-tools-ui + brand + annual-finance-doc + annual-finance-ui + bf18
+  assert.equal(scripts.length, 24);
   for (const script of scripts) assert.doesNotThrow(() => new vm.Script(script));
   assert.match(scripts[0], /KPT_CONFIG/);
   assert.equal(scripts[1], read('vendor/xlsx.full.min.js').replace(/<\/script/gi, '<\\/script'));

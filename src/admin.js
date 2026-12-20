@@ -17,6 +17,7 @@
   const ocNav = [['Documents', 'Documents']];
   const ownerTools = [['ConsentLetter', 'Parent Consent Letter'], ['NcoLetter', 'NCO Letter'], ['CadetLeaderApp', 'Cadet Leader Application']];
   const letterHeadTool = ['LetterHead', 'Letter Head'];
+  const bf18Tool = ['Bf18', 'BF18 Inspection'];
   const navLabel = key => t('nav.' + key);
   const MAIN_NAV = ['Members', 'Activities', 'DutyRecord', 'Documents'];
   const TAB_PREFS = ['Overview', 'Portal', 'Members', 'Activities', 'DutyRecord', 'Documents', 'Service', 'Promotion', 'AnnualFinance', 'Finance', 'Owner', 'Settings'];
@@ -50,8 +51,8 @@
     const base = nav[mode] || nav.admin;
     // Letter Head is an Admin tool (Owner too). Parent Consent / NCO Letter / Cadet Leader
     // Application are Owner-only and appear only in the Owner workspace (Owner request 2026-12-15).
-    if (user && user.owner && mode === 'owner') return base.concat([letterHeadTool], ownerTools);
-    if (user && (user.admin || user.owner) && (mode === 'admin' || !nav[mode])) return base.concat([letterHeadTool]);
+    if (user && user.owner && mode === 'owner') return base.concat([letterHeadTool, bf18Tool], ownerTools);
+    if (user && (user.admin || user.owner) && (mode === 'admin' || !nav[mode])) return base.concat([letterHeadTool, bf18Tool]);
     return base;
   };
   const isOcOnly = () => !!(user && user.oc && !user.admin && !user.owner && !user.treasurer);
@@ -106,7 +107,7 @@
     return map;
   };
   const icon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h4"/></svg>';
-  const navIcons = {"Overview": "<path d=\"M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z\"/>", "Portal": "<path d=\"M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z\"/>", "Members": "<circle cx=\"12\" cy=\"8\" r=\"3.5\"/><path d=\"M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5\"/>", "Activities": "<rect x=\"4\" y=\"4\" width=\"16\" height=\"16\" rx=\"3\"/><path d=\"M8 12l2.5 2.5L16 9\"/>", "Exams": "<path d=\"M7 3h7l4 4v14H7z\"/><path d=\"M14 3v4h4M10 13h5M10 17h5\"/>", "Duty": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M12 8v4l3 2\"/>", "DutyRecord": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M12 8v4l3 2\"/><path d=\"M4 4l2 2\"/>", "Documents": "<rect x=\"4\" y=\"5\" width=\"16\" height=\"15\" rx=\"2\"/><path d=\"M4 10h16M9 3v4M15 3v4\"/>", "Promotion": "<path d=\"M6 14l6-5 6 5M6 19l6-5 6 5\"/>", "Service": "<path d=\"M12 4l2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z\"/>", "SpecialServiceShield": "<path d=\"M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z\"/>", "Awards": "<circle cx=\"12\" cy=\"9\" r=\"5\"/><path d=\"M9 13.5L7.5 21l4.5-2.5 4.5 2.5-1.5-7.5\"/>", "AnnualFinance": "<rect x=\"4\" y=\"4\" width=\"16\" height=\"16\" rx=\"2\"/><path d=\"M8 9h8M8 13h8M8 17h5\"/>", "Finance": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M14.5 9.5c-.5-1-1.4-1.5-2.5-1.5-1.5 0-2.5.8-2.5 2 0 2.8 5 1.4 5 4 0 1.2-1.1 2-2.5 2-1.2 0-2.1-.5-2.6-1.5M12 6.5V8M12 16v1.5\"/>", "ConsentLetter": "<rect x=\"3.5\" y=\"6\" width=\"17\" height=\"12\" rx=\"2\"/><path d=\"M4 7l8 6 8-6\"/>", "NcoLetter": "<rect x=\"3.5\" y=\"6\" width=\"17\" height=\"12\" rx=\"2\"/><path d=\"M4 7l8 6 8-6\"/>", "LetterHead": "<path d=\"M6 3h12v18H6z\"/><path d=\"M9 3v18M11 7h5M11 10h4\"/>", "CadetLeaderApp": "<path d=\"M7 3h7l4 4v14H7z\"/><path d=\"M10 15l2-2 2 2M12 13v5\"/>", "Owner": "<circle cx=\"8\" cy=\"12\" r=\"3.5\"/><path d=\"M11.5 12H20M17 12v3M20 12v2\"/>", "Data": "<path d=\"M5 20V10M10 20V5M15 20v-7M20 20V8\"/>", "Import": "<path d=\"M12 4v11M8 11l4 4 4-4M5 20h14\"/>", "Phase": "<path d=\"M6 21V4M6 4h11l-2 4 2 4H6\"/>", "Setup": "<path d=\"M5 7h14M5 12h14M5 17h14\"/><circle cx=\"9\" cy=\"7\" r=\"1.6\"/><circle cx=\"15\" cy=\"12\" r=\"1.6\"/><circle cx=\"8\" cy=\"17\" r=\"1.6\"/>", "Trash": "<path d=\"M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13\"/>", "Settings": "<circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8\"/>", "Telegram": "<path d=\"M20 5L3.5 11.5l5 1.8L18 7.5l-7.5 7v4.5l3-3 4 3z\"/>", "Lang": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M4 12h16M12 4c2.5 2.5 2.5 13.5 0 16M12 4c-2.5 2.5-2.5 13.5 0 16\"/>", "More": "<circle cx=\"5\" cy=\"12\" r=\"1.4\"/><circle cx=\"12\" cy=\"12\" r=\"1.4\"/><circle cx=\"19\" cy=\"12\" r=\"1.4\"/>"};
+  const navIcons = {"Overview": "<path d=\"M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z\"/>", "Portal": "<path d=\"M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z\"/>", "Members": "<circle cx=\"12\" cy=\"8\" r=\"3.5\"/><path d=\"M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5\"/>", "Activities": "<rect x=\"4\" y=\"4\" width=\"16\" height=\"16\" rx=\"3\"/><path d=\"M8 12l2.5 2.5L16 9\"/>", "Exams": "<path d=\"M7 3h7l4 4v14H7z\"/><path d=\"M14 3v4h4M10 13h5M10 17h5\"/>", "Duty": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M12 8v4l3 2\"/>", "DutyRecord": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M12 8v4l3 2\"/><path d=\"M4 4l2 2\"/>", "Documents": "<rect x=\"4\" y=\"5\" width=\"16\" height=\"15\" rx=\"2\"/><path d=\"M4 10h16M9 3v4M15 3v4\"/>", "Promotion": "<path d=\"M6 14l6-5 6 5M6 19l6-5 6 5\"/>", "Service": "<path d=\"M12 4l2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z\"/>", "SpecialServiceShield": "<path d=\"M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z\"/>", "Awards": "<circle cx=\"12\" cy=\"9\" r=\"5\"/><path d=\"M9 13.5L7.5 21l4.5-2.5 4.5 2.5-1.5-7.5\"/>", "AnnualFinance": "<rect x=\"4\" y=\"4\" width=\"16\" height=\"16\" rx=\"2\"/><path d=\"M8 9h8M8 13h8M8 17h5\"/>", "Finance": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M14.5 9.5c-.5-1-1.4-1.5-2.5-1.5-1.5 0-2.5.8-2.5 2 0 2.8 5 1.4 5 4 0 1.2-1.1 2-2.5 2-1.2 0-2.1-.5-2.6-1.5M12 6.5V8M12 16v1.5\"/>", "ConsentLetter": "<rect x=\"3.5\" y=\"6\" width=\"17\" height=\"12\" rx=\"2\"/><path d=\"M4 7l8 6 8-6\"/>", "NcoLetter": "<rect x=\"3.5\" y=\"6\" width=\"17\" height=\"12\" rx=\"2\"/><path d=\"M4 7l8 6 8-6\"/>", "LetterHead": "<path d=\"M6 3h12v18H6z\"/><path d=\"M9 3v18M11 7h5M11 10h4\"/>", "Bf18": "<rect x=\"5\" y=\"4\" width=\"14\" height=\"17\" rx=\"2\"/><path d=\"M9 4V3h6v1M8.5 11l2 2 4-4M8.5 17h7\"/>", "CadetLeaderApp": "<path d=\"M7 3h7l4 4v14H7z\"/><path d=\"M10 15l2-2 2 2M12 13v5\"/>", "Owner": "<circle cx=\"8\" cy=\"12\" r=\"3.5\"/><path d=\"M11.5 12H20M17 12v3M20 12v2\"/>", "Data": "<path d=\"M5 20V10M10 20V5M15 20v-7M20 20V8\"/>", "Import": "<path d=\"M12 4v11M8 11l4 4 4-4M5 20h14\"/>", "Phase": "<path d=\"M6 21V4M6 4h11l-2 4 2 4H6\"/>", "Setup": "<path d=\"M5 7h14M5 12h14M5 17h14\"/><circle cx=\"9\" cy=\"7\" r=\"1.6\"/><circle cx=\"15\" cy=\"12\" r=\"1.6\"/><circle cx=\"8\" cy=\"17\" r=\"1.6\"/>", "Trash": "<path d=\"M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13\"/>", "Settings": "<circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8\"/>", "Telegram": "<path d=\"M20 5L3.5 11.5l5 1.8L18 7.5l-7.5 7v4.5l3-3 4 3z\"/>", "Lang": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M4 12h16M12 4c2.5 2.5 2.5 13.5 0 16M12 4c-2.5 2.5-2.5 13.5 0 16\"/>", "More": "<circle cx=\"5\" cy=\"12\" r=\"1.4\"/><circle cx=\"12\" cy=\"12\" r=\"1.4\"/><circle cx=\"19\" cy=\"12\" r=\"1.4\"/>"};
   const iconFor = key => navIcons[key] ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + navIcons[key] + '</svg>' : icon;
   const memberOptions = () => state.Members.map(row => [row.id, row.name + ' · ' + (row.sjamId || row.id)]);
   const standardOptions = (values, current) => ['', ...values, ...(current && !values.includes(current) ? [[current, current + ' (Legacy)']] : [])];
@@ -558,6 +559,16 @@
       });
     }, 0);
     return '<p class="page-intro">' + escape(langLabel('Update the committee names on the Letter Head, then download it as Word or PDF. Submit it once a year.', '更新 Letter Head 上的 committee 名字，再下载 Word 或 PDF。每年 Submit 一次。')) + '</p><div id="letter-tool-host"></div>';
+  }
+  // BF18 Inspection report: Admin tool (Owner too), Owner 2026-12-20. Runs in the browser only.
+  function bf18View() {
+    if (!user || !(user.admin || user.owner)) return '<div class="card"><p>Owner or Admin only.</p></div>';
+    setTimeout(() => {
+      const el = byId('bf18-host');
+      if (!el || !window.KPTBf18) return;
+      window.KPTBf18.render(el, { owner: !!user.owner, admin: !!user.admin, state });
+    }, 0);
+    return '<p class="page-intro">' + escape(langLabel('Fill the SJAM BF18 form for the yearly Inspection. Pick the Inspection activity, check the name list, then download the Excel.', '填 SJAM 每年检阅的 BF18 表格。选 Inspection 活动，检查名单，再下载 Excel。')) + '</p><div id="bf18-host"></div>';
   }
   // Home page reminder, every year from 1 January until that year's Letter Head is submitted.
   function letterHeadReminder() {
@@ -1012,6 +1023,7 @@
     Finance: ['Activity income and expenses', '活动收支'],
     AnnualFinance: ['Yearly income and expense account', '每年的收支账'],
     LetterHead: ['Yearly letter head', '每年的信头'],
+    Bf18: ['Inspection report (BF18)', '检阅报告 BF18'],
     ConsentLetter: ['Parent consent letters', '家长同意书'],
     NcoLetter: ['NCO letters', 'NCO 信'],
     CadetLeaderApp: ['Cadet Leader Application forms', 'Cadet Leader 申请表'],
@@ -1814,7 +1826,8 @@
     TreasurerHome: ['07_Activity_Finance_OT_OC_Treasurer.pdf', 9], TreasurerFinance: ['07_Activity_Finance_OT_OC_Treasurer.pdf', 12],
     OtFinance: ['07_Activity_Finance_OT_OC_Treasurer.pdf', 3],
     // Annual Finance manual (Owner 2026-12-20): Treasurer's yearly account.
-    AnnualFinance: ['09_Treasurer_Annual_Finance.pdf', 3]
+    AnnualFinance: ['09_Treasurer_Annual_Finance.pdf', 3],
+    Bf18: ['10_Admin_BF18_Inspection.pdf', 2]
   };
   function updateHelpLink(key) {
     const link = byId('help-link');
@@ -1896,6 +1909,7 @@
       NcoLetter: () => letterToolView('renderNco'),
       CadetLeaderApp: () => letterToolView('renderPromotionApp'),
       LetterHead: letterHeadView,
+      Bf18: bf18View,
       Settings: settingsView,
       Portal: portalView,
       More: moreToolsView
@@ -2032,7 +2046,7 @@
     const linkedView = new URLSearchParams(location.search).get('view');
     if (workspaceMode === 'admin' && linkedView && workspaceNav('admin').some(([key]) => key === linkedView) && view !== linkedView) {
       view = linkedView;
-      const group = { Promotion: 'Promotion', Service: 'Promotion', SpecialServiceShield: 'Promotion', Exams: 'Exams', Awards: 'Exams', Finance: 'Exams', LetterHead: 'Exams', Owner: 'Exams', Data: 'Exams', Import: 'Exams', Setup: 'Exams', Trash: 'Exams', Settings: 'Exams' }[view];
+      const group = { Promotion: 'Promotion', Service: 'Promotion', SpecialServiceShield: 'Promotion', Exams: 'Exams', Awards: 'Exams', Finance: 'Exams', LetterHead: 'Exams', Bf18: 'Exams', Owner: 'Exams', Data: 'Exams', Import: 'Exams', Setup: 'Exams', Trash: 'Exams', Settings: 'Exams' }[view];
       if (group) navGroups['nav-section-' + group] = true;
     }
     byId('account').textContent = user.email;
