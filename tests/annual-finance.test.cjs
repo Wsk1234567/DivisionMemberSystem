@@ -95,3 +95,16 @@ test('only Treasurer and Owner see the annual account', () => {
   assert.equal(JSON.stringify(KPT.projectPublic(state)).includes('annualFinance'), false);
   KPT.validateState(KPT.upgradeState(state));
 });
+
+test('works on live data saved before Annual Finance existed (no lists yet)', () => {
+  const state = fixture();
+  delete state.annualFinance;
+  delete state.divisionAssets;
+  const first = KPT.annualFinApply(state, { action: 'annualFinSave', entry: { kind: 'Income', description: 'Fees', amount: 10000, date: '2026-12-03' } }, ctx());
+  assert.equal(first.annualFinance.length, 1);
+  assert.deepEqual(first.divisionAssets, []);
+  const other = fixture();
+  delete other.annualFinance;
+  delete other.divisionAssets;
+  assert.deepEqual(KPT.annualFinApply(other, { action: 'assetSave', asset: { item: 'Tent', quantity: 1 } }, ctx()).annualFinance, []);
+});
