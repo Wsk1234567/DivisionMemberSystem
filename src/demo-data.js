@@ -47,6 +47,25 @@
       { id: 'FIN-RFL-2', version: 1, reimbursementId: 'FIN-RFM-1', lineNo: 2, date: endYear + '-08-21', invoiceNo: '665407', particular: 'Lunch', total: 525 },
       { id: 'FIN-RFL-3', version: 1, reimbursementId: 'FIN-RFM-1', lineNo: 3, date: endYear + '-08-21', invoiceNo: '06108', particular: 'Karipap', total: 100 }
     );
+    // Annual Finance preview: one approved and one submitted activity account, a line the
+    // Treasurer added herself and two division assets (all fictional).
+    state.FinBooks.push(
+      { id: 'FIN-DEMO-2', version: 4, activityName: 'Orientation Day ' + endYear, status: 'Approved', reviewedBy: 'preview-treasurer@example.test', reviewedAt: endYear + '-03-20T02:00:00.000Z' },
+      { id: 'FIN-DEMO-3', version: 3, activityName: 'Sales Day ' + endYear, status: 'Submitted', forwardedBy: 'preview-oc@example.test', forwardedAt: endYear + '-11-02T02:00:00.000Z' }
+    );
+    state.FinIncomes.push(
+      { id: 'FIN-INC-3', version: 1, bookId: 'FIN-DEMO-2', date: endYear + '-03-14', description: 'Participant fee', amount: 450 },
+      { id: 'FIN-INC-4', version: 1, bookId: 'FIN-DEMO-3', date: endYear + '-10-30', description: 'Food stall sales', amount: 897 }
+    );
+    state.FinExpenses.push(
+      { id: 'FIN-EXP-3', version: 1, bookId: 'FIN-DEMO-2', date: endYear + '-03-14', item: 'Food', description: 'Lunch', quantity: '40', unitCost: '7', amount: 280 },
+      { id: 'FIN-EXP-4', version: 1, bookId: 'FIN-DEMO-3', date: endYear + '-10-29', item: 'Ingredients', description: '', quantity: '', unitCost: '', amount: 418.97 }
+    );
+    state.annualFinance = [{ id: 'AFL-DEMO-1', version: 1, year: endYear, kind: 'Income', description: 'Membership fees', amount: 2664, date: endYear + '-02-15', bookId: '', createdBy: 'preview-treasurer@example.test', createdAt: endYear + '-02-15T02:00:00.000Z', updatedBy: 'preview-treasurer@example.test', updatedAt: endYear + '-02-15T02:00:00.000Z' }];
+    state.divisionAssets = [
+      { id: 'AST-DEMO-1', version: 1, item: 'Canvas stretcher', quantity: 2, yearAcquired: endYear - 2, createdBy: 'preview-treasurer@example.test', createdAt: endYear + '-01-05T02:00:00.000Z' },
+      { id: 'AST-DEMO-2', version: 1, item: 'Camping tent (4-person)', quantity: 3, yearAcquired: endYear - 1, createdBy: 'preview-treasurer@example.test', createdAt: endYear + '-01-05T02:00:00.000Z' }
+    ];
     return state;
   }
   root.KPTDemo = { fixture };

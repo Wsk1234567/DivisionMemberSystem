@@ -596,3 +596,22 @@ test('Annual Activity and Finance record actions run on the Worker with the Apps
   assert.ok(task.state && task.sync.ok);
   assert.ok(other);
 });
+
+test('Annual Finance writes run on the fast service for Treasurer and Owner only', async () => {
+  const f = await fixture();
+  f.as('treasurer@example.test');
+  const saved = await f.execute({ action: 'annualFinSave', entry: { kind: 'Income', description: 'Fictional fees', amount: 25, year: 2026 } });
+  assert.equal(saved.annualFinance.length, 1);
+  assert.equal(saved.row.createdBy, 'treasurer@example.test');
+  const asset = await f.execute({ action: 'assetSave', asset: { item: 'Fictional tent', quantity: 2, yearAcquired: 2025 } });
+  assert.equal(asset.divisionAssets.length, 1);
+  const boot = await f.execute({ action: 'bootstrap' });
+  assert.equal(boot.state.annualFinance.length, 1);
+  assert.equal(boot.state.divisionAssets[0].item, 'Fictional tent');
+  f.as('secretary@example.test');
+  await assert.rejects(f.execute({ action: 'annualFinRemove', id: saved.row.id }), /Treasurer access/);
+  assert.equal((await f.execute({ action: 'bootstrap' })).state.annualFinance, undefined);
+  f.as('sttjjj1234@gmail.com');
+  const removed = await f.execute({ action: 'annualFinRemove', id: saved.row.id, version: 1 });
+  assert.equal(removed.annualFinance.length, 0);
+});

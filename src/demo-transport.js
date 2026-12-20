@@ -441,6 +441,13 @@
         }
         return { state: copy(state), sync: { ok: true, revision: state.revision } };
       }
+      if (['annualFinSave', 'annualFinRemove', 'assetSave', 'assetRemove'].includes(request.action)) {
+        if (!actor.treasurer && !actor.owner) throw new Error('Access denied. Treasurer access is required.');
+        const next = copy(state);
+        const result = KPT.annualFinApply(next, request, context(actor));
+        state = next;
+        return copy(result);
+      }
       if (request.action === 'letterheadSave') {
         if (!actor.admin && !actor.owner) throw new Error('Access denied. Administrator access is required.');
         const next = copy(state);
