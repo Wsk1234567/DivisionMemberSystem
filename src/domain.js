@@ -63,7 +63,7 @@
   const yearOf = value => Number(str(value).slice(0, 4));
   const tables = Object.keys(fields);
   function empty() {
-    const state = { schema: 1, revision: 0, sequence: 0, updatedAt: '', publishedRevision: -1, audit: [], trash: [], notificationEvents: [], finAttachments: [], serviceApplications: [], serviceBatches: [], promoApplications: [], letterheads: [] };
+    const state = { schema: 1, revision: 0, sequence: 0, updatedAt: '', publishedRevision: -1, audit: [], trash: [], notificationEvents: [], finAttachments: [], serviceApplications: [], serviceBatches: [], promoApplications: [], letterheads: [], annualFinance: [], divisionAssets: [] };
     tables.forEach(table => { state[table] = []; });
     ['EFA', 'BFA', 'Home Nursing', 'AFA'].forEach((name, index) => state.Catalog.push({ id: 'CAT-' + (index + 1), version: 1, code: '', sortOrder: index + 1, kind: 'Exam', category: '', name, level: '', eligibilityMetric: '', eligibilityThreshold: null, archived: false }));
     return state;
@@ -77,6 +77,8 @@
     state.serviceBatches = Array.isArray(state.serviceBatches) ? state.serviceBatches : [];
     state.promoApplications = Array.isArray(state.promoApplications) ? state.promoApplications : [];
     state.letterheads = Array.isArray(state.letterheads) ? state.letterheads : [];
+    state.annualFinance = Array.isArray(state.annualFinance) ? state.annualFinance : [];
+    state.divisionAssets = Array.isArray(state.divisionAssets) ? state.divisionAssets : [];
     state.serviceApplications = state.serviceApplications.map(row => Object.assign({ awardType: 'ServiceStripeStar', declaredTier: null, confirmedTier: null, confirmedDutyHours: null, dutyConfirmed: false }, row));
     state.serviceBatches = state.serviceBatches.map(row => Object.assign({ awardType: 'ServiceStripeStar', includeCoverLetter: true, coverLetter: {} }, row));
     tables.forEach(table => { if (!Array.isArray(state[table])) state[table] = []; });
@@ -131,6 +133,16 @@
     if (state.finAttachments != null && !Array.isArray(state.finAttachments)) fail('finAttachments must be an array.');
     if (state.promoApplications != null && !Array.isArray(state.promoApplications)) fail('promoApplications must be an array.');
     if (state.letterheads != null && !Array.isArray(state.letterheads)) fail('letterheads must be an array.');
+    if (state.annualFinance != null && !Array.isArray(state.annualFinance)) fail('annualFinance must be an array.');
+    if (state.divisionAssets != null && !Array.isArray(state.divisionAssets)) fail('divisionAssets must be an array.');
+    (state.annualFinance || []).forEach(row => {
+      if (!row || typeof row !== 'object' || !str(row.id)) fail('Annual finance line requires an id.');
+      if (!['Income', 'Expense'].includes(row.kind)) fail('Annual finance line must be Income or Expense.');
+      if (!Number.isFinite(row.amount) || row.amount <= 0) fail('Annual finance amount must be above 0.');
+    });
+    (state.divisionAssets || []).forEach(row => {
+      if (!row || typeof row !== 'object' || !str(row.id)) fail('Division asset requires an id.');
+    });
     if (Array.isArray(state.finAttachments)) {
       state.finAttachments.forEach(row => {
         if (!row || typeof row !== 'object') fail('Invalid finance attachment record.');
@@ -1141,6 +1153,11 @@
       view.DutyRecords = rows('DutyRecords', () => true);
       // Letter Head (committee names + contacts) is an Admin tool.
       view.letterheads = copy(state.letterheads || []);
+    }
+    // Annual Finance (Treasurer's yearly Income & Expense account + division assets).
+    if (actor.treasurer) {
+      view.annualFinance = copy(state.annualFinance || []);
+      view.divisionAssets = copy(state.divisionAssets || []);
     }
     view.DocItems = rows('DocItems', row => docPackages.has(row.packageId));
     const types = new Set(packages.filter(pkg => docPackages.has(pkg.id)).map(pkg => pkg.activityType));
@@ -2474,7 +2491,146 @@
     const row = (state.letterheads || []).find(item => item && item.year === year);
     return !(row && row.submitted);
   }
-  const api = { fields, tables, categories, statuses, results, forms, races, recommendedCatalog, docActivityTypes, docItemStatuses, docPackageStatuses, defaultDocItems, empty, upgradeState, normalize, validateState, mutate, summary, setupPreview, applyRecommendedSetup, awardEligibility, memberLifetimeDutyHours, projectPublic, projectForActor, publicSearch, importRows, recycleBundle, recycleDelete, allMembersBundle, recycleDeleteAllMembers, restoreTrash, purgeTrash, copy, finish, norm, icKey, saveFinanceBook, money, appendHubEvents, hubNotificationFeed, hubKinds, uploadFinanceAttachment, removeFinanceAttachment, dutyWorkspaceProjection, dutyReportBundle, dutyImportRows, DUTY_IMPORT_BATCH_ROWS, dutyRecordSave, dutyRecordRemove, dutyPreviousSave, dutyPreviousRemove, dutyProofSave, SERVICE_STATUSES, SERVICE_TRANSITIONS, SERVICE_AWARD_TYPES, SSS_TIERS, CURRENT_SSS_TIERS, highestSssTier, serviceSubmit, serviceListProjection, serviceSave, serviceSaveBatch, serviceTransition, serviceUploadMeta, serviceRemoveAttachment, serviceAward, serviceRequiredSignedKinds, serviceSummary, servicePreserveReferenceCounters, serviceGenerateReference, serviceAttachGenerated, promoAppClean, promoAppSave, promoAppRemove, letterheadContent, letterheadSave, letterheadInSync, latestLetterhead, letterheadDue };
+
+  // ---------- Annual Finance (Treasurer, Owner 2026-12-20) ----------
+  // The year's Income & Expense account = every Approved activity finance book of that
+  // year (added automatically) + lines the Treasurer adds herself (free text; may be
+  // tagged to an activity, then it joins that activity's line) + the division asset list.
+  const ANNUAL_KINDS = ['Income', 'Expense'];
+  const cents = value => Math.round((Number(value) || 0) * 100);
+  function finBookYear(state, book) {
+    const pkg = book.packageId ? (state.DocPackages || []).find(row => row.id === book.packageId) : null;
+    const fromPkg = pkg ? Number(pkg.year) : NaN;
+    if (Number.isInteger(fromPkg) && fromPkg > 0) return fromPkg;
+    const dates = [...(state.FinIncomes || []), ...(state.FinExpenses || [])].filter(row => row.bookId === book.id && dateValid(str(row.date))).map(row => row.date).sort();
+    if (dates.length) return yearOf(dates[0]);
+    const stamp = yearOf(book.reviewedAt || book.forwardedAt || book.submittedAt);
+    return Number.isInteger(stamp) && stamp > 0 ? stamp : NaN;
+  }
+  function finBookTotals(state, bookId) {
+    const sum = rows => rows.filter(row => row.bookId === bookId).reduce((total, row) => total + cents(row.amount), 0) / 100;
+    return { income: sum(state.FinIncomes || []), expense: sum(state.FinExpenses || []) };
+  }
+  function annualFinanceStatement(state, year) {
+    year = Number(year);
+    const books = (state.FinBooks || []).filter(book => !book.archived);
+    const approved = books.filter(book => book.status === 'Approved' && finBookYear(state, book) === year).map(book => Object.assign({ bookId: book.id, activityName: str(book.activityName) || 'Activity', reviewedAt: book.reviewedAt || '' }, finBookTotals(state, book.id)));
+    const waiting = books.filter(book => book.status === 'Submitted').map(book => Object.assign({ bookId: book.id, activityName: str(book.activityName) || 'Activity', year: finBookYear(state, book) }, finBookTotals(state, book.id)));
+    const entries = (state.annualFinance || []).filter(row => Number(row.year) === year).slice().sort((a, b) => str(a.date || a.createdAt).localeCompare(str(b.date || b.createdAt)));
+    const bookName = id => { const book = (state.FinBooks || []).find(row => row.id === id); return book ? (str(book.activityName) || 'Activity') : ''; };
+    const lines = { Income: [], Expense: [] };
+    const byBook = { Income: new Map(), Expense: new Map() };
+    approved.forEach(book => ANNUAL_KINDS.forEach(kind => {
+      const amount = kind === 'Income' ? book.income : book.expense;
+      if (!(amount > 0)) return;
+      const line = { label: book.activityName, amount: cents(amount), bookId: book.bookId, fromBook: true, entryIds: [] };
+      lines[kind].push(line); byBook[kind].set(book.bookId, line);
+    }));
+    entries.forEach(entry => {
+      const kind = entry.kind;
+      if (!lines[kind]) return;
+      if (entry.bookId && byBook[kind].has(entry.bookId)) {
+        const line = byBook[kind].get(entry.bookId);
+        line.amount += cents(entry.amount); line.entryIds.push(entry.id);
+        return;
+      }
+      const label = entry.bookId && bookName(entry.bookId) ? bookName(entry.bookId) : str(entry.description);
+      const line = { label, amount: cents(entry.amount), bookId: entry.bookId || '', fromBook: false, entryIds: [entry.id] };
+      lines[kind].push(line);
+      if (entry.bookId) byBook[kind].set(entry.bookId, line);
+    });
+    const finishLines = list => list.map(line => Object.assign({}, line, { amount: line.amount / 100 }));
+    const total = list => list.reduce((sum, line) => sum + line.amount, 0);
+    const income = total(lines.Income), expense = total(lines.Expense);
+    const assets = (state.divisionAssets || []).filter(row => !row.yearAcquired || Number(row.yearAcquired) <= year).slice().sort((a, b) => (Number(a.yearAcquired) || 0) - (Number(b.yearAcquired) || 0) || str(a.item).localeCompare(str(b.item)));
+    return {
+      year, approved, waiting, entries: copy(entries), assets: copy(assets),
+      incomeLines: finishLines(lines.Income), expenseLines: finishLines(lines.Expense),
+      totalIncome: income / 100, totalExpense: expense / 100, surplus: (income - expense) / 100
+    };
+  }
+  function annualFinSave(state, request, context) {
+    const input = request && request.entry;
+    if (!input || typeof input !== 'object') fail('Annual finance line is required.');
+    const kind = str(input.kind);
+    if (!ANNUAL_KINDS.includes(kind)) fail('Choose money in (Income) or money out (Expense).');
+    const description = str(input.description).replace(/\s+/g, ' ').slice(0, 160);
+    if (!description) fail('Write what this money is for.');
+    const amount = money(input.amount);
+    if (amount === null || !Number.isFinite(amount) || amount <= 0) fail('Amount must be more than RM 0.');
+    const date = str(input.date);
+    if (date && !dateValid(date)) fail('Date must be a real date (YYYY-MM-DD).');
+    const year = date ? yearOf(date) : Number(input.year);
+    if (!Number.isInteger(year) || year < 2000 || year > 2100) fail('Year must be between 2000 and 2100.');
+    const bookId = str(input.bookId);
+    if (bookId && !(state.FinBooks || []).some(row => row.id === bookId)) fail('That activity finance book no longer exists.');
+    state.annualFinance = Array.isArray(state.annualFinance) ? state.annualFinance : [];
+    const content = { year, kind, description, amount, date, bookId };
+    let row = input.id ? state.annualFinance.find(item => item.id === str(input.id)) : null;
+    if (input.id && !row) fail('This line was removed. Reload first.');
+    if (row) {
+      if (Number(input.version) !== row.version) fail('Conflict: this line changed. Reload first.');
+      Object.assign(row, content, { version: row.version + 1, updatedBy: str(context.actor), updatedAt: context.now });
+    } else {
+      row = Object.assign({ id: 'AFL-' + context.uuid(), version: 1 }, content, { createdBy: str(context.actor), createdAt: context.now, updatedBy: str(context.actor), updatedAt: context.now });
+      state.annualFinance.push(row);
+    }
+    finish(state, context.actor, 'Save annual ' + kind.toLowerCase() + ' ' + year + ': ' + description, context.now);
+    return row;
+  }
+  function annualFinRemove(state, request, context) {
+    const id = str(request && request.id);
+    const list = Array.isArray(state.annualFinance) ? state.annualFinance : [];
+    const row = list.find(item => item.id === id);
+    if (!row) fail('This line was already removed.');
+    if (request.version != null && Number(request.version) !== row.version) fail('Conflict: this line changed. Reload first.');
+    state.annualFinance = list.filter(item => item.id !== id);
+    finish(state, context.actor, 'Remove annual ' + row.kind.toLowerCase() + ' ' + row.year + ': ' + row.description, context.now);
+    return row;
+  }
+  function assetSave(state, request, context) {
+    const input = request && request.asset;
+    if (!input || typeof input !== 'object') fail('Asset is required.');
+    const item = str(input.item).replace(/\s+/g, ' ').slice(0, 160);
+    if (!item) fail('Write the item name.');
+    const quantity = Number(str(input.quantity) || 1);
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 100000) fail('Quantity must be a whole number from 1.');
+    const yearText = str(input.yearAcquired);
+    const yearAcquired = yearText ? Number(yearText) : null;
+    if (yearAcquired !== null && (!Number.isInteger(yearAcquired) || yearAcquired < 1950 || yearAcquired > 2100)) fail('Year acquired must be between 1950 and 2100.');
+    state.divisionAssets = Array.isArray(state.divisionAssets) ? state.divisionAssets : [];
+    const content = { item, quantity, yearAcquired };
+    let row = input.id ? state.divisionAssets.find(asset => asset.id === str(input.id)) : null;
+    if (input.id && !row) fail('This asset was removed. Reload first.');
+    if (row) {
+      if (Number(input.version) !== row.version) fail('Conflict: this asset changed. Reload first.');
+      Object.assign(row, content, { version: row.version + 1, updatedBy: str(context.actor), updatedAt: context.now });
+    } else {
+      row = Object.assign({ id: 'AST-' + context.uuid(), version: 1 }, content, { createdBy: str(context.actor), createdAt: context.now, updatedBy: str(context.actor), updatedAt: context.now });
+      state.divisionAssets.push(row);
+    }
+    finish(state, context.actor, 'Save division asset: ' + item, context.now);
+    return row;
+  }
+  function assetRemove(state, request, context) {
+    const id = str(request && request.id);
+    const list = Array.isArray(state.divisionAssets) ? state.divisionAssets : [];
+    const row = list.find(item => item.id === id);
+    if (!row) fail('This asset was already removed.');
+    if (request.version != null && Number(request.version) !== row.version) fail('Conflict: this asset changed. Reload first.');
+    state.divisionAssets = list.filter(item => item.id !== id);
+    finish(state, context.actor, 'Remove division asset: ' + row.item, context.now);
+    return row;
+  }
+  // One entry point for the four Annual Finance writes (Worker, Apps Script and preview).
+  const ANNUAL_FIN_ACTIONS = ['annualFinSave', 'annualFinRemove', 'assetSave', 'assetRemove'];
+  function annualFinApply(state, request, context) {
+    const handlers = { annualFinSave, annualFinRemove, assetSave, assetRemove };
+    if (!handlers[request.action]) fail('Unknown Annual Finance action.');
+    const row = handlers[request.action](state, request, context);
+    return { row: copy(row), annualFinance: copy(state.annualFinance), divisionAssets: copy(state.divisionAssets), revision: state.revision };
+  }
+  const api = { fields, tables, categories, statuses, results, forms, races, recommendedCatalog, docActivityTypes, docItemStatuses, docPackageStatuses, defaultDocItems, empty, upgradeState, normalize, validateState, mutate, summary, setupPreview, applyRecommendedSetup, awardEligibility, memberLifetimeDutyHours, projectPublic, projectForActor, publicSearch, importRows, recycleBundle, recycleDelete, allMembersBundle, recycleDeleteAllMembers, restoreTrash, purgeTrash, copy, finish, norm, icKey, saveFinanceBook, money, appendHubEvents, hubNotificationFeed, hubKinds, uploadFinanceAttachment, removeFinanceAttachment, dutyWorkspaceProjection, dutyReportBundle, dutyImportRows, DUTY_IMPORT_BATCH_ROWS, dutyRecordSave, dutyRecordRemove, dutyPreviousSave, dutyPreviousRemove, dutyProofSave, SERVICE_STATUSES, SERVICE_TRANSITIONS, SERVICE_AWARD_TYPES, SSS_TIERS, CURRENT_SSS_TIERS, highestSssTier, serviceSubmit, serviceListProjection, serviceSave, serviceSaveBatch, serviceTransition, serviceUploadMeta, serviceRemoveAttachment, serviceAward, serviceRequiredSignedKinds, serviceSummary, servicePreserveReferenceCounters, serviceGenerateReference, serviceAttachGenerated, promoAppClean, promoAppSave, promoAppRemove, letterheadContent, letterheadSave, letterheadInSync, latestLetterhead, letterheadDue, annualFinanceStatement, finBookYear, annualFinSave, annualFinRemove, assetSave, assetRemove, annualFinApply, ANNUAL_FIN_ACTIONS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.KPT = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
