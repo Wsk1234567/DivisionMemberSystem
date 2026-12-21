@@ -920,7 +920,7 @@ function rpcInternal_(request, apiEmail) {
       if (documentActions.includes(request.action) || documentApproveActions.includes(request.action)) requireDocuments_(actor);
       if (documentApproveActions.includes(request.action)) requireDocumentApprover_(actor);
       const state = loadState_();
-      const context = context_(actor.email);
+      const context = Object.assign(context_(actor.email), { isOwner: !!actor.owner });
       if (['getTelegramStatus', 'createTelegramBinding', 'confirmTelegramBinding', 'cancelTelegramBinding', 'setTelegramEnabled', 'unlinkTelegram'].includes(request.action)) {
         return { ok: true, data: TCCDTelegram.rpc(request, state, actor) };
       }

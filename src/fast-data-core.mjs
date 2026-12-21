@@ -232,7 +232,7 @@ export function createFastDataCore({ domain, store, verify, hash, now, uuid }) {
       return { state: domain.projectForActor(next, actor), changeKey: await changeKey(next.revision), sync: { ok: true, revision: next.revision } };
     }
     if (!actor.admin) throw new Error('Access denied. Administrator access is required.');
-    const context = { actor: email, now: now(), uuid };
+    const context = { actor: email, now: now(), uuid, isOwner: !!actor.owner };
     const next = domain.mutate(state, request, context);
     domain.appendHubEvents(state, next, request, email, { owner: config.owner, admins: config.admins, treasurers: config.treasurers }, context);
     await store.save(baseline, next, domain.projectPublic(next), access);

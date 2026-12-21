@@ -18,6 +18,7 @@
   const ownerTools = [['ConsentLetter', 'Parent Consent Letter'], ['NcoLetter', 'NCO Letter'], ['CadetLeaderApp', 'Cadet Leader Application']];
   const letterHeadTool = ['LetterHead', 'Letter Head'];
   const bf18Tool = ['Bf18', 'BF18 Inspection'];
+  const bf1Tool = ['Bf1', 'BF1 Annual Return'];
   const navLabel = key => t('nav.' + key);
   const MAIN_NAV = ['Members', 'Activities', 'DutyRecord', 'Documents'];
   const TAB_PREFS = ['Overview', 'Portal', 'Members', 'Activities', 'DutyRecord', 'Documents', 'Service', 'Promotion', 'AnnualFinance', 'Finance', 'Owner', 'Settings'];
@@ -51,8 +52,8 @@
     const base = nav[mode] || nav.admin;
     // Letter Head is an Admin tool (Owner too). Parent Consent / NCO Letter / Cadet Leader
     // Application are Owner-only and appear only in the Owner workspace (Owner request 2026-12-15).
-    if (user && user.owner && mode === 'owner') return base.concat([letterHeadTool, bf18Tool], ownerTools);
-    if (user && (user.admin || user.owner) && (mode === 'admin' || !nav[mode])) return base.concat([letterHeadTool, bf18Tool]);
+    if (user && user.owner && mode === 'owner') return base.concat([letterHeadTool, bf18Tool, bf1Tool], ownerTools);
+    if (user && (user.admin || user.owner) && (mode === 'admin' || !nav[mode])) return base.concat([letterHeadTool, bf18Tool, bf1Tool]);
     return base;
   };
   const isOcOnly = () => !!(user && user.oc && !user.admin && !user.owner && !user.treasurer);
@@ -107,7 +108,7 @@
     return map;
   };
   const icon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h4"/></svg>';
-  const navIcons = {"Overview": "<path d=\"M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z\"/>", "Portal": "<path d=\"M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z\"/>", "Members": "<circle cx=\"12\" cy=\"8\" r=\"3.5\"/><path d=\"M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5\"/>", "Activities": "<rect x=\"4\" y=\"4\" width=\"16\" height=\"16\" rx=\"3\"/><path d=\"M8 12l2.5 2.5L16 9\"/>", "Exams": "<path d=\"M7 3h7l4 4v14H7z\"/><path d=\"M14 3v4h4M10 13h5M10 17h5\"/>", "Duty": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M12 8v4l3 2\"/>", "DutyRecord": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M12 8v4l3 2\"/><path d=\"M4 4l2 2\"/>", "Documents": "<rect x=\"4\" y=\"5\" width=\"16\" height=\"15\" rx=\"2\"/><path d=\"M4 10h16M9 3v4M15 3v4\"/>", "Promotion": "<path d=\"M6 14l6-5 6 5M6 19l6-5 6 5\"/>", "Service": "<path d=\"M12 4l2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z\"/>", "SpecialServiceShield": "<path d=\"M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z\"/>", "Awards": "<circle cx=\"12\" cy=\"9\" r=\"5\"/><path d=\"M9 13.5L7.5 21l4.5-2.5 4.5 2.5-1.5-7.5\"/>", "AnnualFinance": "<rect x=\"4\" y=\"4\" width=\"16\" height=\"16\" rx=\"2\"/><path d=\"M8 9h8M8 13h8M8 17h5\"/>", "Finance": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M14.5 9.5c-.5-1-1.4-1.5-2.5-1.5-1.5 0-2.5.8-2.5 2 0 2.8 5 1.4 5 4 0 1.2-1.1 2-2.5 2-1.2 0-2.1-.5-2.6-1.5M12 6.5V8M12 16v1.5\"/>", "ConsentLetter": "<rect x=\"3.5\" y=\"6\" width=\"17\" height=\"12\" rx=\"2\"/><path d=\"M4 7l8 6 8-6\"/>", "NcoLetter": "<rect x=\"3.5\" y=\"6\" width=\"17\" height=\"12\" rx=\"2\"/><path d=\"M4 7l8 6 8-6\"/>", "LetterHead": "<path d=\"M6 3h12v18H6z\"/><path d=\"M9 3v18M11 7h5M11 10h4\"/>", "Bf18": "<rect x=\"5\" y=\"4\" width=\"14\" height=\"17\" rx=\"2\"/><path d=\"M9 4V3h6v1M8.5 11l2 2 4-4M8.5 17h7\"/>", "CadetLeaderApp": "<path d=\"M7 3h7l4 4v14H7z\"/><path d=\"M10 15l2-2 2 2M12 13v5\"/>", "Owner": "<circle cx=\"8\" cy=\"12\" r=\"3.5\"/><path d=\"M11.5 12H20M17 12v3M20 12v2\"/>", "Data": "<path d=\"M5 20V10M10 20V5M15 20v-7M20 20V8\"/>", "Import": "<path d=\"M12 4v11M8 11l4 4 4-4M5 20h14\"/>", "Phase": "<path d=\"M6 21V4M6 4h11l-2 4 2 4H6\"/>", "Setup": "<path d=\"M5 7h14M5 12h14M5 17h14\"/><circle cx=\"9\" cy=\"7\" r=\"1.6\"/><circle cx=\"15\" cy=\"12\" r=\"1.6\"/><circle cx=\"8\" cy=\"17\" r=\"1.6\"/>", "Trash": "<path d=\"M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13\"/>", "Settings": "<circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8\"/>", "Telegram": "<path d=\"M20 5L3.5 11.5l5 1.8L18 7.5l-7.5 7v4.5l3-3 4 3z\"/>", "Lang": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M4 12h16M12 4c2.5 2.5 2.5 13.5 0 16M12 4c-2.5 2.5-2.5 13.5 0 16\"/>", "More": "<circle cx=\"5\" cy=\"12\" r=\"1.4\"/><circle cx=\"12\" cy=\"12\" r=\"1.4\"/><circle cx=\"19\" cy=\"12\" r=\"1.4\"/>"};
+  const navIcons = {"Overview": "<path d=\"M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z\"/>", "Portal": "<path d=\"M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z\"/>", "Members": "<circle cx=\"12\" cy=\"8\" r=\"3.5\"/><path d=\"M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5\"/>", "Activities": "<rect x=\"4\" y=\"4\" width=\"16\" height=\"16\" rx=\"3\"/><path d=\"M8 12l2.5 2.5L16 9\"/>", "Exams": "<path d=\"M7 3h7l4 4v14H7z\"/><path d=\"M14 3v4h4M10 13h5M10 17h5\"/>", "Duty": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M12 8v4l3 2\"/>", "DutyRecord": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M12 8v4l3 2\"/><path d=\"M4 4l2 2\"/>", "Documents": "<rect x=\"4\" y=\"5\" width=\"16\" height=\"15\" rx=\"2\"/><path d=\"M4 10h16M9 3v4M15 3v4\"/>", "Promotion": "<path d=\"M6 14l6-5 6 5M6 19l6-5 6 5\"/>", "Service": "<path d=\"M12 4l2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z\"/>", "SpecialServiceShield": "<path d=\"M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z\"/>", "Awards": "<circle cx=\"12\" cy=\"9\" r=\"5\"/><path d=\"M9 13.5L7.5 21l4.5-2.5 4.5 2.5-1.5-7.5\"/>", "AnnualFinance": "<rect x=\"4\" y=\"4\" width=\"16\" height=\"16\" rx=\"2\"/><path d=\"M8 9h8M8 13h8M8 17h5\"/>", "Finance": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M14.5 9.5c-.5-1-1.4-1.5-2.5-1.5-1.5 0-2.5.8-2.5 2 0 2.8 5 1.4 5 4 0 1.2-1.1 2-2.5 2-1.2 0-2.1-.5-2.6-1.5M12 6.5V8M12 16v1.5\"/>", "ConsentLetter": "<rect x=\"3.5\" y=\"6\" width=\"17\" height=\"12\" rx=\"2\"/><path d=\"M4 7l8 6 8-6\"/>", "NcoLetter": "<rect x=\"3.5\" y=\"6\" width=\"17\" height=\"12\" rx=\"2\"/><path d=\"M4 7l8 6 8-6\"/>", "LetterHead": "<path d=\"M6 3h12v18H6z\"/><path d=\"M9 3v18M11 7h5M11 10h4\"/>", "Bf18": "<rect x=\"5\" y=\"4\" width=\"14\" height=\"17\" rx=\"2\"/><path d=\"M9 4V3h6v1M8.5 11l2 2 4-4M8.5 17h7\"/>", "Bf1": "<rect x=\"5\" y=\"4\" width=\"14\" height=\"17\" rx=\"2\"/><path d=\"M9 4V3h6v1M8.5 11l2 2 4-4M8.5 17h7\"/>", "CadetLeaderApp": "<path d=\"M7 3h7l4 4v14H7z\"/><path d=\"M10 15l2-2 2 2M12 13v5\"/>", "Owner": "<circle cx=\"8\" cy=\"12\" r=\"3.5\"/><path d=\"M11.5 12H20M17 12v3M20 12v2\"/>", "Data": "<path d=\"M5 20V10M10 20V5M15 20v-7M20 20V8\"/>", "Import": "<path d=\"M12 4v11M8 11l4 4 4-4M5 20h14\"/>", "Phase": "<path d=\"M6 21V4M6 4h11l-2 4 2 4H6\"/>", "Setup": "<path d=\"M5 7h14M5 12h14M5 17h14\"/><circle cx=\"9\" cy=\"7\" r=\"1.6\"/><circle cx=\"15\" cy=\"12\" r=\"1.6\"/><circle cx=\"8\" cy=\"17\" r=\"1.6\"/>", "Trash": "<path d=\"M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13\"/>", "Settings": "<circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8\"/>", "Telegram": "<path d=\"M20 5L3.5 11.5l5 1.8L18 7.5l-7.5 7v4.5l3-3 4 3z\"/>", "Lang": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M4 12h16M12 4c2.5 2.5 2.5 13.5 0 16M12 4c-2.5 2.5-2.5 13.5 0 16\"/>", "More": "<circle cx=\"5\" cy=\"12\" r=\"1.4\"/><circle cx=\"12\" cy=\"12\" r=\"1.4\"/><circle cx=\"19\" cy=\"12\" r=\"1.4\"/>"};
   const iconFor = key => navIcons[key] ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + navIcons[key] + '</svg>' : icon;
   const memberOptions = () => state.Members.map(row => [row.id, row.name + ' · ' + (row.sjamId || row.id)]);
   const standardOptions = (values, current) => ['', ...values, ...(current && !values.includes(current) ? [[current, current + ' (Legacy)']] : [])];
@@ -570,6 +571,16 @@
     }, 0);
     return '<p class="page-intro">' + escape(langLabel('Fill the SJAM BF18 form for the yearly Inspection. Pick the Inspection activity, check the name list, then download the Excel.', '填 SJAM 每年检阅的 BF18 表格。选 Inspection 活动，检查名单，再下载 Excel。')) + '</p><div id="bf18-host"></div>';
   }
+  // BF1 Penyata Tahunan: Admin tool (Owner too), Owner 2026-12-21. Runs in the browser only.
+  function bf1View() {
+    if (!user || !(user.admin || user.owner)) return '<div class="card"><p>Owner or Admin only.</p></div>';
+    setTimeout(() => {
+      const el = byId('bf1-host');
+      if (!el || !window.KPTBf1) return;
+      window.KPTBf1.render(el, { owner: !!user.owner, admin: !!user.admin, state, lang: langLabel });
+    }, 0);
+    return '<p class="page-intro">' + escape(langLabel('SJAM yearly return (Penyata Tahunan).', 'SJAM 每年的 Penyata Tahunan。')) + '</p><div id="bf1-host"></div>';
+  }
   // Home page reminder, every year from 1 January until that year's Letter Head is submitted.
   function letterHeadReminder() {
     if (!user || !(user.admin || user.owner) || !workspaceNav(workspaceMode).some(([key]) => key === 'LetterHead')) return '';
@@ -1024,6 +1035,7 @@
     AnnualFinance: ['Yearly income and expense account', '每年的收支账'],
     LetterHead: ['Yearly letter head', '每年的信头'],
     Bf18: ['Inspection report (BF18)', '检阅报告 BF18'],
+    Bf1: ['Yearly return (BF1)', '年度报告 BF1'],
     ConsentLetter: ['Parent consent letters', '家长同意书'],
     NcoLetter: ['NCO letters', 'NCO 信'],
     CadetLeaderApp: ['Cadet Leader Application forms', 'Cadet Leader 申请表'],
@@ -1220,7 +1232,7 @@
     const length = 2 * Math.PI * r;
     const done = Math.round(length * Math.min(1, efficient / total) * 100) / 100;
     const ring = '<svg class="eff-ring" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="' + r + '" fill="none" stroke="#ece6df" stroke-width="12"/><circle cx="60" cy="60" r="' + r + '" fill="none" stroke="#1f9d64" stroke-width="12" stroke-linecap="round" stroke-dasharray="' + done + ' ' + length.toFixed(2) + '" transform="rotate(-90 60 60)"/></svg>';
-    const effCard = '<section class="card stat-card eff-card"><div class="eff-ring-wrap">' + ring + '<div class="eff-ring-text"><strong>' + efficient + '</strong><span>Efficient</span></div></div><div class="eff-card-text"><small>' + year() + ' Efficient</small><strong>' + escape(langLabel(efficient + ' of ' + members.length, members.length + ' 人里 ' + efficient + ' 人')) + '</strong><div class="pill-row">' + (pending ? '<span class="pill Pending">' + escape(langLabel(pending + ' pending', pending + ' 人资料不齐')) + '</span>' : '') + '<span class="pill">' + escape(langLabel(count('Not efficient') + ' not yet', count('Not efficient') + ' 人未达到')) + '</span></div>' + button(langLabel('See list', '看名单'), 'navigate', 'Data') + '<details class="rule-details"><summary>' + escape(langLabel('Rules', '条件')) + '</summary><ul class="rule-list"><li><span>Duty service</span><strong>≥ 60 hours</strong></li><li><span>DIM participation</span><strong>≥ 12 activities</strong></li><li><span>Inspection</span><strong>Participated</strong></li><li><span>Examination</span><strong>Participated</strong></li></ul><p class="inline-help">Pass or Fail both count as participation. Absent does not. Pending results count only when participation is confirmed.</p></details></div></section>';
+    const effCard = '<section class="card stat-card eff-card"><div class="eff-ring-wrap">' + ring + '<div class="eff-ring-text"><strong>' + efficient + '</strong><span>Efficient</span></div></div><div class="eff-card-text"><small>' + year() + ' Efficient</small><strong>' + escape(langLabel(efficient + ' of ' + members.length, members.length + ' 人里 ' + efficient + ' 人')) + '</strong><div class="pill-row">' + (pending ? '<span class="pill Pending">' + escape(langLabel(pending + ' pending', pending + ' 人资料不齐')) + '</span>' : '') + '<span class="pill">' + escape(langLabel(count('Not efficient') + ' not yet', count('Not efficient') + ' 人未达到')) + '</span></div>' + button(langLabel('See list', '看名单'), 'navigate', 'Data') + '<details class="rule-details"><summary>' + escape(langLabel('Rules', '条件')) + '</summary><ul class="rule-list"><li><span>Duty service</span><strong>≥ 60 hours</strong></li><li><span>DIM participation</span><strong>≥ 12 activities</strong></li><li><span>Inspection</span><strong>Participated</strong></li><li><span>Examination (BFA / EFA only)</span><strong>Passed</strong></li></ul><p class="inline-help">Only a passed BFA or EFA exam counts (New, Renew, Recert); Fail does not, and AFA and Home Nursing do not count. Absent does not. A Pending result keeps the year Pending until it is set to Pass or Fail.</p></details></div></section>';
     const active = members.filter(row => row.annualStatus === 'Active').length;
     const todayText = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' });
     const lastDim = (state.Activities || []).filter(row => !row.archived && row.date <= todayText && (row.tags || []).includes('DIM')).sort((first, second) => second.date.localeCompare(first.date))[0];
@@ -1414,7 +1426,7 @@
   }
   function dataList() {
     const rows = summaryRows().filter(match);
-    return '<p class="page-intro">Private annual summary. Historical Tingkatan and status use the saved annual enrolment when available.</p>' + listHead('Data Center · ' + year(), null) + '<div class="toolbar" style="margin-bottom:18px">' + button('Edit annual enrolment', 'add', '', 'Enrolments') + button('Export with summary', 'exportSummary') + '</div>' + table(['Student', 'SJAM ID', 'IC · private', 'Tingkatan', 'Status', 'Duty', 'DIM', 'Inspection', 'Exam attended', 'Efficiency', 'Annual profile'], paginate(rows).map(row => { const annual = state.Enrolments.find(item => item.memberId === row.id && item.year === year()); return [escape(row.name), escape(row.sjamId || '—'), escape(maskIc(row.ic)), escape(row.form || '—'), pill(row.status), row.hours === null ? 'Pending' : escape(row.hours), row.dim, row.inspection ? 'Yes' : 'Not recorded', row.exam ? 'Yes' : 'Not recorded', pill(row.efficient), '<div class="row-tools">' + (annual ? button('Edit', 'edit', annual.id, 'Enrolments') + deleteButton('Enrolments', annual.id) : button('Record', 'enrolment', row.id)) + '</div>']; })) + pager(rows.length);
+    return '<p class="page-intro">Private annual summary. Historical Tingkatan and status use the saved annual enrolment when available.</p>' + listHead('Data Center · ' + year(), null) + '<div class="toolbar" style="margin-bottom:18px">' + button('Edit annual enrolment', 'add', '', 'Enrolments') + button('Export with summary', 'exportSummary') + '</div>' + table(['Student', 'SJAM ID', 'IC · private', 'Tingkatan', 'Status', 'Duty', 'DIM', 'Inspection', 'BFA/EFA passed', 'Efficiency', 'Annual profile'], paginate(rows).map(row => { const annual = state.Enrolments.find(item => item.memberId === row.id && item.year === year()); return [escape(row.name), escape(row.sjamId || '—'), escape(maskIc(row.ic)), escape(row.form || '—'), pill(row.status), row.hours === null ? 'Pending' : escape(row.hours), row.dim, row.inspection ? 'Yes' : 'Not recorded', row.exam ? 'Yes' : 'Not recorded', pill(row.efficient), '<div class="row-tools">' + (annual ? button('Edit', 'edit', annual.id, 'Enrolments') + deleteButton('Enrolments', annual.id) : button('Record', 'enrolment', row.id)) + '</div>']; })) + pager(rows.length);
   }
   function setupView() {
     const preview = KPT.setupPreview(state);
@@ -1432,7 +1444,7 @@
       return '<section class="setup-card"><div class="phase-card-top"><h2>' + escape(title) + '</h2>' + pill(ready ? 'Ready' : 'Needs Setup') + '</div><ul class="setup-list">' + items + '</ul></section>';
     }).join('');
     const memberOptions = '<section class="setup-card"><div class="phase-card-top"><h2>Member Options</h2>' + pill('Ready') + '</div><p><strong>Tingkatan</strong></p><p class="muted">' + escape(KPT.forms.join(' · ')) + '</p><p><strong>Race</strong></p><p class="muted">' + escape(KPT.races.join(' · ')) + '</p></section>';
-    const rules = '<section class="setup-card"><div class="phase-card-top"><h2>Efficiency Rules</h2>' + pill('Ready') + '</div><ul class="rule-list"><li><span>Duty</span><strong>≥ 60 hours</strong></li><li><span>DIM</span><strong>≥ 12</strong></li><li><span>Inspection</span><strong>Participated</strong></li><li><span>Exam</span><strong>Participated</strong></li></ul></section>';
+    const rules = '<section class="setup-card"><div class="phase-card-top"><h2>Efficiency Rules</h2>' + pill('Ready') + '</div><ul class="rule-list"><li><span>Duty</span><strong>≥ 60 hours</strong></li><li><span>DIM</span><strong>≥ 12</strong></li><li><span>Inspection</span><strong>Participated</strong></li><li><span>Exam (BFA / EFA only)</span><strong>Passed</strong></li></ul></section>';
     const setupActions = '<section class="card"><div class="section-heading" style="margin-top:0"><div><div class="eyebrow">Recommended configuration</div><h2>' + (preview.ready ? 'System setup is ready' : preview.missing.length + ' options still need setup') + '</h2></div><div class="toolbar">' + button('Preview recommended setup', 'previewSetup') + (setupDefaultsPreview && !setupDefaultsPreview.ready ? button('Apply missing defaults', 'applySetup') : '') + '</div></div><p class="muted">Applying defaults adds missing options and archives the old plain EFA/BFA choices. Historical records remain available. A private backup is created first.</p>' + (setupDefaultsPreview ? '<div class="message warning">Preview: add or connect ' + setupDefaultsPreview.missing.length + ' options; archive ' + setupDefaultsPreview.legacyExams.length + ' legacy exam options. No data has changed yet.</div>' : '') + '</section>';
     const rows = state.Catalog.filter(match).sort((first, second) => first.sortOrder - second.sortOrder || first.name.localeCompare(second.name));
     const advanced = '<section class="card"><div class="eyebrow">Advanced catalogue</div><p class="muted">Owner and Secretary can add custom choices or archive choices that are no longer used. Recommended internal codes and eligibility rules are protected.</p>' + listHead('Filter catalogue', 'Catalog', 'Add custom option') + table(['Type', 'Category', 'Name', 'Level', 'Status', 'Actions'], paginate(rows).map(row => [escape(row.kind), escape(row.category || '—'), escape(row.name), escape(row.level || '—'), row.archived ? 'Archived' : 'Available', '<div class="row-tools">' + button('Edit', 'edit', row.id, 'Catalog') + button(row.archived ? 'Unarchive' : 'Archive', 'archive', row.id, 'Catalog') + deleteButton('Catalog', row.id) + '</div>'])) + pager(rows.length) + '</section>';
@@ -1827,7 +1839,8 @@
     OtFinance: ['07_Activity_Finance_OT_OC_Treasurer.pdf', 3],
     // Annual Finance manual (Owner 2026-12-20): Treasurer's yearly account.
     AnnualFinance: ['09_Treasurer_Annual_Finance.pdf', 3],
-    Bf18: ['10_Admin_BF18_Inspection.pdf', 2]
+    Bf18: ['10_Admin_BF18_Inspection.pdf', 2],
+    Bf1: ['11_Admin_BF1_Annual_Return.pdf', 3]
   };
   function updateHelpLink(key) {
     const link = byId('help-link');
@@ -1910,6 +1923,7 @@
       CadetLeaderApp: () => letterToolView('renderPromotionApp'),
       LetterHead: letterHeadView,
       Bf18: bf18View,
+      Bf1: bf1View,
       Settings: settingsView,
       Portal: portalView,
       More: moreToolsView
@@ -2046,7 +2060,7 @@
     const linkedView = new URLSearchParams(location.search).get('view');
     if (workspaceMode === 'admin' && linkedView && workspaceNav('admin').some(([key]) => key === linkedView) && view !== linkedView) {
       view = linkedView;
-      const group = { Promotion: 'Promotion', Service: 'Promotion', SpecialServiceShield: 'Promotion', Exams: 'Exams', Awards: 'Exams', Finance: 'Exams', LetterHead: 'Exams', Bf18: 'Exams', Owner: 'Exams', Data: 'Exams', Import: 'Exams', Setup: 'Exams', Trash: 'Exams', Settings: 'Exams' }[view];
+      const group = { Promotion: 'Promotion', Service: 'Promotion', SpecialServiceShield: 'Promotion', Exams: 'Exams', Awards: 'Exams', Finance: 'Exams', LetterHead: 'Exams', Bf18: 'Exams', Bf1: 'Exams', Owner: 'Exams', Data: 'Exams', Import: 'Exams', Setup: 'Exams', Trash: 'Exams', Settings: 'Exams' }[view];
       if (group) navGroups['nav-section-' + group] = true;
     }
     byId('account').textContent = user.email;
@@ -2140,12 +2154,24 @@
     const suggestion = can.length ? '<div class="profile-suggest"><span aria-hidden="true">☆</span><div><strong>' + escape(langLabel('Can apply for ', '可以申请 ') + (can[0].level || can[0].name)) + (can.length > 1 ? ' <small>+' + (can.length - 1) + '</small>' : '') + '</strong><small>' + escape(langLabel('Recommendation only. You still decide.', '系统只是建议，由你决定。')) + '</small></div></div>' : '';
     return '<div class="profile-head"><span class="avatar big ' + avatarTone(member.id) + '" aria-hidden="true">' + escape(initials(member.name)) + '</span><div><strong>' + escape(member.name) + '</strong><small>' + escape('SJAM ' + (member.sjamId || '—') + ' · ' + (member.form || '—')) + '</small></div>' + memberBadge(member) + '</div><div class="profile-stats">' + tile(summary.hours === null ? '—' : summary.hours + 'h', yearNow + ' Duty') + tile(summary.dim + ' / ' + dimTotal, 'DIM') + tile(lifetime + 'h', langLabel('Lifetime Duty', '总 Duty')) + '</div>' + suggestion;
   }
+  // Owner 2026-12-21: the Owner can set a member's Efficient result for a year by hand, with a reason
+  // (special cases, e.g. 50 Duty hours). Saved on that year's annual enrolment; the rule result stays visible.
+  function effOverrideHtml(member, summary) {
+    const ruleLine = summary.override ? '<p class="hint">By the rules: <strong>' + escape(summary.ruleEfficient) + '</strong>. Reason: ' + escape(summary.overrideReason) + '</p>' : '';
+    if (!user || !user.owner) return ruleLine;
+    const choice = summary.override || '';
+    const opt = (value, label) => '<option value="' + value + '"' + (choice === value ? ' selected' : '') + '>' + escape(label) + '</option>';
+    return ruleLine + '<details class="eff-override"' + (summary.override ? ' open' : '') + '><summary>' + escape(langLabel('Change Efficient by hand (Owner)', '手动改 Efficient（Owner）')) + '</summary>' +
+      '<div class="form-grid"><label class="field"><span>' + escape(langLabel(year() + ' result', year() + ' 结果')) + '</span><select id="eff-override-choice">' + opt('', langLabel('Follow the rules', '按规则')) + opt('Efficient', 'Efficient') + opt('Not efficient', 'Not efficient') + '</select></label>' +
+      '<label class="field"><span>' + escape(langLabel('Reason (needed)', '原因（必填）')) + '</span><input id="eff-override-reason" type="text" maxlength="300" value="' + escape(summary.overrideReason || '') + '" placeholder="' + escape(langLabel('e.g. sick for 2 months, 50 hours accepted', '例如：病了两个月，50 小时也算')) + '"></label></div>' +
+      '<div class="toolbar">' + button(langLabel('Save', '保存'), 'effOverride', member.id) + '</div></details>';
+  }
   function openDetail(id) {
     const member = state.Members.find(row => row.id === id);
     const summary = KPT.summary(state, id, year());
     byId('editor-title').textContent = langLabel('Member profile', '会员资料');
     byId('editor-message').textContent = '';
-    byId('editor-body').innerHTML = memberProfileTop(member, summary) + '<div class="detail-grid">' + [['Internal ID', member.id], ['SJAM ID', member.sjamId || 'Not assigned'], ['IC · private', member.ic || '—'], ['Race', member.race || '—'], ['Joined', member.joined || '—'], ['Status', member.status]].map(([label, value]) => '<div><small>' + label + '</small><strong>' + escape(value) + '</strong></div>').join('') + '</div><h3>' + year() + ' efficiency · ' + pill(summary.efficient) + '</h3>' + table(['Duty', 'DIM', 'Inspection', 'Examination'], [[summary.hours === null ? 'Pending' : escape(summary.hours) + ' hours', summary.dim, summary.inspection ? 'Participated' : 'Not recorded', summary.exam ? 'Participated' : 'Not recorded']]) + '<h3 style="margin-top:24px">Examination history</h3>' + table(['Date', 'Exam', 'Result', 'Certificate'], state.Exams.filter(row => row.memberId === id && !row.archived).map(row => [escape(row.date), escape(row.type), pill(row.result), escape(row.certificate)])) + '<h3 style="margin-top:24px">Awards</h3>' + table(['Date', 'Award', 'Level'], state.Awards.filter(row => row.memberId === id && !row.archived).map(row => [escape(row.date), escape(row.name), escape(row.level)])) + '<h3 style="margin-top:24px">Attendance history</h3>' + table(['Date', 'Activity', 'Categories', 'Attendance', 'Action'], state.Attendance.filter(row => row.memberId === id).map(row => { const activity = state.Activities.find(item => item.id === row.activityId); return [escape(activity.date), escape(activity.name), escape(activity.tags.join(' / ')), row.present ? 'Present' : 'Absent', deleteButton('Attendance', row.id)]; })) + '<div class="dialog-actions">' + deleteButton('Members', member.id, 'Delete student…') + button('Edit', 'edit', member.id, 'Members') + button('Close', 'close') + '</div>';
+    byId('editor-body').innerHTML = memberProfileTop(member, summary) + '<div class="detail-grid">' + [['Internal ID', member.id], ['SJAM ID', member.sjamId || 'Not assigned'], ['IC · private', member.ic || '—'], ['Race', member.race || '—'], ['Joined', member.joined || '—'], ['Status', member.status]].map(([label, value]) => '<div><small>' + label + '</small><strong>' + escape(value) + '</strong></div>').join('') + '</div><h3>' + year() + ' efficiency · ' + pill(summary.efficient) + (summary.override ? ' <small class="muted">(set by Owner)</small>' : '') + '</h3>' + table(['Duty', 'DIM', 'Inspection', 'Examination (BFA / EFA)'], [[summary.hours === null ? 'Pending' : escape(summary.hours) + ' hours', summary.dim, summary.inspection ? 'Participated' : 'Not recorded', summary.exam ? 'Passed' : 'Not recorded']]) + effOverrideHtml(member, summary) + '<h3 style="margin-top:24px">Examination history</h3>' + table(['Date', 'Exam', 'Result', 'Certificate'], state.Exams.filter(row => row.memberId === id && !row.archived).map(row => [escape(row.date), escape(row.type), pill(row.result), escape(row.certificate)])) + '<h3 style="margin-top:24px">Awards</h3>' + table(['Date', 'Award', 'Level'], state.Awards.filter(row => row.memberId === id && !row.archived).map(row => [escape(row.date), escape(row.name), escape(row.level)])) + '<h3 style="margin-top:24px">Attendance history</h3>' + table(['Date', 'Activity', 'Categories', 'Attendance', 'Action'], state.Attendance.filter(row => row.memberId === id).map(row => { const activity = state.Activities.find(item => item.id === row.activityId); return [escape(activity.date), escape(activity.name), escape(activity.tags.join(' / ')), row.present ? 'Present' : 'Absent', deleteButton('Attendance', row.id)]; })) + '<div class="dialog-actions">' + deleteButton('Members', member.id, 'Delete student…') + button('Edit', 'edit', member.id, 'Members') + button('Close', 'close') + '</div>';
     byId('editor').showModal();
   }
   function renderImport() {
@@ -2815,6 +2841,20 @@
       docFolders = result || { templates: '', submissions: '' };
       render();
       notice('Document folders initialised.');
+      return;
+    }
+    if (name === 'effOverride') {
+      if (!user.owner) throw new Error('Only the Owner can change the Efficient result by hand.');
+      const member = state.Members.find(row => row.id === id);
+      if (!member) throw new Error('Member not found.');
+      const choice = byId('eff-override-choice').value;
+      const reason = byId('eff-override-reason').value.trim();
+      if (choice && !reason) throw new Error(langLabel('Write the reason first.', '请先写原因。'));
+      const existing = state.Enrolments.find(row => row.memberId === id && row.year === year());
+      const row = Object.assign(existing ? KPT.copy(existing) : { memberId: id, year: year(), form: member.form || '', status: member.status || 'Active' }, { effOverride: choice, effReason: choice ? reason : '' });
+      applySave(await call({ action: 'save', table: 'Enrolments', row, revision: state.revision, year: year() }));
+      openDetail(id);
+      notice(choice ? langLabel('Efficient result set by hand.', '已手动设定 Efficient。') : langLabel('Back to the rules.', '已改回按规则。'));
       return;
     }
     if (name === 'archive') {

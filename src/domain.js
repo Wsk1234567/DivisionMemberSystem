@@ -10,7 +10,7 @@
     DutyPrevious: ['id', 'version', 'memberId', 'year', 'hours', 'note'],
     DutyProofs: ['id', 'version', 'activityId', 'fileName', 'mime', 'bytes', 'uploadedBy', 'uploadedAt'],
     Awards: ['id', 'version', 'memberId', 'catalogId', 'category', 'name', 'date', 'level', 'certificate', 'notes', 'archived'],
-    Enrolments: ['id', 'version', 'memberId', 'year', 'form', 'status'],
+    Enrolments: ['id', 'version', 'memberId', 'year', 'form', 'status', 'effOverride', 'effReason'],
     Catalog: ['id', 'version', 'code', 'sortOrder', 'kind', 'category', 'name', 'level', 'eligibilityMetric', 'eligibilityThreshold', 'archived'],
     FinBooks: ['id', 'version', 'activityName', 'packageId', 'status', 'remarks', 'rejectStage', 'submittedBy', 'submittedAt', 'checkedBy', 'checkedAt', 'forwardedBy', 'forwardedAt', 'reviewedBy', 'reviewedAt'],
     FinIncomes: ['id', 'version', 'bookId', 'date', 'description', 'amount'],
@@ -29,6 +29,7 @@
   };
   const categories = ['Probadge', 'Promotion', 'Special Service Shield', 'Service Stripe & Star'];
   const statuses = ['Active', 'Graduated', 'Withdrawn'];
+  const EFF_OVERRIDES = ['Efficient', 'Not efficient'];
   const results = ['Pass', 'Fail', 'Pending', 'Absent'];
   const forms = ['Peralihan', 'Form 1', 'Form 2', 'Form 3', 'Form 4', 'Form 5', 'Adult'];
   const races = ['Melayu', 'India', 'Cina', 'Other'];
@@ -204,6 +205,8 @@
           if (!categories.includes(row.category) || (!catalog && !state.Catalog.some(item => item.kind === 'Award' && item.category === row.category && item.name === row.name && item.level === row.level))) fail('Choose an award and level from the catalogue.');
         }
         if (table === 'Enrolments' && !statuses.includes(row.status)) fail('Invalid annual member status.');
+        if (table === 'Enrolments' && !['', ...EFF_OVERRIDES].includes(str(row.effOverride))) fail('Efficient override must be Efficient, Not efficient or blank.');
+        if (table === 'Enrolments' && str(row.effOverride) && !str(row.effReason)) fail('Give a reason for the Efficient override.');
         if (table === 'FinBooks') {
           if (!row.activityName) fail('Activity name is required.');
           const status = str(row.status || 'Draft');
@@ -345,6 +348,12 @@
     if (request.action === 'save') {
       if (table === 'Attendance') fail('Use activity attendance to record participation.');
       if (table && table.startsWith('Doc')) fail('Use document package actions for Files.');
+      if (table === 'Enrolments') {
+        // Owner 2026-12-21: only the Owner may set or change the Efficient override (with a reason).
+        const before = state.Enrolments.find(item => item.id === str(request.row && request.row.id)) || {};
+        const after = request.row || {};
+        if ((str(after.effOverride) !== str(before.effOverride) || str(after.effReason) !== str(before.effReason)) && !context.isOwner) fail('Only the Owner can change the Efficient override.');
+      }
       const row = upsert(state, table, request.row, context.uuid);
       if (table === 'Activities') reconcileExams(state, row, context.uuid);
       if (table === 'Members') {
@@ -923,12 +932,15 @@
     if (!rows.length) return null;
     return Math.round(rows.reduce((total, row) => total + Number(row.hours), 0) * 100) / 100;
   }
+  // Owner 2026-12-21: only a PASSED BFA / EFA exam (New, Renew, Recert) counts for efficiency; Fail does not,
+  // a Pending result keeps the year Pending. AFA, Home Nursing and other exams do not count.
+  const isEfficiencyExam = type => /^(BFA|EFA)\b/i.test(str(type));
   function summary(state, memberId, year) {
     const activities = new Map(state.Activities.filter(row => !row.archived && yearOf(row.date) === Number(year)).map(row => [row.id, row]));
     const attended = new Set(state.Attendance.filter(row => row.memberId === memberId && row.present && activities.has(row.activityId)).map(row => row.activityId));
     const dim = [...attended].filter(id => activities.get(id).tags.includes('DIM')).length;
     const inspection = [...attended].some(id => activities.get(id).tags.includes('Inspection'));
-    const exam = state.Exams.some(row => !row.archived && row.memberId === memberId && yearOf(row.date) === Number(year) && row.attended && row.result !== 'Absent');
+    const exam = state.Exams.some(row => !row.archived && row.memberId === memberId && yearOf(row.date) === Number(year) && isEfficiencyExam(row.type) && row.attended && row.result === 'Pass');
     const duty = state.Duty.find(row => row.memberId === memberId && row.year === Number(year));
     const annualHours = duty ? duty.hours : null;
     // F12: a year with Duty Record entries uses their total; older years keep Annual Duty.
@@ -938,9 +950,13 @@
     const participantRecords = state.Attendance.filter(row => row.memberId === memberId && activities.has(row.activityId));
     const dimKnown = dim >= 12 || participantRecords.some(row => activities.get(row.activityId).tags.includes('DIM'));
     const inspectionKnown = inspection || participantRecords.some(row => activities.get(row.activityId).tags.includes('Inspection'));
-    const examKnown = exam || state.Exams.some(row => !row.archived && row.memberId === memberId && yearOf(row.date) === Number(year) && row.result === 'Absent');
-    const efficient = hours === null || !dimKnown || !inspectionKnown || !examKnown ? 'Pending' : hours >= 60 && dim >= 12 && inspection && exam ? 'Efficient' : 'Not efficient';
-    return { memberId, year: Number(year), hours, dim, inspection, exam, efficient };
+    const examKnown = exam || state.Exams.some(row => !row.archived && row.memberId === memberId && yearOf(row.date) === Number(year) && isEfficiencyExam(row.type) && ['Fail', 'Absent'].includes(row.result));
+    const rule = hours === null || !dimKnown || !inspectionKnown || !examKnown ? 'Pending' : hours >= 60 && dim >= 12 && inspection && exam ? 'Efficient' : 'Not efficient';
+    // Owner override for special cases (always with a reason); the rule result is kept for display.
+    const enrolment = (state.Enrolments || []).find(row => row.memberId === memberId && Number(row.year) === Number(year));
+    const override = enrolment && EFF_OVERRIDES.includes(enrolment.effOverride) ? enrolment.effOverride : '';
+    const efficient = override || rule;
+    return { memberId, year: Number(year), hours, dim, inspection, exam, efficient, ruleEfficient: rule, override, overrideReason: override ? str(enrolment.effReason) : '' };
   }
   function setupPreview(state) {
     const missing = recommendedCatalog.filter(recommended => !state.Catalog.some(row => row.code === recommended.code || (row.kind === recommended.kind && row.category === recommended.category && row.name === recommended.name && row.level === recommended.level)));
@@ -2631,7 +2647,7 @@
     // Live data saved before this feature has no annualFinance / divisionAssets list yet.
     return { row: copy(row), annualFinance: copy(state.annualFinance || []), divisionAssets: copy(state.divisionAssets || []), revision: state.revision };
   }
-  const api = { fields, tables, categories, statuses, results, forms, races, recommendedCatalog, docActivityTypes, docItemStatuses, docPackageStatuses, defaultDocItems, empty, upgradeState, normalize, validateState, mutate, summary, setupPreview, applyRecommendedSetup, awardEligibility, memberLifetimeDutyHours, projectPublic, projectForActor, publicSearch, importRows, recycleBundle, recycleDelete, allMembersBundle, recycleDeleteAllMembers, restoreTrash, purgeTrash, copy, finish, norm, icKey, saveFinanceBook, money, appendHubEvents, hubNotificationFeed, hubKinds, uploadFinanceAttachment, removeFinanceAttachment, dutyWorkspaceProjection, dutyReportBundle, dutyImportRows, DUTY_IMPORT_BATCH_ROWS, dutyRecordSave, dutyRecordRemove, dutyPreviousSave, dutyPreviousRemove, dutyProofSave, SERVICE_STATUSES, SERVICE_TRANSITIONS, SERVICE_AWARD_TYPES, SSS_TIERS, CURRENT_SSS_TIERS, highestSssTier, serviceSubmit, serviceListProjection, serviceSave, serviceSaveBatch, serviceTransition, serviceUploadMeta, serviceRemoveAttachment, serviceAward, serviceRequiredSignedKinds, serviceSummary, servicePreserveReferenceCounters, serviceGenerateReference, serviceAttachGenerated, promoAppClean, promoAppSave, promoAppRemove, letterheadContent, letterheadSave, letterheadInSync, latestLetterhead, letterheadDue, annualFinanceStatement, finBookYear, annualFinSave, annualFinRemove, assetSave, assetRemove, annualFinApply, ANNUAL_FIN_ACTIONS };
+  const api = { isEfficiencyExam, EFF_OVERRIDES, fields, tables, categories, statuses, results, forms, races, recommendedCatalog, docActivityTypes, docItemStatuses, docPackageStatuses, defaultDocItems, empty, upgradeState, normalize, validateState, mutate, summary, setupPreview, applyRecommendedSetup, awardEligibility, memberLifetimeDutyHours, projectPublic, projectForActor, publicSearch, importRows, recycleBundle, recycleDelete, allMembersBundle, recycleDeleteAllMembers, restoreTrash, purgeTrash, copy, finish, norm, icKey, saveFinanceBook, money, appendHubEvents, hubNotificationFeed, hubKinds, uploadFinanceAttachment, removeFinanceAttachment, dutyWorkspaceProjection, dutyReportBundle, dutyImportRows, DUTY_IMPORT_BATCH_ROWS, dutyRecordSave, dutyRecordRemove, dutyPreviousSave, dutyPreviousRemove, dutyProofSave, SERVICE_STATUSES, SERVICE_TRANSITIONS, SERVICE_AWARD_TYPES, SSS_TIERS, CURRENT_SSS_TIERS, highestSssTier, serviceSubmit, serviceListProjection, serviceSave, serviceSaveBatch, serviceTransition, serviceUploadMeta, serviceRemoveAttachment, serviceAward, serviceRequiredSignedKinds, serviceSummary, servicePreserveReferenceCounters, serviceGenerateReference, serviceAttachGenerated, promoAppClean, promoAppSave, promoAppRemove, letterheadContent, letterheadSave, letterheadInSync, latestLetterhead, letterheadDue, annualFinanceStatement, finBookYear, annualFinSave, annualFinRemove, assetSave, assetRemove, annualFinApply, ANNUAL_FIN_ACTIONS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.KPT = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

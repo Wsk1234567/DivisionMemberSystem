@@ -25,6 +25,8 @@
   const STORE_KEY = 'tccd-bf18';
 
   const str = value => String(value == null ? '' : value).trim();
+  // Owner 2026-12-21: SJAM forms show only the number, e.g. PH11-012345 -> 012345.
+  const sjamNumber = value => str(value).replace(/^[A-Za-z]{1,4}\s*\d{0,4}\s*[-\/]\s*/, '');
   const isoDate = value => /^\d{4}-\d{2}-\d{2}/.test(str(value)) ? str(value).slice(0, 10) : '';
 
   function malayDate(iso) {
@@ -82,7 +84,7 @@
       const auto = present.has(member.id) ? 'H' : 'TH';
       const status = (act.status || {})[member.id];
       return {
-        key: member.id, memberId: member.id, name: str(member.name).toUpperCase(), sjamId: str(member.sjamId),
+        key: member.id, memberId: member.id, name: str(member.name).toUpperCase(), sjamId: sjamNumber(member.sjamId),
         pangkat: keep.pangkat != null && (keep.pangkat === '' || PANGKAT.includes(keep.pangkat)) ? keep.pangkat : (PANGKAT.includes(rank) ? rank : ''),
         rankOrder: adult ? 10 : RANKS.indexOf(rank),
         category: CATEGORIES.includes(keep.category) ? keep.category : (adult ? 'Ahli Dewasa' : 'Ahli Kadet'),
