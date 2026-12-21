@@ -9,6 +9,57 @@
   byId('organization').textContent = config.organization || byId('organization').textContent;
   byId('region').textContent = config.region || byId('region').textContent;
   byId('demo-banner').hidden = !demo;
+
+  // ---- 中文 / English (homepage text only; proper names such as Service Stripe, SSS,
+  // NCO Promotion, Duty and SJAM ID stay in English). Same 'tccd-lang' setting as the admin.
+  const TEXT = {
+    en: {
+      'hero.title': 'For the Service<br>of Mankind', 'hero.lead': 'Find your member record, view your awards or apply for a promotion.',
+      'search.label': 'Name or SJAM ID', 'search.hint': 'Search by name or SJAM ID', 'search.short': 'Name or SJAM ID', 'search.go': 'Search', 'search.busy': 'Searching…',
+      'apply.title': 'Applications', 'apply.serviceSub': 'Service Stripe, Star &amp; SSS', 'apply.ncoSub': 'Application form &amp; online interview', 'apply.open': 'Open for applications',
+      'news.title': 'Announcements', 'news.all': 'Show all ({n})', 'news.less': 'Show less', 'news.pinned': 'Pinned', 'news.open': 'Open link',
+      'tag.Notice': 'Notice', 'tag.Activity': 'Activity', 'tag.Award': 'Award',
+      'foot.help': 'Need help?', 'lang.switch': '中文', 'staff': 'Staff login', 'logout': 'Logout',
+      'found.one': '1 member found', 'found.many': '{n} members found', 'records': 'Member records', 'updated': 'Updated {d}',
+      'duty': 'Duty hours', 'awards': 'Awards', 'noAwards': 'No awards recorded yet.', 'noMatch': 'No matching member', 'noMatchHint': 'Try another spelling or check the complete SJAM ID.',
+      'noSjam': 'No SJAM ID', 'sjamNone': 'Not assigned', 'unavailable': 'Search unavailable', 'unavailableHint': 'Please retry when the connection is available.'
+    },
+    zh: {
+      'hero.title': '为人类服务', 'hero.lead': '查询会员资料与荣誉记录，申请服务奖项或晋升。',
+      'search.label': '姓名或 SJAM ID', 'search.hint': '输入姓名或 SJAM ID', 'search.short': '姓名或 SJAM ID', 'search.go': '搜索', 'search.busy': '搜索中…',
+      'apply.title': '申请中心', 'apply.serviceSub': 'Service Stripe、Star 与 SSS', 'apply.ncoSub': '申请表格与线上面试', 'apply.open': '开放申请中',
+      'news.title': '公告', 'news.all': '查看全部（{n}）', 'news.less': '收起', 'news.pinned': '置顶', 'news.open': '打开链接',
+      'tag.Notice': '通知', 'tag.Activity': '活动', 'tag.Award': '奖项',
+      'foot.help': '需要帮助？', 'lang.switch': 'English', 'staff': '职员登录', 'logout': '登出',
+      'found.one': '找到 1 位会员', 'found.many': '找到 {n} 位会员', 'records': '会员资料', 'updated': '更新于 {d}',
+      'duty': 'Duty 时数', 'awards': '奖项', 'noAwards': '暂无奖项记录。', 'noMatch': '找不到会员', 'noMatchHint': '请检查拼写，或输入完整的 SJAM ID。',
+      'noSjam': '没有 SJAM ID', 'sjamNone': '未分配', 'unavailable': '暂时无法搜索', 'unavailableHint': '请在网络恢复后再试。'
+    }
+  };
+  let lang = (() => { try { return localStorage.getItem('tccd-lang') === 'zh' ? 'zh' : 'en'; } catch (error) { return 'en'; } })();
+  const t = (key, vars) => String((TEXT[lang] || TEXT.en)[key] != null ? TEXT[lang][key] : TEXT.en[key] || key).replace(/\{(\w+)\}/g, (all, name) => vars && vars[name] != null ? vars[name] : all);
+  const lockIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10H18Q20 10 20 12V19Q20 21 18 21H6Q4 21 4 19V12Q4 10 6 10ZM7 10V7a5 5 0 0 1 10 0v3M12 14v3"/></svg>';
+  const languageListeners = [];
+  function paintLanguage() {
+    document.documentElement.lang = lang === 'zh' ? 'zh-Hans' : 'en';
+    document.querySelectorAll('[data-t]').forEach(node => { node.innerHTML = t(node.dataset.t); });
+    const hint = lang === 'en' && innerWidth < 480 ? t('search.short') : t('search.hint');
+    byId('query').placeholder = hint;
+    byId('query').setAttribute('aria-label', t('search.hint'));
+    const go = byId('search-button');
+    if (!go.disabled) go.textContent = t('search.go');
+    byId('lang-label').textContent = t('lang.switch');
+    byId('lang-toggle').setAttribute('lang', lang === 'zh' ? 'en' : 'zh-Hans');
+    languageListeners.forEach(listener => listener());
+  }
+  byId('lang-toggle').addEventListener('click', () => {
+    lang = lang === 'zh' ? 'en' : 'zh';
+    try { localStorage.setItem('tccd-lang', lang); } catch (error) { /* ignore */ }
+    paintLanguage();
+  });
+  window.addEventListener('resize', () => {
+    byId('query').placeholder = lang === 'en' && innerWidth < 480 ? t('search.short') : t('search.hint');
+  });
   const nav = byId('portal-nav');
   const PUBLIC_HOME = 'https://wsk1234567.github.io/DivisionMemberSystem/';
   const workspaceBase = () => {
@@ -100,7 +151,7 @@
   }
   function renderNavbar(session) {
     if (!session) {
-      nav.innerHTML = '<a id="login-link" class="pub-login" target="_top" href="' + escape(loginHref()) + '">Staff login</a>';
+      nav.innerHTML = '<a id="login-link" class="pub-login" target="_top" href="' + escape(loginHref()) + '">' + lockIcon + escape(t('staff')) + '</a>';
       bindTopLinks();
       return;
     }
@@ -111,12 +162,13 @@
       parts.push('<a class="pub-login portal-link package-link" href="' + escape(packageHref(session, pkg.id)) + '" title="' + escape(packageHref(session, pkg.id)) + '">' + escape(pkg.label) + '</a>');
     });
     parts.push('<span class="portal-email" title="Signed in">' + escape(session.email || '') + '</span>');
-    parts.push('<button type="button" id="logout-link" class="pub-login">Logout</button>');
+    parts.push('<button type="button" id="logout-link" class="pub-login">' + escape(t('logout')) + '</button>');
     nav.innerHTML = parts.join('');
     bindTopLinks();
     const logout = byId('logout-link');
     if (logout) logout.addEventListener('click', () => {
       clearSession();
+      currentSession = null;
       renderNavbar(null);
     });
   }
@@ -125,10 +177,9 @@
   if (fromHash) {
     saveSession(fromHash);
     clearHash();
-    renderNavbar(fromHash);
-  } else {
-    renderNavbar(loadSession());
   }
+  let currentSession = fromHash || loadSession();
+  languageListeners.push(() => renderNavbar(currentSession));
 
   // One directory read serves every search on this page for 5 minutes (R8).
   let publicCache = null;
@@ -174,14 +225,14 @@
   function memberCard(member) {
     const hours = dutyHoursOf(member);
     const awards = Array.isArray(member.awards) ? member.awards : [];
-    const stats = (hours == null ? '' : '<div class="pub-stat"><strong>' + escape(hours) + '</strong><span>Duty hours</span></div>')
-      + '<div class="pub-stat"><strong>' + awards.length + '</strong><span>Awards</span></div>';
+    const stats = (hours == null ? '' : '<div class="pub-stat"><strong>' + escape(hours) + '</strong><span>' + escape(t('duty')) + '</span></div>')
+      + '<div class="pub-stat"><strong>' + awards.length + '</strong><span>' + escape(t('awards')) + '</span></div>';
     const list = awards.length
       ? awards.map(award => '<div class="award-item"><span><strong>' + escape(award.name) + '</strong><span class="award-meta"><span>' + escape(award.category) + '</span><span>' + escape(award.level) + '</span></span></span><time>' + escape(award.date) + '</time></div>').join('')
-      : '<div class="award-item muted">No awards recorded yet.</div>';
+      : '<div class="award-item muted">' + escape(t('noAwards')) + '</div>';
     return '<article class="member-card pub-member">'
       + '<div class="pub-member-top"><span class="pub-avatar" aria-hidden="true">' + escape(initials(member.name)) + '</span>'
-      + '<div class="pub-member-name"><h3>' + escape(member.name) + '</h3><small>SJAM ID · ' + escape(member.sjamId || 'Not assigned') + '</small></div>'
+      + '<div class="pub-member-name"><h3>' + escape(member.name) + '</h3><small>SJAM ID · ' + escape(member.sjamId || t('sjamNone')) + '</small></div>'
       + '<span class="pill ' + statusClass(member.status) + '">' + escape(member.status) + '</span></div>'
       + '<div class="pub-stats">' + stats + '</div>'
       + '<div class="pub-awards">' + list + '</div></article>';
@@ -192,9 +243,9 @@
   }
   function showResults(payload, members) {
     byId('results-wrap').hidden = false;
-    byId('results-title').textContent = members.length + (members.length === 1 ? ' member found' : ' members found');
-    byId('updated').textContent = payload.updatedAt ? 'Updated ' + new Date(payload.updatedAt).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' }) : '';
-    byId('results').innerHTML = members.length ? members.map(memberCard).join('') : '<div class="card empty"><strong>No matching member</strong>Try another spelling or check the complete SJAM ID.</div>';
+    byId('results-title').textContent = members.length === 1 ? t('found.one') : t('found.many', { n: members.length });
+    byId('updated').textContent = payload.updatedAt ? t('updated', { d: new Date(payload.updatedAt).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' }) }) : '';
+    byId('results').innerHTML = members.length ? members.map(memberCard).join('') : '<div class="card empty"><strong>' + escape(t('noMatch')) + '</strong>' + escape(t('noMatchHint')) + '</div>';
     const resultsTitle = byId('results-title');
     resultsTitle.focus({ preventScroll: true });
     resultsTitle.scrollIntoView({ block: 'start' });
@@ -203,9 +254,9 @@
     byId('message').className = 'message error';
     byId('message').textContent = error.message;
     byId('results-wrap').hidden = false;
-    byId('results-title').textContent = 'Member records';
+    byId('results-title').textContent = t('records');
     byId('updated').textContent = '';
-    byId('results').innerHTML = '<div class="card empty"><strong>Search unavailable</strong>Please retry when the connection is available.</div>';
+    byId('results').innerHTML = '<div class="card empty"><strong>' + escape(t('unavailable')) + '</strong>' + escape(t('unavailableHint')) + '</div>';
   }
 
   // Live suggestions: the first keystroke loads the directory once (cached 5 min),
@@ -251,14 +302,14 @@
     suggestionItems = members.map(member => ({ member, payload }));
     activeSuggestion = -1;
     if (!members.length) {
-      suggestions.innerHTML = '<li class="pub-suggest-empty">No matching member</li>';
+      suggestions.innerHTML = '<li class="pub-suggest-empty">' + escape(t('noMatch')) + '</li>';
     } else {
       suggestions.innerHTML = members.map((member, index) => {
         const hours = dutyHoursOf(member);
         return '<li id="suggest-' + index + '" role="option" aria-selected="false" data-index="' + index + '">'
           + '<span class="pub-avatar small" aria-hidden="true">' + escape(initials(member.name)) + '</span>'
           + '<span class="pub-suggest-text"><strong>' + highlight(member.name, query) + '</strong>'
-          + '<small>' + escape(member.sjamId || 'No SJAM ID') + (hours == null ? '' : ' · ' + escape(hours) + ' Duty hours') + '</small></span></li>';
+          + '<small>' + escape(member.sjamId || t('noSjam')) + (hours == null ? '' : ' · ' + escape(hours) + ' ' + escape(t('duty'))) + '</small></span></li>';
       }).join('');
     }
     suggestions.hidden = false;
@@ -299,7 +350,7 @@
     suggestSeq++;
     const button = byId('search-button');
     button.disabled = true;
-    button.textContent = 'Searching…';
+    button.textContent = t('search.busy');
     byId('message').textContent = '';
     try {
       const payload = await fetchPublic();
@@ -307,7 +358,7 @@
       showResults(payload, matchMembers(payload, query));
     } catch (error) {
       showSearchError(error);
-    } finally { button.disabled = false; button.textContent = 'Search'; }
+    } finally { button.disabled = false; button.textContent = t('search.go'); }
   });
 
   // ---- Service Stripe & Star application (public, anonymous) ----
@@ -372,4 +423,53 @@
     if (promotionFrame) promotionFrame.style.height = Math.max(700, Number(event.data.height) || 0) + 'px';
   });
   if (location.hash === '#promotion-apply') openPromotionForm();
+  // ---- Announcements ----
+  // Shape: { id, title, body, date: 'YYYY-MM-DD', tag: 'Notice' | 'Activity' | 'Award', pinned, link }.
+  // The Admin "publish announcement" feature is not built yet, so the live site keeps this
+  // section hidden; the fictional preview shows sample items so the design can be checked.
+  const DEMO_ANNOUNCEMENTS = [
+    { id: 'd1', pinned: true, tag: 'Notice', date: '2026-12-20', title: 'NCO Promotion interviews: book your slot', body: 'Online interviews run every Saturday in January.\nApply with the NCO Promotion card above, then choose an Interview session in the form.' },
+    { id: 'd2', tag: 'Activity', date: '2026-12-14', title: 'Year-end first aid duty roster is out', body: 'Check the duty list with your Cadet Leader.\nPlease reply to your OC by 28 December.' },
+    { id: 'd3', tag: 'Award', date: '2026-12-08', title: 'Service Stripe & Star results for 2026', body: 'Congratulations to all members who received a Service Stripe, Service Star or SSS this year. Search your name above to see your award.' },
+    { id: 'd4', tag: 'Notice', date: '2026-11-30', title: 'Uniform inspection on 10 January', body: 'Full uniform, name tag and SJAM ID card.' }
+  ];
+  const SHOW_FIRST = 3;
+  const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+  let announcements = [];
+  let showAllNews = false;
+  const newsSection = byId('announcements');
+  const newsList = byId('announcement-list');
+  const newsMore = byId('announcement-more');
+  function cleanAnnouncements(list) {
+    return (Array.isArray(list) ? list : [])
+      .filter(item => item && item.title && /^\d{4}-\d{2}-\d{2}$/.test(String(item.date || '')))
+      .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || String(b.date).localeCompare(String(a.date)));
+  }
+  function announcementHtml(item) {
+    const [, month, day] = String(item.date).split('-');
+    const tag = ['Notice', 'Activity', 'Award'].includes(item.tag) ? item.tag : 'Notice';
+    const body = String(item.body || '');
+    const link = /^https:\/\/[^\s"'<>]+$/.test(String(item.link || '')) ? '<br><a href="' + escape(item.link) + '" target="_blank" rel="noopener">' + escape(t('news.open')) + ' ↗</a>' : '';
+    return '<details class="pub-news-item' + (item.pinned ? ' pinned' : '') + '"><summary>'
+      + '<span class="pub-date" aria-hidden="true"><b>' + Number(day) + '</b><small>' + MONTHS[Number(month) - 1] + '</small></span>'
+      + '<span class="pub-news-main"><span class="pub-news-meta"><span class="pub-tag ' + tag + '">' + escape(t('tag.' + tag)) + '</span>'
+      + (item.pinned ? '<span class="pub-pin">' + escape(t('news.pinned')) + '</span>' : '') + '<time datetime="' + escape(item.date) + '" class="sr-only">' + escape(item.date) + '</time></span>'
+      + '<span class="pub-news-title">' + escape(item.title) + '</span>'
+      + (body ? '<span class="pub-news-snip">' + escape(body.split('\n')[0]) + '</span>' : '') + '</span>'
+      + '<svg class="pub-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></summary>'
+      + (body || link ? '<div class="pub-news-body">' + escape(body) + link + '</div>' : '') + '</details>';
+  }
+  function renderAnnouncements() {
+    newsSection.hidden = !announcements.length;
+    if (!announcements.length) return;
+    const shown = showAllNews ? announcements : announcements.slice(0, SHOW_FIRST);
+    newsList.innerHTML = shown.map(announcementHtml).join('');
+    newsMore.hidden = announcements.length <= SHOW_FIRST;
+    newsMore.textContent = showAllNews ? t('news.less') : t('news.all', { n: announcements.length });
+  }
+  newsMore.addEventListener('click', () => { showAllNews = !showAllNews; renderAnnouncements(); });
+  if (demo) announcements = cleanAnnouncements(DEMO_ANNOUNCEMENTS);
+  languageListeners.push(renderAnnouncements);
+
+  paintLanguage();
 })();
