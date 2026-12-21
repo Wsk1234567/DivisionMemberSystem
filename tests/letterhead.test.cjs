@@ -145,8 +145,8 @@ test('Letter Head contacts reach Owner and Admin only, never the public director
 
 test('Admin workspace shows Letter Head; consent / NCO / Cadet Leader tools are Owner workspace only', () => {
   const admin = fs.readFileSync(path.join(__dirname, '..', 'src', 'admin.js'), 'utf8');
-  assert.match(admin, /if \(user && user\.owner && mode === 'owner'\) return base\.concat\(\[letterHeadTool, bf18Tool\], ownerTools\);/);
-  assert.match(admin, /if \(user && \(user\.admin \|\| user\.owner\) && \(mode === 'admin' \|\| !nav\[mode\]\)\) return base\.concat\(\[letterHeadTool, bf18Tool\]\);/);
+  assert.match(admin, /if \(user && user\.owner && mode === 'owner'\) return base\.concat\(\[letterHeadTool, bf18Tool, bf1Tool\], ownerTools\);/);
+  assert.match(admin, /if \(user && \(user\.admin \|\| user\.owner\) && \(mode === 'admin' \|\| !nav\[mode\]\)\) return base\.concat\(\[letterHeadTool, bf18Tool, bf1Tool\]\);/);
   // V2 menu: Letter Head is a tile on the More tools page (every page not on top / under Applications).
   assert.match(admin, /LetterHead: \['Yearly letter head', '每年的信头'\]/);
   assert.match(admin, /const more = allowed\.filter\(key => !top\.includes\(key\) && !apps\.includes\(key\)/);

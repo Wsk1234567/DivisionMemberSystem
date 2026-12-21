@@ -57,7 +57,7 @@
     ot: 'preview-ot@example.test',
     duty: 'preview-duty@example.test'
   };
-  const context = actor => ({ actor: (actor || identity()).email, now: new Date().toISOString(), uuid: () => 'demo-' + ++counter });
+  const context = actor => ({ actor: (actor || identity()).email, now: new Date().toISOString(), uuid: () => 'demo-' + ++counter, isOwner: !!(actor || identity()).owner });
   const identity = () => {
     const email = emails[demoRole] || emails.owner;
     return {
