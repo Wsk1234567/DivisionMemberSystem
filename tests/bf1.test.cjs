@@ -144,3 +144,12 @@ test('BF1 Excel: header, Keanggotaan counts, list page; 30 names a page', async 
   assert.match(last, /<c r="C13"[^>]*><is>/);
   assert.match(last, /<c r="C14"[^>]*\/>/);
 });
+
+test('SJAM ID drops the state prefix on BF1 and BF18', () => {
+  const BF18 = require('../src/bf18.js');
+  const state = fixture(2);
+  state.Members[1].sjamId = 'PH11-012345';
+  assert.equal(BF.buildRows(state, 2025, {}).find(r => r.memberId === 'M1').sjamId, '012345');
+  state.Activities[0].tags = ['Inspection'];
+  assert.equal(BF18.buildRows(state, state.Activities[0], {}).find(r => r.memberId === 'M1').sjamId, '012345');
+});

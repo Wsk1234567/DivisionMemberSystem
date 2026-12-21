@@ -42,6 +42,8 @@
   const STORE_KEY = 'tccd-bf1';
 
   const str = value => String(value == null ? '' : value).trim();
+  // Owner 2026-12-21: SJAM forms show only the number, e.g. PH11-012345 -> 012345.
+  const sjamNumber = value => str(value).replace(/^[A-Za-z]{1,4}\s*\d{0,4}\s*[-\/]\s*/, '');
   const yearOf = value => Number(str(value).slice(0, 4));
   function genderFromIc(ic) {
     const digits = str(ic).replace(/\D/g, '');
@@ -96,7 +98,7 @@
       const status = (yr.status || {})[member.id];
       return {
         key: member.id, memberId: member.id, adult,
-        name: str(member.name).toUpperCase(), sjamId: str(member.sjamId), ic: str(member.ic),
+        name: str(member.name).toUpperCase(), sjamId: sjamNumber(member.sjamId), ic: str(member.ic),
         jawatan: JAWATAN_NAMES.includes(keep.jawatan) ? keep.jawatan : (adult ? ADULT_JAWATAN : RANK_TO_JAWATAN[rankOf(state.Awards, member.id)]),
         gender: keep.gender || genderFromIc(member.ic),
         kaum: keep.kaum || RACE_TO_KAUM[member.race] || '',
