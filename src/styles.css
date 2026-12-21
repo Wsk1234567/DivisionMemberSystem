@@ -930,3 +930,4 @@ body.pub{--ink:#142442;--blue:#2155b7;--sub:#586881;--line2:#dce4ef;--gold:#ffbf
 @media (max-width:700px){.bf1-hero{padding:18px;border-radius:20px}.bf1-hero h2{font-size:1.4rem}.bf1-hero-actions{width:100%}.bf1-hero-actions .bf1-btn{flex:1;justify-content:center}.bf1-card-head{flex-wrap:wrap}.bf1-tags{width:100%;justify-content:flex-start;padding-left:calc(1.8em + 60px)}.bf1-stat strong{font-size:1.3rem}.bf1-tabs{flex-wrap:nowrap}}
 .bf1-f input,.bf1-f select{width:100%;box-sizing:border-box;min-width:0}.bf1-btn{white-space:nowrap}
 @media (max-width:700px){.bf1-hero-actions .bf1-btn{font-size:.88rem;padding:0 12px}.bf1-toolbar .bf1-search{flex-basis:100%}.bf1-toolbar .bf1-btn{flex:1;justify-content:center}.bf1-edit{grid-template-columns:1fr 1fr}.bf1-edit .bf1-f:has(.bf1-seg){grid-column:1/-1}}
+.bf1-doc{width:84px;height:98px;filter:drop-shadow(0 6px 14px #18243d22)}

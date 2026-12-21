@@ -317,7 +317,7 @@
       const d = draft();
       const yearPick = '<label class="bf1-year"><span>' + escape(L('Year', '年份')) + '</span><select data-year>' + yearList.map(y => '<option value="' + y + '"' + (y === year ? ' selected' : '') + '>' + y + '</option>').join('') + '</select></label>';
       if (!d) {
-        host.innerHTML = '<div class="bf1-tool">' + yearPick + '<section class="bf1-empty">' + avatar('bf1-' + year) +
+        host.innerHTML = '<div class="bf1-tool">' + yearPick + '<section class="bf1-empty">' + '<svg class="bf1-doc" viewBox="0 0 96 112" aria-hidden="true"><path d="M14 4h48l26 26v72a6 6 0 0 1-6 6H14a6 6 0 0 1-6-6V10a6 6 0 0 1 6-6z" fill="#fff" stroke="#18243d" stroke-width="5" stroke-linejoin="round"/><path d="M62 4v20a6 6 0 0 0 6 6h20" fill="#e6eef9" stroke="#18243d" stroke-width="5" stroke-linejoin="round"/><rect x="20" y="48" width="56" height="30" rx="8" fill="#f6aa16"/><text x="48" y="70" text-anchor="middle" font-family="Segoe UI,system-ui,sans-serif" font-size="20" font-weight="800" fill="#18243d">BF1</text><path d="M22 90h52M22 98h34" stroke="#c9d3e3" stroke-width="5" stroke-linecap="round"/></svg>' +
           '<h2>BF1 · ' + year + '</h2><p>' + escape(L('Nothing here yet. Bring in this year\'s records, then check them.', '还没有资料。先把今年的资料 Transfer 进来，再检查。')) + '</p>' +
           '<button type="button" class="bf1-btn gold big" data-transfer>✨ ' + escape(L('Transfer ' + year + ' data', 'Transfer ' + year + ' 的资料')) + '</button>' +
           '<ol class="bf1-steps"><li><b>1</b>' + escape(L('Transfer', 'Transfer')) + '</li><li><b>2</b>' + escape(L('Check & change', '检查、修改')) + '</li><li><b>3</b>' + escape(L('Download Excel', '下载 Excel')) + '</li></ol></section></div>';
