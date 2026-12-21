@@ -1,65 +1,59 @@
 <!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="TCCD member directory and division system"><title>TCCD • Member System</title><link rel="stylesheet" href="styles.css"><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%2318243D'/%3E%3Cg transform='translate(16 16) scale(0.68)'%3E%3Cpath fill='%23fff' d='M6 10Q6 7 9 7H64Q66 7 65 9L59 22V60L50 66L41 60V24H9Q6 24 6 21Z'/%3E%3Cpath fill='%23fff' d='M6 34H22V48Q22 64 50 77Q78 64 78 48V41H94V49Q94 75 53 94Q50 95.5 47 94Q6 75 6 49Z'/%3E%3Cpath fill='%23FFBE35' d='M79 1Q82 15 96 18Q82 21 79 35Q76 21 62 18Q76 15 79 1Z'/%3E%3C/g%3E%3C/svg%3E"></head>
-<body>
+<body class="pub">
 <a class="skip-link" href="#main">Skip to content</a>
 <div id="demo-banner" class="demo-bar" hidden>Preview only · All names and records here are fictional.</div>
-<header class="topbar portal-top">
-  <a class="brand" href="./"><span class="brand-mark"><svg class="tccd-mark" viewBox="0 0 100 100" aria-hidden="true"><path fill="currentColor" d="M6 10Q6 7 9 7H64Q66 7 65 9L59 22V60L50 66L41 60V24H9Q6 24 6 21Z"/><path fill="currentColor" d="M6 34H22V48Q22 64 50 77Q78 64 78 48V41H94V49Q94 75 53 94Q50 95.5 47 94Q6 75 6 49Z"/><path fill="#F6AA16" d="M79 1Q82 15 96 18Q82 21 79 35Q76 21 62 18Q76 15 79 1Z"/></svg><span class="sr-only">TCCD</span></span><span><span class="brand-name">Division system</span><span class="brand-sub" id="organization">SMJK Triang Combined Cadet Division</span></span></a>
-  <nav class="portal-nav" id="portal-nav" aria-label="Primary">
-    <a href="#member-search">Find Member</a>
-    <a href="#service-apply">Service award</a>
-    <a href="#promotion-apply">NCO Promotion</a>
-    <a id="login-link" class="button primary portal-login" href="#">Staff login</a>
-  </nav>
-</header>
-<main class="container" id="main">
-<section class="hero portal-hero">
-  <div>
-    <div class="eyebrow">St. John Ambulance of Malaysia</div>
-    <h1>TCCD division<br>member system</h1>
-    <p>For TCCD members: check your awards and Duty hours, apply for a Service award, or apply for NCO Promotion.</p>
+<header class="pub-hero">
+  <svg class="pub-hero-mark" viewBox="0 0 100 100" aria-hidden="true"><path fill="currentColor" d="M6 10Q6 7 9 7H64Q66 7 65 9L59 22V60L50 66L41 60V24H9Q6 24 6 21Z"/><path fill="currentColor" d="M6 34H22V48Q22 64 50 77Q78 64 78 48V41H94V49Q94 75 53 94Q50 95.5 47 94Q6 75 6 49Z"/></svg>
+  <div class="pub-top">
+    <a class="pub-brand" href="./"><span class="brand-mark"><svg class="tccd-mark" viewBox="0 0 100 100" aria-hidden="true"><path fill="currentColor" d="M6 10Q6 7 9 7H64Q66 7 65 9L59 22V60L50 66L41 60V24H9Q6 24 6 21Z"/><path fill="currentColor" d="M6 34H22V48Q22 64 50 77Q78 64 78 48V41H94V49Q94 75 53 94Q50 95.5 47 94Q6 75 6 49Z"/><path fill="#F6AA16" d="M79 1Q82 15 96 18Q82 21 79 35Q76 21 62 18Q76 15 79 1Z"/></svg></span><span class="pub-brand-name">TCCD</span></a>
+    <nav class="pub-nav" id="portal-nav" aria-label="Account">
+      <a id="login-link" class="pub-login" href="admin.html">Staff login</a>
+    </nav>
   </div>
-  <aside class="hero-note">
-    <strong>What you can do here</strong>
-    <p><a href="#member-search">Find your awards &amp; Duty hours</a><br><a href="#service-teaser">Apply for a Service award</a><br><a href="#promotion-teaser">Apply for NCO Promotion</a></p>
-  </aside>
-</section>
-<section class="card search-card" id="member-search" aria-labelledby="search-title">
-  <h2 id="search-title">Find a member</h2>
-  <form id="search-form" class="search-grid">
-    <div class="field search-wide"><label for="query">Name or SJAM ID</label><input id="query" type="search" placeholder="Type a name, or the full SJAM ID" maxlength="100" required autocomplete="off"></div>
-    <button class="button primary" type="submit" id="search-button">Search members</button>
+  <div class="pub-hero-text">
+    <p class="pub-eyebrow" id="organization">SMJK Triang Combined Cadet Division</p>
+    <h1>For the Service<br>of Mankind</h1>
+  </div>
+</header>
+<main class="pub-main" id="main">
+<section class="pub-search" id="member-search" aria-label="Find a member">
+  <form id="search-form" class="pub-search-form" role="search" autocomplete="off">
+    <label for="query" class="sr-only">Name or SJAM ID</label>
+    <svg class="pub-search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input id="query" type="search" placeholder="Name or SJAM ID" maxlength="100" required autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggestions">
+    <button class="pub-search-go" type="submit" id="search-button">Search</button>
   </form>
-  <p class="hint">Part of a name is enough. A complete SJAM ID finds that one member.</p>
+  <ul id="suggestions" class="pub-suggestions" role="listbox" aria-label="Matching members" hidden></ul>
 </section>
 <div id="message" class="message" role="status" aria-live="polite"></div>
-<div class="section-heading"><h2 id="results-title" tabindex="-1">Member records</h2><small id="updated"></small></div>
-<section id="results" class="results" aria-live="polite"><div class="card empty" style="grid-column:1/-1"><strong>Your search starts here</strong>Enter a member name or SJAM ID to view their achievements.</div></section>
-<section class="card service-teaser" id="service-teaser" aria-labelledby="service-teaser-title">
-  <div class="section-heading" style="margin-top:0"><div>
-    <div class="eyebrow">Service award</div>
-    <h2 id="service-teaser-title" style="margin:0">Service award applications</h2>
-  </div></div>
-  <p>Apply for Service Stripe &amp; Star based on Efficient years, or for Special Service Shield based on accumulated Duty Hours. The office will verify your records.</p>
-  <div class="toolbar">
-    <button class="button primary" type="button" id="service-open">Apply for Service Stripe &amp; Star</button>
-    <button class="button primary" type="button" id="service-open-sss">Apply for Special Service Shield (SSS)</button>
+<section class="pub-results-wrap" id="results-wrap" hidden>
+  <div class="section-heading"><h2 id="results-title" tabindex="-1">Member records</h2><small id="updated"></small></div>
+  <div id="results" class="pub-results" aria-live="polite"></div>
+</section>
+<section class="pub-section" id="announcements" aria-labelledby="announcements-title" hidden>
+  <div class="pub-section-head"><h2 id="announcements-title">Announcements</h2></div>
+  <div id="announcement-list" class="pub-announcements"></div>
+</section>
+<section class="pub-section" id="apply" aria-labelledby="apply-title">
+  <h2 id="apply-title">Apply</h2>
+  <div class="pub-apply-grid">
+    <button class="pub-apply-tile service" type="button" id="service-open">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9" r="6"/><path d="m8.5 14-1.5 8 5-3 5 3-1.5-8"/></svg>
+      <strong>Service award</strong><span>Service Stripe &amp; Star, SSS</span>
+    </button>
+    <a class="pub-apply-tile promotion" href="#promotion-apply" id="promotion-open">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 15 7-6 7 6"/><path d="m5 20 7-6 7 6"/><path d="m5 10 7-6 7 6"/></svg>
+      <strong>NCO Promotion</strong><span>Form + Online Interview</span>
+    </a>
   </div>
 </section>
 <section id="service-apply" class="service-apply-host" hidden aria-live="polite"></section>
-<section class="card service-teaser" id="promotion-teaser" aria-labelledby="promotion-teaser-title">
-  <div class="section-heading" style="margin-top:0"><div>
-    <div class="eyebrow">NCO Promotion</div>
-    <h2 id="promotion-teaser-title" style="margin:0">Apply for promotion</h2>
-  </div></div>
-  <p>Submit your details, choose an available Online Interview session, and let the Officers review your preparation privately.</p>
-  <button class="button primary" type="button" id="promotion-open">Open NCO Promotion application</button>
-</section>
 <section id="promotion-apply" class="promotion-apply-host" hidden aria-live="polite">
   <iframe id="promotion-frame" title="NCO Promotion application" data-src="promotion.html?embedded=1" loading="lazy"></iframe>
 </section>
-<footer class="public-footer"><span id="region">Kawasan Pahang Tengah</span><span>Member &amp; award directory · TCCD</span></footer>
+<footer class="public-footer pub-footer"><span>St. John Ambulance of Malaysia</span><span id="region">Kawasan Pahang Tengah</span></footer>
 </main>
 <script src="config.js"></script><script src="public.js"></script>
 __SERVICE_SCRIPTS__

@@ -99,22 +99,19 @@
     });
   }
   function renderNavbar(session) {
-    const find = '<a href="#member-search">Find Member</a>';
-    const service = '<a href="#service-apply" id="nav-service">Service award</a>';
-    const promotion = '<a href="#promotion-apply" id="nav-promotion">NCO Promotion</a>';
     if (!session) {
-      nav.innerHTML = find + service + promotion + '<a id="login-link" class="button primary portal-login" target="_top" href="' + escape(loginHref()) + '">Staff login</a>';
+      nav.innerHTML = '<a id="login-link" class="pub-login" target="_top" href="' + escape(loginHref()) + '">Staff login</a>';
       bindTopLinks();
       return;
     }
-    const parts = [find, service, promotion];
-    if (session.treasurer) parts.push('<a class="portal-link treasurer" href="' + escape(workspaceHref('treasurer')) + '">Treasurer Work</a>');
-    if (session.admin || session.owner) parts.push('<a class="portal-link admin" href="' + escape(workspaceHref('admin')) + '">Admin Work</a>');
+    const parts = [];
+    if (session.treasurer) parts.push('<a class="pub-login portal-link treasurer" href="' + escape(workspaceHref('treasurer')) + '">Treasurer Work</a>');
+    if (session.admin || session.owner) parts.push('<a class="pub-login portal-link admin" href="' + escape(workspaceHref('admin')) + '">Admin Work</a>');
     (session.packages || []).forEach(pkg => {
-      parts.push('<a class="portal-link package-link" href="' + escape(packageHref(session, pkg.id)) + '" title="' + escape(packageHref(session, pkg.id)) + '">' + escape(pkg.label) + '</a>');
+      parts.push('<a class="pub-login portal-link package-link" href="' + escape(packageHref(session, pkg.id)) + '" title="' + escape(packageHref(session, pkg.id)) + '">' + escape(pkg.label) + '</a>');
     });
     parts.push('<span class="portal-email" title="Signed in">' + escape(session.email || '') + '</span>');
-    parts.push('<button type="button" id="logout-link" class="button portal-login">Logout</button>');
+    parts.push('<button type="button" id="logout-link" class="pub-login">Logout</button>');
     nav.innerHTML = parts.join('');
     bindTopLinks();
     const logout = byId('logout-link');
@@ -159,16 +156,147 @@
       .then(response => { if (response.ok) return response.data; throw new Error(response.error || 'The directory is temporarily unavailable.'); });
   }
   // Total Duty hours only (same total as the SSS recommendation). Older published
-  // directories have no dutyHours field, so the line is simply left out.
-  function dutyLine(member) {
+  // directories have no dutyHours field, so the number is simply left out.
+  function dutyHoursOf(member) {
     const hours = Number(member.dutyHours);
-    if (member.dutyHours == null || !Number.isFinite(hours)) return '';
-    return '<div class="duty-hours"><span>Duty hours</span><strong>' + escape(hours.toLocaleString('en-MY', { maximumFractionDigits: 2 })) + ' h</strong></div>';
+    if (member.dutyHours == null || !Number.isFinite(hours)) return null;
+    return hours.toLocaleString('en-MY', { maximumFractionDigits: 2 });
   }
+  function initials(name) {
+    const all = String(name || '').trim().split(/\s+/).filter(Boolean);
+    const letters = all.filter(word => /^\p{L}/u.test(word));
+    const words = letters.length ? letters : all;
+    return ((words[0] || '?')[0] + (words.length > 1 ? words[words.length - 1][0] : '')).toUpperCase();
+  }
+  function statusClass(status) {
+    return ['Active', 'Graduated', 'Withdrawn'].includes(status) ? status : '';
+  }
+  function memberCard(member) {
+    const hours = dutyHoursOf(member);
+    const awards = Array.isArray(member.awards) ? member.awards : [];
+    const stats = (hours == null ? '' : '<div class="pub-stat"><strong>' + escape(hours) + '</strong><span>Duty hours</span></div>')
+      + '<div class="pub-stat"><strong>' + awards.length + '</strong><span>Awards</span></div>';
+    const list = awards.length
+      ? awards.map(award => '<div class="award-item"><span><strong>' + escape(award.name) + '</strong><span class="award-meta"><span>' + escape(award.category) + '</span><span>' + escape(award.level) + '</span></span></span><time>' + escape(award.date) + '</time></div>').join('')
+      : '<div class="award-item muted">No awards recorded yet.</div>';
+    return '<article class="member-card pub-member">'
+      + '<div class="pub-member-top"><span class="pub-avatar" aria-hidden="true">' + escape(initials(member.name)) + '</span>'
+      + '<div class="pub-member-name"><h3>' + escape(member.name) + '</h3><small>SJAM ID · ' + escape(member.sjamId || 'Not assigned') + '</small></div>'
+      + '<span class="pill ' + statusClass(member.status) + '">' + escape(member.status) + '</span></div>'
+      + '<div class="pub-stats">' + stats + '</div>'
+      + '<div class="pub-awards">' + list + '</div></article>';
+  }
+  function matchMembers(payload, query) {
+    const exact = payload.members.filter(member => String(member.sjamId || '').trim().toLowerCase() === query);
+    return exact.length ? exact : payload.members.filter(member => String(member.name).toLowerCase().includes(query));
+  }
+  function showResults(payload, members) {
+    byId('results-wrap').hidden = false;
+    byId('results-title').textContent = members.length + (members.length === 1 ? ' member found' : ' members found');
+    byId('updated').textContent = payload.updatedAt ? 'Updated ' + new Date(payload.updatedAt).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' }) : '';
+    byId('results').innerHTML = members.length ? members.map(memberCard).join('') : '<div class="card empty"><strong>No matching member</strong>Try another spelling or check the complete SJAM ID.</div>';
+    const resultsTitle = byId('results-title');
+    resultsTitle.focus({ preventScroll: true });
+    resultsTitle.scrollIntoView({ block: 'start' });
+  }
+  function showSearchError(error) {
+    byId('message').className = 'message error';
+    byId('message').textContent = error.message;
+    byId('results-wrap').hidden = false;
+    byId('results-title').textContent = 'Member records';
+    byId('updated').textContent = '';
+    byId('results').innerHTML = '<div class="card empty"><strong>Search unavailable</strong>Please retry when the connection is available.</div>';
+  }
+
+  // Live suggestions: the first keystroke loads the directory once (cached 5 min),
+  // then every letter filters it locally. Tap a name to open that one record.
+  const queryInput = byId('query');
+  const suggestions = byId('suggestions');
+  let suggestionItems = [];
+  let activeSuggestion = -1;
+  let suggestTimer = 0;
+  let suggestSeq = 0;
+  function highlight(name, query) {
+    const text = String(name || '');
+    const at = text.toLowerCase().indexOf(query);
+    if (!query || at < 0) return escape(text);
+    return escape(text.slice(0, at)) + '<mark>' + escape(text.slice(at, at + query.length)) + '</mark>' + escape(text.slice(at + query.length));
+  }
+  function closeSuggestions() {
+    suggestions.hidden = true;
+    suggestions.innerHTML = '';
+    suggestionItems = [];
+    activeSuggestion = -1;
+    queryInput.setAttribute('aria-expanded', 'false');
+    queryInput.removeAttribute('aria-activedescendant');
+  }
+  function setActiveSuggestion(index) {
+    const options = suggestions.querySelectorAll('[role="option"]');
+    if (!options.length) return;
+    activeSuggestion = (index + options.length) % options.length;
+    options.forEach((option, i) => option.setAttribute('aria-selected', i === activeSuggestion ? 'true' : 'false'));
+    queryInput.setAttribute('aria-activedescendant', options[activeSuggestion].id);
+    options[activeSuggestion].scrollIntoView({ block: 'nearest' });
+  }
+  function pickSuggestion(index) {
+    const item = suggestionItems[index];
+    if (!item) return;
+    queryInput.value = item.member.name;
+    closeSuggestions();
+    byId('message').textContent = '';
+    showResults(item.payload, [item.member]);
+  }
+  function renderSuggestions(payload, query) {
+    const members = matchMembers(payload, query).slice(0, 6);
+    suggestionItems = members.map(member => ({ member, payload }));
+    activeSuggestion = -1;
+    if (!members.length) {
+      suggestions.innerHTML = '<li class="pub-suggest-empty">No matching member</li>';
+    } else {
+      suggestions.innerHTML = members.map((member, index) => {
+        const hours = dutyHoursOf(member);
+        return '<li id="suggest-' + index + '" role="option" aria-selected="false" data-index="' + index + '">'
+          + '<span class="pub-avatar small" aria-hidden="true">' + escape(initials(member.name)) + '</span>'
+          + '<span class="pub-suggest-text"><strong>' + highlight(member.name, query) + '</strong>'
+          + '<small>' + escape(member.sjamId || 'No SJAM ID') + (hours == null ? '' : ' · ' + escape(hours) + ' Duty hours') + '</small></span></li>';
+      }).join('');
+    }
+    suggestions.hidden = false;
+    queryInput.setAttribute('aria-expanded', 'true');
+  }
+  queryInput.addEventListener('input', () => {
+    clearTimeout(suggestTimer);
+    const query = queryInput.value.trim().toLowerCase();
+    if (query.length < 2) { closeSuggestions(); return; }
+    const seq = ++suggestSeq;
+    suggestTimer = setTimeout(() => {
+      fetchPublic().then(payload => {
+        if (seq !== suggestSeq || !payload || !Array.isArray(payload.members)) return;
+        if (queryInput.value.trim().toLowerCase() !== query) return;
+        renderSuggestions(payload, query);
+      }).catch(() => closeSuggestions());
+    }, 150);
+  });
+  queryInput.addEventListener('keydown', event => {
+    if (suggestions.hidden) return;
+    if (event.key === 'ArrowDown') { event.preventDefault(); setActiveSuggestion(activeSuggestion + 1); }
+    else if (event.key === 'ArrowUp') { event.preventDefault(); setActiveSuggestion(activeSuggestion - 1); }
+    else if (event.key === 'Escape') { closeSuggestions(); }
+    else if (event.key === 'Enter' && activeSuggestion >= 0) { event.preventDefault(); pickSuggestion(activeSuggestion); }
+  });
+  suggestions.addEventListener('mousedown', event => event.preventDefault());
+  suggestions.addEventListener('click', event => {
+    const option = event.target.closest('[role="option"]');
+    if (option) pickSuggestion(Number(option.dataset.index));
+  });
+  queryInput.addEventListener('blur', () => setTimeout(closeSuggestions, 120));
+
   byId('search-form').addEventListener('submit', async event => {
     event.preventDefault();
-    const query = byId('query').value.trim().toLowerCase();
+    const query = queryInput.value.trim().toLowerCase();
     if (!query) return;
+    closeSuggestions();
+    suggestSeq++;
     const button = byId('search-button');
     button.disabled = true;
     button.textContent = 'Searching…';
@@ -176,23 +304,10 @@
     try {
       const payload = await fetchPublic();
       if (!payload || !Array.isArray(payload.members)) throw new Error('The directory returned an invalid response.');
-      // One box (U38): an exact SJAM ID wins; otherwise names match partly.
-      const byId_ = payload.members.filter(member => String(member.sjamId || '').trim().toLowerCase() === query);
-      const members = byId_.length ? byId_ : payload.members.filter(member => String(member.name).toLowerCase().includes(query));
-      byId('results-title').textContent = members.length + (members.length === 1 ? ' member found' : ' members found');
-      byId('updated').textContent = payload.updatedAt ? 'Updated ' + new Date(payload.updatedAt).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' }) : '';
-      byId('results').innerHTML = members.length ? members.map(member => '<article class="card member-card"><div class="member-heading"><div><h2>' + escape(member.name) + '</h2><small>SJAM ID · ' + escape(member.sjamId || 'Not assigned') + '</small></div><span class="pill ' + (['Active', 'Graduated', 'Withdrawn'].includes(member.status) ? member.status : '') + '">' + escape(member.status) + '</span></div>' + dutyLine(member) + (member.awards.length ? member.awards.map(award => '<div class="award-item"><strong>' + escape(award.name) + '</strong><div class="award-meta"><span>' + escape(award.category) + '</span><span>' + escape(award.level) + '</span><time>' + escape(award.date) + '</time></div></div>').join('') : '<div class="award-item muted">No awards recorded yet.</div>') + '</article>').join('') : '<div class="card empty" style="grid-column:1/-1"><strong>No matching member</strong>Try another spelling or check the complete SJAM ID.</div>';
+      showResults(payload, matchMembers(payload, query));
     } catch (error) {
-      byId('message').className = 'message error';
-      byId('message').textContent = error.message;
-      byId('results-title').textContent = 'Member records';
-      byId('updated').textContent = '';
-      byId('results').innerHTML = '<div class="card empty" style="grid-column:1/-1"><strong>Search unavailable</strong>Please retry when the connection is available.</div>';
-      return;
-    } finally { button.disabled = false; button.textContent = 'Search members'; }
-    const resultsTitle = byId('results-title');
-    resultsTitle.focus({ preventScroll: true });
-    resultsTitle.scrollIntoView({ block: 'center' });
+      showSearchError(error);
+    } finally { button.disabled = false; button.textContent = 'Search'; }
   });
 
   // ---- Service Stripe & Star application (public, anonymous) ----
@@ -200,7 +315,6 @@
   // domain + transport + service-applications + service-pdf + service-ui).
   const serviceHost = byId('service-apply');
   const serviceOpen = byId('service-open');
-  const serviceTeaser = byId('service-teaser');
   let mountedAwardType;
   function mountServiceForm(awardType) {
     if (mountedAwardType === awardType) return true;
@@ -213,11 +327,11 @@
     return true;
   }
   function openServiceForm(awardType) {
-    if (serviceTeaser) serviceTeaser.hidden = true;
     if (serviceHost) serviceHost.hidden = false;
     if (mountServiceForm(awardType)) {
       const heading = serviceHost.querySelector('h2');
-      if (heading) { heading.setAttribute('tabindex', '-1'); heading.focus(); }
+      if (heading) { heading.setAttribute('tabindex', '-1'); heading.focus({ preventScroll: true }); }
+      serviceHost.scrollIntoView({ block: 'start' });
       return;
     }
     if (serviceHost) {
@@ -226,8 +340,6 @@
     }
   }
   if (serviceOpen) serviceOpen.addEventListener('click', () => openServiceForm('ServiceStripeStar'));
-  const serviceOpenSSS = byId('service-open-sss');
-  if (serviceOpenSSS) serviceOpenSSS.addEventListener('click', () => openServiceForm('SpecialServiceShield'));
   // Deep link: #service-apply opens the form directly.
   function openServiceFromHash() {
     if (location.hash === '#service-apply') openServiceForm('ServiceStripeStar');
@@ -239,20 +351,18 @@
 
   // ---- NCO Promotion application (public, anonymous) ----
   const promotionHost = byId('promotion-apply');
-  const promotionTeaser = byId('promotion-teaser');
   const promotionFrame = byId('promotion-frame');
   function openPromotionForm() {
     if (promotionFrame && !promotionFrame.getAttribute('src')) {
       promotionFrame.src = promotionFrame.dataset.src + (assetVersion ? '&v=' + encodeURIComponent(assetVersion) : '');
     }
-    if (promotionTeaser) promotionTeaser.hidden = true;
     if (promotionHost) promotionHost.hidden = false;
     if (promotionHost) promotionHost.scrollIntoView({ block: 'start' });
   }
   const promotionOpen = byId('promotion-open');
+  // The tile is a #promotion-apply link; a second tap (hash unchanged) still opens it.
   if (promotionOpen) promotionOpen.addEventListener('click', () => {
-    if (location.hash !== '#promotion-apply') location.hash = 'promotion-apply';
-    else openPromotionForm();
+    if (location.hash === '#promotion-apply') openPromotionForm();
   });
   window.addEventListener('hashchange', () => {
     if (location.hash === '#promotion-apply') openPromotionForm();

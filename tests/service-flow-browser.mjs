@@ -119,8 +119,8 @@ async function makePdfBytes(title) {
     const publicPage = await browser.newPage({ viewport: { width: 375, height: 800 } });
     publicPage.on('pageerror', e => errors.push('public: ' + e.message));
     await armProxy(publicPage, 'owner');
-    await publicPage.goto(BASE + '/index.html', { waitUntil: 'domcontentloaded' });
-    await publicPage.locator('#service-open-sss').click();
+    // SSS has no tile of its own: the Service award form switches type, and #service-apply-sss deep-links it.
+    await publicPage.goto(BASE + '/index.html#service-apply-sss', { waitUntil: 'domcontentloaded' });
     await publicPage.locator('#svc-sss-fields').waitFor({ state: 'visible' });
     assert.equal(await publicPage.locator('#svc-award-type').inputValue(), 'SpecialServiceShield');
     assert.equal(await publicPage.locator('#svc-years-fields').isVisible(), false);
