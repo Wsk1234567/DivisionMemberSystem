@@ -839,3 +839,26 @@ body.pub{background:#f7f3ef;color:#1d2433}
 .pub-footer{justify-content:center;gap:6px 14px;text-align:center;border-top:0;margin-top:28px}
 @media(prefers-reduced-motion:reduce){.pub-results-wrap *{scroll-behavior:auto}}
 #results-title:focus{outline:none}
+/* Public homepage, computer width: taller hero, one 1080px column, footer at the bottom. */
+body.pub{min-height:100vh;display:flex;flex-direction:column}
+body.pub .pub-main{flex:1 0 auto;width:100%;display:flex;flex-direction:column}
+body.pub .pub-footer{margin-top:auto;padding-top:40px}
+@media(min-width:900px){
+  .pub-hero{--edge:max(32px,calc((100vw - 1080px)/2));padding:28px var(--edge) 132px;border-radius:0 0 48px 48px}
+  .pub-hero-mark{width:420px;height:420px;right:var(--edge);top:auto;bottom:-70px;opacity:.1}
+  .pub-hero-text{margin-top:72px;gap:16px}
+  .pub-eyebrow{font-size:13px}
+  .pub-hero h1{font-size:4.4rem}
+  body.pub .pub-main{max-width:none;padding:0 max(32px,calc((100vw - 1080px)/2))}
+  .pub-search{margin-top:-72px;padding:18px;border-radius:26px}
+  .pub-search-form{min-height:64px;padding:0 8px 0 18px}
+  .pub-search-form input{font-size:18px}
+  .pub-search-go{min-height:50px;padding:0 26px;font-size:16px}
+  .pub-section{margin-top:40px;gap:14px}
+  .pub-section h2,.pub-results-wrap h2{font-size:20px}
+  .pub-apply-grid{gap:16px}
+  .pub-apply-tile{min-height:170px;padding:24px;border-radius:24px}
+  .pub-apply-tile svg{width:34px;height:34px;margin-bottom:auto}
+  .pub-apply-tile strong{font-size:20px}
+  .pub-apply-tile span{font-size:14px}
+}
