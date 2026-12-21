@@ -1839,7 +1839,8 @@
     OtFinance: ['07_Activity_Finance_OT_OC_Treasurer.pdf', 3],
     // Annual Finance manual (Owner 2026-12-20): Treasurer's yearly account.
     AnnualFinance: ['09_Treasurer_Annual_Finance.pdf', 3],
-    Bf18: ['10_Admin_BF18_Inspection.pdf', 2]
+    Bf18: ['10_Admin_BF18_Inspection.pdf', 2],
+    Bf1: ['11_Admin_BF1_Annual_Return.pdf', 3]
   };
   function updateHelpLink(key) {
     const link = byId('help-link');
