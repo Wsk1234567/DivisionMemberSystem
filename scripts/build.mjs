@@ -90,6 +90,11 @@ for (const dir of ['dist', 'preview']) {
   await fs.mkdir(path.join(root, dir, 'manuals'), { recursive: true });
   for (const name of (await fs.readdir(path.join(root, 'src/manuals'))).filter(name => /^\d\d_[A-Za-z0-9_]+\.pdf$/.test(name))) await fs.copyFile(path.join(root, 'src/manuals', name), path.join(root, dir, 'manuals', name));
 }
+// Public homepage art (logo, capybara, badges, Plus Jakarta Sans + its OFL licence).
+for (const dir of ['dist', 'preview']) {
+  await fs.mkdir(path.join(root, dir, 'home'), { recursive: true });
+  for (const name of (await fs.readdir(path.join(root, 'src/home'))).filter(name => /^[a-z0-9-]+\.(svg|webp|woff2)$|^OFL\.txt$/.test(name))) await fs.copyFile(path.join(root, 'src/home', name), path.join(root, dir, 'home', name));
+}
 await write('dist/.nojekyll', '');
 await write('dist/admin.html', githubAdmin.replace(versionedScript('admin.js'), versionedScript('firebase-admin-auth.js') + versionedScript('admin.js')));
 for (const file of ['domain.js', 'workbook.js', 'finance-templates.js', 'finance-workbook.js', 'finance-pdf.js', 'admin.js', 'transport.js', 'i18n.js', 'brand.js', 'activity-intro.js', 'duty-pdf.js', 'duty-record-ui.js', 'letter-pdf.js', 'letterhead.js', 'letter-tools-ui.js', 'annual-finance-doc.js', 'annual-finance-ui.js', 'bf18.js']) await write('dist/' + file, await read('src/' + file));
@@ -113,7 +118,7 @@ for (const retired of ['member-direct.js', 'member-direct-store.js']) {
     publicFiles.splice(publicFiles.indexOf(retired), 1);
   }
 }
-approvedFiles.push('manuals', 'promotion.html', 'promotion.js', 'promotion-firebase.js', 'promotion-owner.html', 'promotion-owner.js', 'firebase-admin-auth.js');
+approvedFiles.push('manuals', 'home', 'promotion.html', 'promotion.js', 'promotion-firebase.js', 'promotion-owner.html', 'promotion-owner.js', 'firebase-admin-auth.js');
 for (const name of ['fast-data-worker.mjs', 'fast-data-store.mjs', 'fast-data-core.mjs', 'fast-data-google.mjs', 'domain.js']) await write('build/fast-data/' + name, await read('src/' + name));
 await write('build/fast-data/wrangler.jsonc', JSON.stringify({ name: 'tccd-fast-data', main: 'fast-data-worker.mjs', compatibility_date: '2026-11-29', keep_vars: true, vars: { FIRESTORE_PROJECT_ID: 'tccd-942b9', ALLOWED_ORIGIN: 'https://wsk1234567.github.io' } }, null, 2));
 if (publicFiles.some(name => !approvedFiles.includes(name))) throw new Error('Unexpected file in public dist. Review before publishing.');
