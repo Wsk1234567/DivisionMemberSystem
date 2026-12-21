@@ -125,7 +125,7 @@
       if (!row.gender) { missing.gender++; return; }
       if (!row.kaum) { missing.kaum++; return; }
       const g = row.gender + '-' + (row.adult ? 'Dewasa' : 'Kadet');
-      [row.jawatan, 'JUMLAH'].forEach(j => { counts[j][g][row.kaum]++; });
+      [counts[row.jawatan] ? row.jawatan : 'Ahli', 'JUMLAH'].forEach(j => { if (counts[j][g] && counts[j][g][row.kaum] != null) counts[j][g][row.kaum]++; });
     });
     return { counts, missing, total: rows.length };
   }
@@ -212,12 +212,14 @@
   const fileName = report => 'BF1 Penyata Tahunan ' + report.year + '.xlsx';
 
   // ---------- UI ----------
+  // Owner 2026-12-21: the page starts empty. "Transfer" copies that year's system data into a
+  // BF1 draft (kept in this browser); every box of the draft can then be checked and changed.
   const escape = value => String(value == null ? '' : value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   function loadSaved() {
     try { const v = JSON.parse(root.localStorage.getItem(STORE_KEY)); return v && typeof v === 'object' ? v : {}; } catch (error) { return {}; }
   }
   function storeSaved(value) { try { root.localStorage.setItem(STORE_KEY, JSON.stringify(value)); } catch (error) { /* storage unavailable */ } }
-  const options = (list, value, labels, empty) => (empty ? '<option value=""' + (value ? '' : ' selected') + '>' + escape(empty) + '</option>' : '') + list.map(v => '<option value="' + escape(v) + '"' + (v === value ? ' selected' : '') + '>' + escape(labels ? labels[v] || v : v) + '</option>').join('');
+  const options = (list, value, labels, empty) => (empty != null ? '<option value=""' + (value ? '' : ' selected') + '>' + escape(empty) + '</option>' : '') + list.map(v => '<option value="' + escape(v) + '"' + (v === value ? ' selected' : '') + '>' + escape(labels ? labels[v] || v : v) + '</option>').join('');
   function defaultHeader(state) {
     const h = {};
     HEADER_FIELDS.forEach(([key, , , value]) => { h[key] = value; });
@@ -225,125 +227,168 @@
     if (adult) h.penguasa = str(adult.name).toUpperCase();
     return h;
   }
+  // A transferred draft row: plain values only, so every box can be edited.
+  const ROW_KEYS = ['memberId', 'adult', 'name', 'sjamId', 'ic', 'jawatan', 'gender', 'kaum', 'pcDate', 'rawatDate', 'dim', 'status', 'hours', 'cekap'];
+  const toDraft = row => { const d = { key: row.key }; ROW_KEYS.forEach(k => { d[k] = row[k]; }); return d; };
+  const needsCheck = row => !row.gender || !row.kaum || !row.sjamId || !row.ic || !row.name;
+  const stamp = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.getDate() + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()] + ', ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 
   function render(host, ctx) {
     if (!ctx || !(ctx.owner || ctx.admin)) { host.innerHTML = '<div class="card"><p>Owner or Admin only.</p></div>'; return; }
+    const L = (en, zh) => (ctx.lang ? ctx.lang(en, zh) : en);
     const state = ctx.state || {};
+    const avatar = seed => root.TCCD_BRAND && root.TCCD_BRAND.avatarFor ? '<img class="bf1-ava" src="' + root.TCCD_BRAND.avatarFor(seed) + '" alt="">' : '<span class="bf1-ava"></span>';
     const yearList = years(state);
     let saved = loadSaved();
     let year = yearList.includes(Number(saved.lastYear)) ? Number(saved.lastYear) : yearList[0];
+    let tab = 'list';
+    let filter = 'all';
+    let search = '';
+    let open = '';
     let message = '';
     let isError = false;
     let busy = false;
-    let rows = [];
-    let filter = 'all';
-    let search = '';
     const yearStore = () => { saved.years = saved.years || {}; saved.years[year] = saved.years[year] || {}; return saved.years[year]; };
+    const draft = () => yearStore().draft || null;
+    const save = () => storeSaved(saved);
     const header = () => Object.assign(defaultHeader(state), saved.header || {});
-    const report = () => ({ year, header: header(), extra: yearStore().extra || {}, rows });
-    const refresh = () => { rows = buildRows(state, year, saved); };
-    const n = value => value ? String(value) : '';
 
-    function summaryHtml(t) {
+    function transfer() {
+      const rows = buildRows(state, year, {}).map(toDraft);
+      const old = draft();
+      yearStore().draft = { takenAt: new Date().toISOString(), rows, extra: old ? old.extra || {} : {}, added: 0 };
+      save();
+    }
+    function heroHtml(d) {
+      const ya = d.rows.filter(r => r.cekap === 'YA').length;
+      const fix = d.rows.filter(needsCheck).length;
+      const tile = (key, num, label, tone) => '<button type="button" class="bf1-stat ' + tone + (filter === key && tab === 'list' ? ' on' : '') + '" data-filter="' + key + '"><strong>' + num + '</strong><span>' + escape(label) + '</span></button>';
+      return '<section class="bf1-hero"><div class="bf1-hero-top"><div><small>SJAM-OPS-01-BF1</small><h2>BF1 · ' + year + '</h2><p>' + escape(L('Transferred ', 'Transfer 于 ')) + escape(stamp(d.takenAt)) + '</p></div>' +
+        '<div class="bf1-hero-actions"><button type="button" class="bf1-btn gold" data-download' + (busy ? ' disabled' : '') + '>⬇ ' + escape(L('Download Excel', '下载 Excel')) + '</button>' +
+        '<button type="button" class="bf1-btn ghost" data-transfer>↻ ' + escape(L('Transfer again', '重新 Transfer')) + '</button></div></div>' +
+        '<div class="bf1-stats">' + tile('all', d.rows.length, L('names', '人'), 'blue') + tile('YA', ya, 'Cekap YA', 'green') + tile('fix', fix, L('to check', '要检查'), fix ? 'amber' : 'grey') + '</div>' +
+        (message ? '<p class="bf1-msg' + (isError ? ' err' : '') + '" role="status">' + escape(message) + '</p>' : '') + '</section>';
+    }
+    function tabsHtml() {
+      const t = (key, label) => '<button type="button" class="chip' + (tab === key ? ' active' : '') + '" data-tab="' + key + '">' + label + '</button>';
+      return '<div class="chip-row bf1-tabs">' + t('list', '👥 ' + L('Name list', '名单')) + t('page1', '📊 ' + L('Page 1 counts', '第 1 页人数')) + t('more', '🚑 ' + L('Cases & transport', 'Kes & Pengangkutan')) + t('division', '🏫 ' + L('Division', 'Division 资料')) + '</div>';
+    }
+    const pillCekap = v => '<span class="bf1-tag ' + (v === 'YA' ? 'ok' : v === 'TIDAK' ? 'no' : 'na') + '">' + (v || '—') + '</span>';
+    function cardHtml(row, i) {
+      const k = escape(row.key);
+      const isOpen = open === row.key;
+      const sub = [row.sjamId ? 'SJAM ' + row.sjamId : L('no SJAM ID', '没有 SJAM ID'), row.jawatan, (row.gender === 'L' ? 'Ambulans' : row.gender === 'P' ? 'Perawatan' : '?') + (row.adult ? ' · Dewasa' : '')].map(escape).join(' · ');
+      const head = '<button type="button" class="bf1-card-head" data-open="' + k + '" aria-expanded="' + isOpen + '"><span class="bf1-no">' + (i + 1) + '</span>' + avatar(row.memberId || row.key) +
+        '<span class="bf1-who"><strong>' + escape(row.name || L('(new person)', '（新的人）')) + (needsCheck(row) ? ' <em class="bf1-dot" title="check">!</em>' : '') + '</strong><small>' + sub + '</small></span>' +
+        '<span class="bf1-tags"><span class="bf1-tag">DIM ' + escape(row.dim) + '</span><span class="bf1-tag">' + (row.hours == null || row.hours === '' ? '—' : escape(row.hours)) + 'h</span><span class="bf1-tag ' + (row.status === 'H' ? 'ok' : row.status === 'K' ? 'na' : 'no') + '">' + escape(row.status) + '</span>' + pillCekap(row.cekap) + '</span></button>';
+      if (!isOpen) return '<article class="bf1-card" data-row="' + k + '">' + head + '</article>';
+      const f = (field, label, control) => '<label class="bf1-f"><span>' + escape(label) + '</span>' + control + '</label>';
+      const input = (field, type) => '<input type="' + (type || 'text') + '" data-f="' + field + '" value="' + escape(row[field] == null ? '' : row[field]) + '">';
+      const sel = (field, list, labels, empty) => '<select data-f="' + field + '">' + options(list, row[field], labels, empty) + '</select>';
+      const chips = (field, list) => '<div class="bf1-seg">' + list.map(v => '<button type="button" class="chip' + (str(row[field]) === v ? ' active' : '') + '" data-set="' + field + '" data-v="' + v + '">' + (v || '—') + '</button>').join('') + '</div>';
+      return '<article class="bf1-card open" data-row="' + k + '">' + head + '<div class="bf1-edit">' +
+        f('name', L('Name', '名字'), input('name')) + f('sjamId', 'SJAM ID', input('sjamId')) + f('ic', 'IC', input('ic')) +
+        f('jawatan', 'Keanggotaan', sel('jawatan', JAWATAN_NAMES)) + f('adult', 'Dewasa / Kadet', '<select data-f="adult"><option value="0"' + (row.adult ? '' : ' selected') + '>Kadet</option><option value="1"' + (row.adult ? ' selected' : '') + '>Dewasa</option></select>') +
+        f('gender', 'L / P', chips('gender', ['L', 'P'])) + f('kaum', 'Kaum', sel('kaum', KAUM, KAUM_LABEL, '—')) +
+        f('pcDate', L('First aid exam (BFA/EFA)', '急救考试 BFA/EFA'), input('pcDate')) + f('rawatDate', L('Perawatan exam', 'Perawatan 考试'), input('rawatDate')) +
+        f('dim', 'DIM', input('dim', 'number')) + f('hours', L('Duty hours', 'Duty 时数'), input('hours', 'number')) +
+        f('status', 'Perbarisan', chips('status', STATUSES)) + f('cekap', 'Cekap', chips('cekap', ['YA', 'TIDAK', ''])) +
+        '<div class="bf1-edit-foot"><button type="button" class="button small danger" data-remove="' + k + '">' + escape(L('Remove from BF1', '从 BF1 拿掉')) + '</button><button type="button" class="button small" data-open="' + k + '">' + escape(L('Done', '好了')) + '</button></div></div></article>';
+    }
+    const visible = row => (filter === 'all' || (filter === 'YA' && row.cekap === 'YA') || (filter === 'fix' && needsCheck(row))) && (!search || str(row.name).includes(search.toUpperCase()) || str(row.sjamId).includes(search));
+    function listHtml(d) {
+      const cards = d.rows.map((row, i) => visible(row) ? cardHtml(row, i) : '').join('');
+      return '<div class="bf1-toolbar"><input type="search" class="bf1-search" data-search placeholder="🔍 ' + escape(L('Name or SJAM ID', '名字或 SJAM ID')) + '" value="' + escape(search) + '"><button type="button" class="bf1-btn ghost dark" data-add>＋ ' + escape(L('Add person', '加人')) + '</button></div>' +
+        '<div class="bf1-list">' + (cards || '<p class="bf1-none">🦫 ' + escape(L('Nobody here.', '这里没有人。')) + '</p>') + '</div>';
+    }
+    function page1Html(d) {
+      const t = tally(d.rows);
       const groups = [['L-Dewasa', 'Dewasa'], ['L-Kadet', 'Kadet'], ['P-Dewasa', 'Dewasa'], ['P-Kadet', 'Kadet']];
-      const head = '<tr><th rowspan="2">Keanggotaan</th><th colspan="8">AMBULANS (lelaki)</th><th colspan="8">PERAWATAN (perempuan)</th></tr><tr>' + groups.map(([, l]) => '<th colspan="4">' + l + '</th>').join('') + '</tr><tr><th></th>' + groups.map(() => KAUM.map(k => '<th>' + k + '</th>').join('')).join('') + '</tr>';
+      const n = v => v ? String(v) : '';
+      const head = '<tr><th rowspan="2"></th><th colspan="8">AMBULANS</th><th colspan="8">PERAWATAN</th></tr><tr>' + groups.map(([, l]) => '<th colspan="4">' + l + '</th>').join('') + '</tr><tr><th></th>' + groups.map(() => KAUM.map(k => '<th>' + k + '</th>').join('')).join('') + '</tr>';
       const used = JAWATAN_NAMES.filter(j => groups.some(([g]) => KAUM.some(k => t.counts[j][g][k])));
       const body = used.concat(['JUMLAH']).map(j => '<tr' + (j === 'JUMLAH' ? ' class="bf18-total"' : '') + '><th>' + escape(j) + '</th>' + groups.map(([g]) => KAUM.map(k => '<td>' + n(t.counts[j][g][k]) + '</td>').join('')).join('') + '</tr>').join('');
-      return '<div class="card"><h3 style="margin-top:0">Keanggotaan (page 1)</h3><p class="hint">Counted from the name list below. Only rows with people are shown here; the Excel has every row.</p><div class="table-wrap"><table class="bf18-table">' + head + body + '</table></div></div>';
+      return '<div class="card bf1-pane"><p class="bf1-hint">' + escape(L('Counted from the name list. Ambulans = L, Perawatan = P.', '从名单自动数。Ambulans = L，Perawatan = P。')) + '</p><div class="table-wrap"><table class="bf18-table">' + head + body + '</table></div></div>';
     }
-    function warnHtml(t) {
-      const lines = [];
-      if (t.missing.gender) lines.push(t.missing.gender + ' person(s) have no L/P (no IC in the system). Pick L or P below, or they are not counted on page 1.');
-      if (t.missing.kaum) lines.push(t.missing.kaum + ' person(s) have no Kaum. Pick one below, or they are not counted on page 1.');
-      if (t.missing.sjamId) lines.push(t.missing.sjamId + ' person(s) have no SJAM ID. Add it in Members, or the box stays empty.');
-      if (t.missing.ic) lines.push(t.missing.ic + ' person(s) have no IC. Add it in Members, or the box stays empty.');
-      return lines.length ? '<div class="bf18-warn">' + lines.map(line => '<p class="error" style="margin:4px 0">' + escape(line) + '</p>').join('') + '</div>' : '';
-    }
-    function rowHtml(row, i) {
-      const k = escape(row.key);
-      const facts = ['DIM ' + row.dim, 'Duty ' + (row.hours == null ? '—' : row.hours + 'h'), 'BFA/EFA ' + (row.pcDate || '-'), row.rawatDate ? 'Home Nursing ' + row.rawatDate : '', 'Cekap ' + (row.cekap || '—')].filter(Boolean).join(' · ');
-      return '<div class="bf1-row' + (row.cekap === 'YA' ? '' : ' bf18-away') + '" data-row="' + k + '">' +
-        '<span class="bf18-no">' + (i + 1) + '</span>' +
-        '<div class="bf18-name"><strong>' + escape(row.name) + '</strong><small class="muted">' + (row.sjamId ? 'SJAM ' + escape(row.sjamId) : 'No SJAM ID') + '</small><small class="muted">' + escape(facts) + '</small></div>' +
-        '<label class="bf18-f bf1-jawatan"><span>Keanggotaan</span><select data-f="jawatan">' + options(JAWATAN_NAMES, row.jawatan) + '</select></label>' +
-        '<label class="bf18-f bf18-gender"><span>L/P</span><select data-f="gender">' + options(['L', 'P'], row.gender, null, '—') + '</select></label>' +
-        '<label class="bf18-f bf18-kaum-f"><span>Kaum</span><select data-f="kaum">' + options(KAUM, row.kaum, KAUM_LABEL, '—') + '</select></label>' +
-        '<div class="bf18-status" role="group" aria-label="Perbarisan H / TH / K">' + STATUSES.map(s => '<button type="button" class="chip' + (row.status === s ? ' active' : '') + '" aria-pressed="' + (row.status === s) + '" data-status="' + s + '">' + s + '</button>').join('') + '</div></div>';
-    }
-    const visible = row => (filter === 'all' || (filter === 'YA' && row.cekap === 'YA') || (filter === 'TIDAK' && row.cekap !== 'YA') || (filter === 'fix' && (!row.gender || !row.kaum || !row.sjamId || !row.ic))) && (!search || row.name.includes(search.toUpperCase()) || row.sjamId.includes(search));
-    function filterHtml() {
-      const count = key => rows.filter(row => { const f = filter; filter = key; const s = search; search = ''; const v = visible(row); filter = f; search = s; return v; }).length;
-      const chip = (key, label) => '<button type="button" class="chip' + (filter === key ? ' active' : '') + '" aria-pressed="' + (filter === key) + '" data-filter="' + key + '">' + label + ' (' + count(key) + ')</button>';
-      return '<div class="bf18-filter"><div class="chip-row" role="group" aria-label="Show">' + chip('all', 'All') + chip('YA', 'Cekap YA') + chip('TIDAK', 'Not YA') + chip('fix', 'Missing info') + '</div>' +
-        '<label class="field bf18-search"><span>Find a name</span><input type="search" data-search value="' + escape(search) + '" placeholder="Name or SJAM ID"></label></div>';
-    }
-    function listHtml() {
-      const shown = rows.map((row, i) => visible(row) ? rowHtml(row, i) : '').join('');
-      return shown || '<p class="muted">Nobody here.</p>';
-    }
-    let drawing = false;
-    function draw() {
-      if (drawing) return;
-      drawing = true;
-      try { drawNow(); } finally { drawing = false; }
+    function fieldsHtml(list, values, attr) {
+      return '<div class="bf1-grid">' + list.map(([key, label]) => '<label class="bf1-f"><span>' + escape(label) + '</span><input type="text" ' + attr + '="' + key + '" value="' + escape(values[key] == null ? '' : values[key]) + '"></label>').join('') + '</div>';
     }
     function drawNow() {
-      refresh();
-      const t = tally(rows);
-      const h = header();
-      const ex = yearStore().extra || {};
-      const pages = Math.max(1, Math.ceil(rows.length / PAGE2.count));
-      host.innerHTML = '<div class="letter-tool bf18-tool">' +
-        '<div class="card"><div class="bf18-top"><label class="field"><span>Tahun (year ending 31 Disember)</span><select data-year>' + yearList.map(y => '<option value="' + y + '"' + (y === year ? ' selected' : '') + '>' + y + '</option>').join('') + '</select></label></div>' +
-        '<details class="bf1-header"><summary>Division details (page 1 top)</summary><p class="hint">Typed once; remembered on this computer.</p><div class="bf1-grid">' +
-        HEADER_FIELDS.map(([key, label]) => '<label class="field"><span>' + escape(label) + '</span><input type="text" data-h="' + key + '" value="' + escape(h[key]) + '"></label>').join('') + '</div></details></div>' +
-        summaryHtml(t) +
-        '<div class="card"><div class="section-heading" style="margin-top:0"><h3 style="margin:0">Name list (' + rows.length + ')</h3></div>' +
-        '<p class="hint">Everyone Active in ' + year + '. Exam dates, DIM, Duty hours and Cekap come from the system. Perbarisan: H = came to an Inspection activity, TH = did not; press K for anyone excused. Keanggotaan, L/P and Kaum can be changed; the change is remembered on this computer.</p>' +
-        warnHtml(t) + filterHtml() + '<div class="bf18-list">' + listHtml() + '</div></div>' +
-        '<div class="card"><h3 style="margin-top:0">Kes dirawat and Pengangkutan (page 1)</h3><p class="hint">The system does not keep these. Type the numbers, or leave empty.</p><div class="bf1-grid">' +
-        EXTRA_FIELDS.map(([key, label]) => '<label class="field"><span>' + escape(label) + '</span><input type="text" data-x="' + key + '" value="' + escape(ex[key] == null ? '' : ex[key]) + '"></label>').join('') + '</div>' +
-        '<div class="toolbar"><button type="button" class="button primary" data-download' + (busy ? ' disabled' : '') + '>Download BF1 Excel</button></div>' +
-        '<p class="hint">' + rows.length + ' names on ' + pages + ' list page' + (pages > 1 ? 's' : '') + ' (30 a page). Tandatangan and Pengesahan are left empty for signing.</p>' +
-        '<p data-msg class="' + (isError ? 'error' : 'hint') + '" role="status"' + (message ? '' : ' hidden') + '>' + escape(message) + '</p></div></div>';
+      const d = draft();
+      const yearPick = '<label class="bf1-year"><span>' + escape(L('Year', '年份')) + '</span><select data-year>' + yearList.map(y => '<option value="' + y + '"' + (y === year ? ' selected' : '') + '>' + y + '</option>').join('') + '</select></label>';
+      if (!d) {
+        host.innerHTML = '<div class="bf1-tool">' + yearPick + '<section class="bf1-empty">' + avatar('bf1-' + year) +
+          '<h2>BF1 · ' + year + '</h2><p>' + escape(L('Nothing here yet. Bring in this year\'s records, then check them.', '还没有资料。先把今年的资料 Transfer 进来，再检查。')) + '</p>' +
+          '<button type="button" class="bf1-btn gold big" data-transfer>✨ ' + escape(L('Transfer ' + year + ' data', 'Transfer ' + year + ' 的资料')) + '</button>' +
+          '<ol class="bf1-steps"><li><b>1</b>' + escape(L('Transfer', 'Transfer')) + '</li><li><b>2</b>' + escape(L('Check & change', '检查、修改')) + '</li><li><b>3</b>' + escape(L('Download Excel', '下载 Excel')) + '</li></ol></section></div>';
+        return;
+      }
+      let pane = '';
+      if (tab === 'list') pane = listHtml(d);
+      else if (tab === 'page1') pane = page1Html(d);
+      else if (tab === 'more') pane = '<div class="card bf1-pane"><p class="bf1-hint">' + escape(L('Not kept in the system. Leave empty if none.', '系统没有这些，没有就留空。')) + '</p>' + fieldsHtml(EXTRA_FIELDS, d.extra || {}, 'data-x') + '</div>';
+      else pane = '<div class="card bf1-pane"><p class="bf1-hint">' + escape(L('Top of page 1. Same every year; remembered here.', '第 1 页最上面。每年一样，会记住。')) + '</p>' + fieldsHtml(HEADER_FIELDS, header(), 'data-h') + '</div>';
+      host.innerHTML = '<div class="bf1-tool">' + yearPick + heroHtml(d) + tabsHtml() + pane + '</div>';
     }
-    const save = () => storeSaved(saved);
-    const rowByKey = key => rows.find(r => r.key === key);
+    let drawing = false;
+    function draw() { if (drawing) return; drawing = true; try { drawNow(); } finally { drawing = false; } }
+    const rowByKey = key => (draft() ? draft().rows.find(r => r.key === key) : null);
+    function setRow(row, field, value) {
+      if (field === 'adult') row.adult = value === '1';
+      else if (field === 'dim') row.dim = value === '' ? 0 : Math.max(0, Math.floor(Number(value) || 0));
+      else if (field === 'hours') row.hours = value === '' ? null : Math.max(0, Number(value) || 0);
+      else if (field === 'name') row.name = value.toUpperCase();
+      else row[field] = value;
+    }
 
     host.addEventListener('change', event => {
       const el = event.target;
-      if (el.matches('[data-year]')) { year = Number(el.value); saved.lastYear = year; save(); message = ''; draw(); return; }
+      if (el.matches('[data-year]')) { year = Number(el.value); saved.lastYear = year; open = ''; message = ''; save(); draw(); return; }
       if (el.dataset.h) { saved.header = Object.assign({}, saved.header, { [el.dataset.h]: el.value.trim() }); save(); return; }
-      if (el.dataset.x) { const s = yearStore(); s.extra = Object.assign({}, s.extra, { [el.dataset.x]: el.value.trim() }); save(); return; }
+      if (el.dataset.x) { const d = draft(); d.extra = Object.assign({}, d.extra, { [el.dataset.x]: el.value.trim() }); save(); return; }
       const line = el.closest('[data-row]');
-      if (!line || !el.dataset.f) return;
-      const row = rowByKey(line.dataset.row);
-      if (!row) return;
-      saved.members = saved.members || {};
-      saved.members[row.memberId] = Object.assign({}, saved.members[row.memberId], { [el.dataset.f]: el.value });
-      save(); draw();
+      const row = line && rowByKey(line.dataset.row);
+      if (!row || !el.dataset.f) return;
+      setRow(row, el.dataset.f, el.value.trim()); save(); draw();
     });
     host.addEventListener('input', event => {
       if (!event.target.matches('[data-search]')) return;
       search = event.target.value.trim();
-      const el = host.querySelector('.bf18-list');
-      if (el) el.innerHTML = listHtml();
+      const d = draft();
+      const list = host.querySelector('.bf1-list');
+      if (d && list) list.innerHTML = d.rows.map((row, i) => visible(row) ? cardHtml(row, i) : '').join('') || '<p class="bf1-none">🦫</p>';
     });
     host.addEventListener('click', async event => {
       const el = event.target.closest('button');
       if (!el || !host.contains(el)) return;
+      const d = draft();
+      if (el.hasAttribute('data-transfer')) {
+        if (d && !root.confirm(L('Transfer again? Your changes in this BF1 will be replaced by the system data.', '重新 Transfer？你在这份 BF1 的修改会被系统资料盖过。'))) return;
+        transfer(); tab = 'list'; filter = 'all'; open = ''; message = L('Transferred. Check the list, then download.', 'Transfer 好了。检查名单，再下载。'); isError = false; draw(); return;
+      }
+      if (el.dataset.tab) { tab = el.dataset.tab; draw(); return; }
+      if (el.dataset.filter) { tab = 'list'; filter = el.dataset.filter; draw(); return; }
+      if (el.dataset.open != null) { open = open === el.dataset.open ? '' : el.dataset.open; draw(); return; }
       const line = el.closest('[data-row]');
-      if (el.dataset.status && line) {
+      if (el.dataset.set && line) {
         const row = rowByKey(line.dataset.row);
-        if (!row) return;
-        const s = yearStore(); s.status = s.status || {}; s.status[row.memberId] = el.dataset.status;
-        save(); draw();
-      } else if (el.dataset.filter) {
-        filter = el.dataset.filter; draw();
-      } else if (el.hasAttribute('data-download')) {
-        busy = true; message = 'Making the Excel…'; isError = false; draw();
+        if (row) { setRow(row, el.dataset.set, el.dataset.v); save(); draw(); }
+        return;
+      }
+      if (el.dataset.remove != null && d) {
+        if (!root.confirm(L('Remove this person from BF1? (Members is not changed.)', '从 BF1 拿掉这个人？（Members 不会改）'))) return;
+        d.rows = d.rows.filter(r => r.key !== el.dataset.remove); open = ''; save(); draw(); return;
+      }
+      if (el.hasAttribute('data-add') && d) {
+        d.added = (d.added || 0) + 1;
+        const key = 'added-' + d.added;
+        d.rows.push({ key, memberId: '', adult: false, name: '', sjamId: '', ic: '', jawatan: 'Ahli', gender: '', kaum: '', pcDate: '', rawatDate: '', dim: 0, status: 'TH', hours: null, cekap: '' });
+        filter = 'all'; search = ''; open = key; save(); draw(); return;
+      }
+      if (el.hasAttribute('data-download') && d) {
+        busy = true; message = L('Making the Excel…', '正在做 Excel…'); isError = false; draw();
         try {
-          const r = report();
+          const r = { year, header: header(), extra: d.extra || {}, rows: d.rows };
           const bytes = await createWorkbook(r);
           const blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
           const url = URL.createObjectURL(blob);
@@ -351,7 +396,7 @@
           a.href = url; a.download = fileName(r);
           document.body.appendChild(a); a.click(); a.remove();
           setTimeout(() => URL.revokeObjectURL(url), 4000);
-          message = 'Downloaded ' + fileName(r) + '.';
+          message = '🎉 ' + L('Downloaded ', '已下载 ') + fileName(r);
         } catch (error) { message = error.message || String(error); isError = true; }
         busy = false; draw();
       }

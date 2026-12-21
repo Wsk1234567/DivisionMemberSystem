@@ -577,9 +577,9 @@
     setTimeout(() => {
       const el = byId('bf1-host');
       if (!el || !window.KPTBf1) return;
-      window.KPTBf1.render(el, { owner: !!user.owner, admin: !!user.admin, state });
+      window.KPTBf1.render(el, { owner: !!user.owner, admin: !!user.admin, state, lang: langLabel });
     }, 0);
-    return '<p class="page-intro">' + escape(langLabel('Fill the SJAM BF1 yearly return (Penyata Tahunan). Pick the year, check the name list, then download the Excel.', '填 SJAM 每年的 BF1 表格（Penyata Tahunan）。选年份，检查名单，再下载 Excel。')) + '</p><div id="bf1-host"></div>';
+    return '<p class="page-intro">' + escape(langLabel('SJAM yearly return (Penyata Tahunan).', 'SJAM 每年的 Penyata Tahunan。')) + '</p><div id="bf1-host"></div>';
   }
   // Home page reminder, every year from 1 January until that year's Letter Head is submitted.
   function letterHeadReminder() {
