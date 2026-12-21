@@ -63,9 +63,9 @@
     return m ? Number(m[3]) + '/' + Number(m[2]) + '/' + m[1] : '';
   }
   const efficiencyExam = type => root.KPT && root.KPT.isEfficiencyExam ? root.KPT.isEfficiencyExam(type) : /^(BFA|EFA)\b/i.test(str(type));
-  // Latest exam of that kind the member sat in the year (Pass or Fail; Absent does not count).
+  // Latest PASSED exam of that kind in the year (Owner 2026-12-21: Fail gets no date).
   function examDate(state, memberId, year, match) {
-    const dates = (state.Exams || []).filter(row => !row.archived && row.memberId === memberId && yearOf(row.date) === year && row.attended && row.result !== 'Absent' && match(row.type)).map(row => str(row.date)).sort();
+    const dates = (state.Exams || []).filter(row => !row.archived && row.memberId === memberId && yearOf(row.date) === year && row.result === 'Pass' && match(row.type)).map(row => str(row.date)).sort();
     return dates.length ? dates[dates.length - 1] : '';
   }
   function years(state) {

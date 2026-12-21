@@ -23,11 +23,15 @@ test('same names remain distinct; normalized IC and SJAM ID duplicates are rejec
   assert.throws(() => save(state, 'Members', { name: 'Different Name', ic: '000001010001', status: 'Active' }), /already exists/);
   assert.throws(() => save(state, 'Members', { name: 'Different Name', sjamId: '00123', status: 'Active' }), /already exists/);
 });
-test('60 duty hours, 12 DIMs, inspection and Fail attendance satisfy efficiency', () => {
+test('60 duty hours, 12 DIMs, inspection and a passed BFA/EFA satisfy efficiency; Fail does not', () => {
   const state = fixture(1, 2026, 2026);
   state.Duty[0].hours = 60;
+  state.Exams[0].result = 'Pass'; state.Exams[0].attended = true;
   const summary = KPT.summary(state, state.Members[0].id, 2026);
   assert.deepEqual([summary.hours, summary.dim, summary.inspection, summary.exam, summary.efficient], [60, 12, true, true, 'Efficient']);
+  state.Exams[0].result = 'Fail';
+  assert.equal(KPT.summary(state, state.Members[0].id, 2026).efficient, 'Not efficient');
+  state.Exams[0].result = 'Pass';
   state.Duty[0].hours = 59.5;
   assert.equal(KPT.summary(state, state.Members[0].id, 2026).efficient, 'Not efficient');
   state.Duty[0].hours = null;
@@ -36,6 +40,7 @@ test('60 duty hours, 12 DIMs, inspection and Fail attendance satisfy efficiency'
 test('11 DIMs and inspection absence do not satisfy; cross-year records excluded', () => {
   const state = fixture(1, 2025, 2026);
   const id = state.Members[0].id;
+  state.Exams.forEach(row => { row.result = 'Pass'; row.attended = true; });
   state.Attendance.find(row => row.activityId === 'ACT-2026-1').present = false;
   assert.equal(KPT.summary(state, id, 2026).dim, 11);
   assert.equal(KPT.summary(state, id, 2026).efficient, 'Not efficient');
@@ -43,15 +48,16 @@ test('11 DIMs and inspection absence do not satisfy; cross-year records excluded
   assert.equal(KPT.summary(state, id, 2026).inspection, false);
   assert.equal(KPT.summary(state, id, 2025).efficient, 'Efficient');
 });
-test('Pending counts only when attended, Absent does not count', () => {
+test('Pending exam result keeps the year Pending; Absent and Fail do not count', () => {
   const state = fixture(1, 2026, 2026);
   const exam = state.Exams[0];
-  exam.result = 'Pending'; exam.attended = false;
+  state.Duty[0].hours = 60;
+  exam.result = 'Pending'; exam.attended = true;
   assert.equal(KPT.summary(state, exam.memberId, 2026).exam, false);
-  exam.attended = true;
-  assert.equal(KPT.summary(state, exam.memberId, 2026).exam, true);
+  assert.equal(KPT.summary(state, exam.memberId, 2026).efficient, 'Pending');
   exam.result = 'Absent'; exam.attended = false;
   assert.equal(KPT.summary(state, exam.memberId, 2026).exam, false);
+  assert.equal(KPT.summary(state, exam.memberId, 2026).efficient, 'Not efficient');
 });
 test('unrecorded attendance and inspection leave efficiency pending', () => {
   const state = fixture(1, 2026, 2026);

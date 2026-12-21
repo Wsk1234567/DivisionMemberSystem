@@ -48,6 +48,14 @@ test('Efficient: only BFA / EFA exams count; Owner override wins and keeps the r
   const over = KPT.summary(state, 'M2', 2025);
   assert.equal(over.efficient, 'Efficient');
   assert.equal(over.ruleEfficient, 'Pending');
+  // A failed BFA does not count: the year is Not efficient, and BF1 writes no date.
+  state.Exams.push({ id: 'E4', memberId: 'M1', activityId: '', type: 'EFA', date: '2025-08-01', result: 'Fail', attended: true, certificate: '', archived: false });
+  state.Exams.find(row => row.id === 'E1').result = 'Fail';
+  assert.equal(KPT.summary(state, 'M1', 2025).efficient, 'Not efficient');
+  state.Exams.find(row => row.id === 'E1').result = 'Pending';
+  state.Exams.pop();
+  assert.equal(KPT.summary(state, 'M1', 2025).efficient, 'Pending');
+  state.Exams.find(row => row.id === 'E1').result = 'Pass';
   assert.equal(over.override, 'Efficient');
   assert.equal(over.overrideReason, 'Sick, exam missed');
 });
@@ -94,7 +102,7 @@ test('BF1 rows: Active only, adult first then SJAM ID, system columns', () => {
   assert.equal(m1.cekap, 'YA');
   const m2 = rows.find(r => r.memberId === 'M2');
   assert.equal(m2.pcDate, '', 'AFA is not a Pertolongan Cemas (BFA/EFA) date here');
-  assert.equal(m2.rawatDate, '1/7/2025');
+  assert.equal(m2.rawatDate, '', 'Home Nursing was a Fail: no date');
   assert.equal(m2.cekap, '', 'Pending stays blank');
   assert.equal(rows.find(r => r.memberId === 'M4').status, 'K');
   assert.equal(rows.find(r => r.memberId === 'M0').jawatan, 'Pegawai Bahagian/Pegawai Muda Bahagian');

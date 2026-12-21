@@ -98,14 +98,14 @@
       en: {
         eyebrow: 'About · EFA / BFA Exam',
         what: 'Emergency / Basic First Aid examination for cadets (and related first-aid courses).',
-        why: 'For BFA and EFA exams (New, Renew, Recert), Pass or Fail both count toward annual Examination participation for efficiency. Other exams do not count.',
+        why: 'Only a passed BFA or EFA exam (New, Renew, Recert) counts for efficiency. Fail, AFA and other exams do not count.',
         do: 'Run training if needed → exam day → enter results → certificates → Submit package files.',
         note: 'Absent does not count. Pending counts only when participation is confirmed. Link exams to the Exam-tagged activity when possible.'
       },
       zh: {
         eyebrow: '关于 · EFA / BFA 考试',
         what: '团员急救考试（EFA / BFA）及相关急救课程考核。',
-        why: 'BFA 和 EFA 考试（New、Renew、Recert）通过或不及格都算年度「考试参与」，影响 Efficient。其他考试不算。',
+        why: '只有考过（Pass）的 BFA 或 EFA（New、Renew、Recert）才算 Efficient。Fail、AFA 和其他考试都不算。',
         do: '需要则先培训 → 考试当天 → 录入成绩 → 证书号 → 上传本包文件并提交。',
         note: 'Absent 不算参与。Pending 须确认出席才算。尽量把考试挂到带 Exam 标签的活动上。'
       }

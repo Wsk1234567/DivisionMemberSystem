@@ -35,7 +35,7 @@
 
 - 成员有永久内部 `id`；SJAM ID 可先留空后补。**姓名不是关联键**（允许同名；规范化后 IC 或 SJAM ID 重复则拒绝）。
 - Phase 1 导入最少只需 `name`；系统生成 `id`/`version`，状态默认 `Active`。
-- Efficient 年度条件：Duty ≥ 60 小时、DIM ≥ 12 次、有 Inspection 参与、且 ≥1 次 examination 参与。Pass/Fail 算参与；Pending 仅在确认参与后计入；Absent 不算。
+- Efficient 年度条件：Duty ≥ 60 小时、DIM ≥ 12 次、有 Inspection 参与、且当年 ≥1 次 **BFA/EFA（New/Renew/Recert）考试 Pass**（Owner 2026-12-21）。Fail/Absent 不算；结果 Pending 时整年保持 Pending；AFA、Home Nursing 等不算。Owner 可在会员资料手动改当年 Efficient（必须写原因，存在 Enrolments.effOverride/effReason）。
 - 证据不足得出 Pending，**绝不**给出假的 Efficient。
 - SSS 资格 = 跨年累计 Duty 小时；Service Stripe & Star = 累计 Efficient 年数（**不要求连续**）。资格只是建议 — 管理员必须自行录入奖项与日期。
 - **不要**改名稳定 catalogue 条目或其 `code`（历史 Excel 与旧奖项必须兼容）。确认目录在 `src/domain.js` 的 `recommendedCatalog`。

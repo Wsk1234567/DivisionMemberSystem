@@ -932,14 +932,15 @@
     if (!rows.length) return null;
     return Math.round(rows.reduce((total, row) => total + Number(row.hours), 0) * 100) / 100;
   }
-  // Owner 2026-12-21: only BFA / EFA exams (New, Renew, Recert) count for efficiency; AFA, Home Nursing and others do not.
+  // Owner 2026-12-21: only a PASSED BFA / EFA exam (New, Renew, Recert) counts for efficiency; Fail does not,
+  // a Pending result keeps the year Pending. AFA, Home Nursing and other exams do not count.
   const isEfficiencyExam = type => /^(BFA|EFA)\b/i.test(str(type));
   function summary(state, memberId, year) {
     const activities = new Map(state.Activities.filter(row => !row.archived && yearOf(row.date) === Number(year)).map(row => [row.id, row]));
     const attended = new Set(state.Attendance.filter(row => row.memberId === memberId && row.present && activities.has(row.activityId)).map(row => row.activityId));
     const dim = [...attended].filter(id => activities.get(id).tags.includes('DIM')).length;
     const inspection = [...attended].some(id => activities.get(id).tags.includes('Inspection'));
-    const exam = state.Exams.some(row => !row.archived && row.memberId === memberId && yearOf(row.date) === Number(year) && isEfficiencyExam(row.type) && row.attended && row.result !== 'Absent');
+    const exam = state.Exams.some(row => !row.archived && row.memberId === memberId && yearOf(row.date) === Number(year) && isEfficiencyExam(row.type) && row.attended && row.result === 'Pass');
     const duty = state.Duty.find(row => row.memberId === memberId && row.year === Number(year));
     const annualHours = duty ? duty.hours : null;
     // F12: a year with Duty Record entries uses their total; older years keep Annual Duty.
@@ -949,7 +950,7 @@
     const participantRecords = state.Attendance.filter(row => row.memberId === memberId && activities.has(row.activityId));
     const dimKnown = dim >= 12 || participantRecords.some(row => activities.get(row.activityId).tags.includes('DIM'));
     const inspectionKnown = inspection || participantRecords.some(row => activities.get(row.activityId).tags.includes('Inspection'));
-    const examKnown = exam || state.Exams.some(row => !row.archived && row.memberId === memberId && yearOf(row.date) === Number(year) && isEfficiencyExam(row.type) && row.result === 'Absent');
+    const examKnown = exam || state.Exams.some(row => !row.archived && row.memberId === memberId && yearOf(row.date) === Number(year) && isEfficiencyExam(row.type) && ['Fail', 'Absent'].includes(row.result));
     const rule = hours === null || !dimKnown || !inspectionKnown || !examKnown ? 'Pending' : hours >= 60 && dim >= 12 && inspection && exam ? 'Efficient' : 'Not efficient';
     // Owner override for special cases (always with a reason); the rule result is kept for display.
     const enrolment = (state.Enrolments || []).find(row => row.memberId === memberId && Number(row.year) === Number(year));
