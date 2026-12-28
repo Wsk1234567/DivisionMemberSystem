@@ -441,7 +441,7 @@
         }
         return { state: copy(state), sync: { ok: true, revision: state.revision } };
       }
-      if (['annualFinSave', 'annualFinRemove', 'assetSave', 'assetRemove'].includes(request.action)) {
+      if (['annualFinSave', 'annualFinRemove', 'assetSave', 'assetRemove', 'annualNoteSave', 'annualNoteRemove'].includes(request.action)) {
         if (!actor.treasurer && !actor.owner) throw new Error('Access denied. Treasurer access is required.');
         const next = copy(state);
         const result = KPT.annualFinApply(next, request, context(actor));
