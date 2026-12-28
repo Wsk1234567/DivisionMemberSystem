@@ -1167,7 +1167,7 @@ function rpcInternal_(request, apiEmail) {
         return { ok: true, data: { letterhead, letterheads: next.letterheads, revision: next.revision } };
       }
       // --- Annual Finance (Treasurer's yearly account + division assets; Owner/Treasurer) ---
-      if (['annualFinSave', 'annualFinRemove', 'assetSave', 'assetRemove'].indexOf(request.action) >= 0) {
+      if (['annualFinSave', 'annualFinRemove', 'assetSave', 'assetRemove', 'annualNoteSave', 'annualNoteRemove'].indexOf(request.action) >= 0) {
         if (!actor.treasurer) throw new Error('Access denied. Treasurer access is required.');
         const next = KPT.copy(state);
         const result = KPT.annualFinApply(next, request, context);

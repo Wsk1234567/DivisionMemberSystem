@@ -284,7 +284,7 @@
   const fastActions = ['bootstrap', 'liveProbe', 'liveSnapshot', 'attendance', 'serviceList', 'serviceSummary',
     'serviceSave', 'serviceSaveBatch', 'serviceTransition', 'serviceRemoveAttachment', 'serviceAward',
     'dutyBootstrap', 'dutyReportBundle', 'dutyImportPreview', 'dutyRecordSave', 'dutyRecordRemove', 'dutyPreviousSave', 'dutyPreviousRemove',
-    'promoAppSave', 'promoAppRemove', 'letterheadSave', 'annualFinSave', 'annualFinRemove', 'assetSave', 'assetRemove',
+    'promoAppSave', 'promoAppRemove', 'letterheadSave', 'annualFinSave', 'annualFinRemove', 'assetSave', 'assetRemove', 'annualNoteSave', 'annualNoteRemove',
     'saveDocItemsMeta', 'docItemSubmit', 'docItemCheck', 'docItemForward', 'docItemReview', 'docItemReopen', 'docPackageArchive', 'setDocItemTaskStatus',
     'saveFinanceBook', 'submitFinBook', 'checkFinBook', 'forwardFinBook', 'reviewFinBook', 'reopenFinBook', 'removeFinanceAttachment'];
   function isFastRequest(request) {

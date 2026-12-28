@@ -603,6 +603,7 @@
         onLists: result => {
           state.annualFinance = result.annualFinance || [];
           state.divisionAssets = result.divisionAssets || [];
+          state.annualNotes = result.annualNotes || [];
           // Only this change happened since our copy: keep later saves free of a false Conflict.
           if (Number(result.revision) === Number(state.revision) + 1) state.revision = Number(result.revision);
         }

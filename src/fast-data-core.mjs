@@ -15,7 +15,7 @@ const dutyWrites = new Set(['dutyRecordSave', 'dutyRecordRemove', 'dutyPreviousS
 const promoActions = new Set(['promoAppSave', 'promoAppRemove']);
 const letterheadActions = new Set(['letterheadSave']);
 // Annual Finance (Treasurer's yearly account + division assets): records only.
-const annualFinActions = new Set(['annualFinSave', 'annualFinRemove', 'assetSave', 'assetRemove']);
+const annualFinActions = new Set(['annualFinSave', 'annualFinRemove', 'assetSave', 'assetRemove', 'annualNoteSave', 'annualNoteRemove']);
 // Annual Activity (document packages) and Finance actions that change records only.
 // Owner 2026-12-18: move off Apps Script for speed. Same permission checks as Code.gs.
 // Stay on Apps Script: uploads/downloads (Drive), createDocPackage/saveDocPackageMeta

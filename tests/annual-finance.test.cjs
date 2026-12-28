@@ -108,3 +108,56 @@ test('works on live data saved before Annual Finance existed (no lists yet)', ()
   delete other.divisionAssets;
   assert.deepEqual(KPT.annualFinApply(other, { action: 'assetSave', asset: { item: 'Tent', quantity: 1 } }, ctx()).annualFinance, []);
 });
+
+const competition = { title: 'Competition Fund Transactions 2026', year: 2026, rows: [
+  { kind: 'Out', description: 'Balance returned to Division', amount: 150, date: '2026-09-30' },
+  { kind: 'In', description: 'Received for State Competition', amount: '1000', date: '2026-05-01', ref: 'PV 1' },
+  { kind: 'Out', description: 'State Competition expenses', amount: 700, date: '2026-05-20' },
+  { kind: 'In', description: 'Claimed for National Competition', amount: 800, date: '2026-08-01' },
+  { kind: 'Out', description: 'National Competition expenses', amount: 950, date: '2026-08-20' }
+] };
+
+test('a note keeps every transaction with a running balance and never changes the totals', () => {
+  const state = fixture();
+  const expense = KPT.annualFinSave(state, { entry: { kind: 'Expense', description: 'State Competition 2026', amount: 700, year: 2026 } }, ctx());
+  const before = KPT.annualFinanceStatement(state, 2026);
+  assert.deepEqual(before.notes, []);
+  const note = KPT.annualNoteSave(state, { note: Object.assign({ refs: ['Expense:' + expense.id, 'Expense:FB-1'] }, competition) }, ctx());
+  const after = KPT.annualFinanceStatement(state, 2026);
+  assert.deepEqual([after.totalIncome, after.totalExpense, after.surplus], [before.totalIncome, before.totalExpense, before.surplus]);
+  assert.deepEqual(after.notes[0].rows.map(row => row.balance), [1000, 300, 1100, 150, 0]);
+  assert.deepEqual([after.notes[0].no, after.notes[0].totalIn, after.notes[0].totalOut, after.notes[0].balance], [1, 1800, 1800, 0]);
+  // Only the chosen expense lines point to the note, not the same activity's income line.
+  assert.deepEqual(after.expenseLines.map(line => line.label), ['Orientation Day (Note 1)', 'State Competition 2026 (Note 1)']);
+  assert.deepEqual(after.incomeLines.map(line => line.label), ['Orientation Day']);
+  assert.deepEqual(KPT.annualFinanceStatement(state, 2025).notes, []);
+  assert.throws(() => KPT.annualNoteSave(state, { note: Object.assign({}, competition, { id: note.id, version: 9 }) }, ctx()), /Conflict/);
+  assert.throws(() => KPT.annualNoteSave(state, { note: { year: 2026, title: '' } }, ctx()), /title/);
+  assert.throws(() => KPT.annualNoteSave(state, { note: { year: 2026, title: 'x', rows: [{ kind: 'In', description: 'x', amount: 0 }] } }, ctx()), /more than RM 0/);
+  KPT.validateState(KPT.upgradeState(state));
+  assert.equal(KPT.projectForActor(state, { email: 't@example.com', treasurer: true }).annualNotes.length, 1);
+  assert.equal(KPT.projectForActor(state, { email: 'a@example.com', admin: true }).annualNotes, undefined);
+  assert.equal(JSON.stringify(KPT.projectPublic(state)).includes('annualNotes'), false);
+  // Live data saved before notes existed has no list.
+  delete state.annualNotes;
+  assert.equal(KPT.annualFinApply(state, { action: 'annualNoteSave', note: competition }, ctx()).annualNotes.length, 1);
+  assert.throws(() => KPT.annualNoteRemove(state, { id: note.id }, ctx()), /already removed/);
+});
+
+test('Excel shows notes and assets only when there are any', async () => {
+  global.KPTFinanceWorkbook = { writeZip: files => files };
+  const docs = require('../src/annual-finance-doc.js');
+  const read = (files, name) => new TextDecoder().decode(files.get(name));
+  const state = fixture();
+  const empty = await docs.createExcel(KPT.annualFinanceStatement(state, 2026));
+  assert.equal(empty.has('xl/worksheets/sheet2.xml'), false);
+  assert.doesNotMatch(read(empty, 'xl/worksheets/sheet1.xml'), /LIST OF DIVISION ASSETS/);
+  assert.match(read(empty, 'xl/worksheets/sheet1.xml'), /Prepared by:/);
+  KPT.annualNoteSave(state, { note: competition }, ctx());
+  KPT.assetSave(state, { asset: { item: 'Tent', quantity: 1 } }, ctx());
+  const full = await docs.createExcel(KPT.annualFinanceStatement(state, 2026));
+  assert.match(read(full, 'xl/worksheets/sheet1.xml'), /LIST OF DIVISION ASSETS/);
+  assert.match(read(full, 'xl/worksheets/sheet2.xml'), /Note 1: Competition Fund Transactions 2026/);
+  assert.match(read(full, 'xl/workbook.xml'), /name="Notes"/);
+  delete global.KPTFinanceWorkbook;
+});

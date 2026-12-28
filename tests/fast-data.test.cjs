@@ -608,6 +608,9 @@ test('Annual Finance writes run on the fast service for Treasurer and Owner only
   const boot = await f.execute({ action: 'bootstrap' });
   assert.equal(boot.state.annualFinance.length, 1);
   assert.equal(boot.state.divisionAssets[0].item, 'Fictional tent');
+  const note = await f.execute({ action: 'annualNoteSave', note: { year: 2026, title: 'Fictional fund', rows: [{ kind: 'In', description: 'Fund', amount: 10 }] } });
+  assert.equal((await f.execute({ action: 'bootstrap' })).state.annualNotes[0].rows.length, 1);
+  assert.equal((await f.execute({ action: 'annualNoteRemove', id: note.row.id, version: 1 })).annualNotes.length, 0);
   f.as('secretary@example.test');
   await assert.rejects(f.execute({ action: 'annualFinRemove', id: saved.row.id }), /Treasurer access/);
   assert.equal((await f.execute({ action: 'bootstrap' })).state.annualFinance, undefined);
