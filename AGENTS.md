@@ -8,6 +8,7 @@
 - `npm test` — `node --test tests/*.test.cjs`（domain、workbook、backend、deployment）。
 - `npm run build` — 生成 `dist/`（GitHub Pages）、`preview/`（500 人虚构本地预览）、`build/apps-script/`（Admin + Public 部署包）。
 - `npm start` — 本地预览 `http://127.0.0.1:4173/`（公开目录）与 `/admin.html`。预览数据虚构、刷新即重置。**禁止发布 `preview/`**。
+- `npm run build:demo`（先跑 `npm run build`）— 生成 `build/demo/`：有 login 的示范网站（独立 Cloudflare Worker `tccd-demo`，资料全部虚构，不连接正式系统）。源码在 `src/demo/`。`DEMO_EMAIL` 在 build 时给；`DEMO_PASSWORD` 只能用 `wrangler secret put` 设定，禁止写进 repo。
 - `npm run test:browser` — Playwright 浏览器测试，端口 4174；需自行安装 Playwright。**未经 owner 同意不要增删依赖**。
 - 每次改动固定顺序：读源码与测试 → 只改源码 → `npm test` → `npm run build` → `git diff --check` → **仅在 owner 要求部署时**才 commit/push。
 

@@ -10,7 +10,7 @@
   let dutyInCharges = ['preview-duty@example.test'];
   let currentPhase = 1;
   let counter = 0;
-  let demoRole = 'owner';
+  let demoRole = (window.KPTDemoStore && window.KPTDemoStore.role()) || 'owner';
   let docFolders = { templates: 'demo-templates', submissions: 'demo-submissions' };
   const demoFiles = new Map();
   const hubReadMaps = new Map();
@@ -29,6 +29,7 @@
   }
   // Sync service data from localStorage into in-memory state before each operation
   function syncServiceFromStore() {
+    if (window.KPTDemoStore) return; // demo site: the whole session is saved together
     const stored = loadServiceState();
     if (state) {
       state.serviceApplications = stored.serviceApplications || [];
@@ -39,6 +40,7 @@
   }
   // Persist service data from in-memory state after each operation
   function syncServiceToStore() {
+    if (window.KPTDemoStore) return;
     if (state) {
       saveServiceState({
         serviceApplications: state.serviceApplications || [],
@@ -292,8 +294,38 @@
     }
     return out;
   }
+  // Demo site (scripts/build-demo.mjs) only: the whole session is kept in the browser,
+  // so a refresh or a second tab continues where the visitor left off.
+  function hydrate(session) {
+    state = KPT.upgradeState(session.state);
+    demoFiles.clear();
+    Object.entries(session.files || {}).forEach(([id, file]) => demoFiles.set(id, file));
+    window.__demoLetterTemplates = session.letterTemplates || {};
+    backups = session.backups || [];
+    if (session.access) ({ admins, treasurers, ocs, dutyInCharges } = session.access);
+    counter = Math.max(counter, session.counter || 0);
+    liveSeq = session.liveSeq || 0;
+    hubReadMaps.clear();
+    Object.entries(session.hubReads || {}).forEach(([email, reads]) => hubReadMaps.set(email, reads));
+  }
+  const dehydrate = () => ({ state, files: Object.fromEntries(demoFiles), letterTemplates: window.__demoLetterTemplates || {}, backups: backups = backups.slice(0, 5), access: { admins, treasurers, ocs, dutyInCharges }, counter, liveSeq, hubReads: Object.fromEntries(hubReadMaps) });
+  const READ_ONLY = /^(bootstrap|live|get|preview|list|retrySync|letterTemplate(List|Get)$|service(List|Summary|Download|GetTemplates)$|duty(Bootstrap|ImportPreview|ReportBundle|ProofDownload)$|docDownload$|downloadFinanceAttachment$)/;
+  let queue = Promise.resolve();
+  function storedCall(request, actor) {
+    const store = window.KPTDemoStore;
+    const run = async () => {
+      const saved = await store.loadIfChanged();
+      if (saved) hydrate(saved);
+      const response = await execute(request, actor);
+      if (!READ_ONLY.test(request.action)) await store.save(dehydrate());
+      return response;
+    };
+    const result = queue.then(run);
+    queue = result.catch(() => {});
+    return result;
+  }
   async function execute(request, actor) {
-      if (!state) { const response = await fetch('demo-private.json'); if (!response.ok) throw new Error('Preview data could not be loaded.'); state = KPT.upgradeState(await response.json()); }
+      if (!state) { const response = await fetch('demo-private.json'); if (!response.ok) throw new Error('Preview data could not be loaded.'); const data = await response.json(); if (data.state) hydrate(data); else state = KPT.upgradeState(data); }
       await new Promise(resolve => setTimeout(resolve, 30));
       if (request.action === 'bootstrap') {
         return { state: copy(state), user: actor, changeKey: liveChangeKey(actor, state.revision, liveSeq), sync: { ok: true, revision: state.revision }, admins: copy(admins), treasurers: copy(treasurers), ocs: copy(ocs), dutyInCharges: copy(dutyInCharges), currentPhase, docFolders: copy(docFolders) };
@@ -751,15 +783,17 @@
   }
   window.KPTTransport = {
     demo: true,
+    async logout() { if (window.KPTDemoStore) await window.KPTDemoStore.logout(); },
     publicUrl: 'index.html',
     async setDemoRole(role) {
       if (!['owner', 'admin', 'treasurer', 'oc', 'os', 'ot', 'duty'].includes(role)) throw new Error('Unknown demo role.');
       demoRole = role;
+      if (window.KPTDemoStore) window.KPTDemoStore.setRole(role);
       return identity();
     },
     async call(request) {
       const actor = identity();
-      const response = await execute(request, actor);
+      const response = await (window.KPTDemoStore ? storedCall(request, actor) : execute(request, actor));
       return projectResponse(response, actor, request);
     }
   };
