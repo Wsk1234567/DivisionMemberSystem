@@ -38,7 +38,7 @@ export default {
     const cookie = (value, age) => `${COOKIE}=${value}; Path=/; Max-Age=${age}; HttpOnly; SameSite=Lax${url.protocol === 'https:' ? '; Secure' : ''}`;
     if (url.pathname === '/logout') return redirect('/login', cookie('', 0));
     if (url.pathname === '/login') {
-      if (request.method !== 'POST') return await signedIn(request, env) ? redirect('/admin.html') : loginPage();
+      if (request.method !== 'POST') return await signedIn(request, env) ? redirect('/index.html') : loginPage();
       const form = await request.formData().catch(() => new FormData());
       const email = String(form.get('email') || '').trim().toLowerCase();
       const okEmail = await same(env.DEMO_PASSWORD, email, env.DEMO_EMAIL.trim().toLowerCase());
@@ -48,7 +48,7 @@ export default {
         return loginPage('Wrong email or password. / Email 或 password 不对。', 401);
       }
       const expires = String(Date.now() + MAX_AGE * 1000);
-      return redirect('/admin.html', cookie(expires + '.' + await sign(env.DEMO_PASSWORD, 'session|' + expires), MAX_AGE));
+      return redirect('/index.html', cookie(expires + '.' + await sign(env.DEMO_PASSWORD, 'session|' + expires), MAX_AGE));
     }
     if (!await signedIn(request, env)) return request.headers.get('Sec-Fetch-Dest') === 'document' || /\.html$|\/$/.test(url.pathname) ? redirect('/login') : new Response('Login required', { status: 401, headers: SECURITY });
     if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Not allowed', { status: 405 });

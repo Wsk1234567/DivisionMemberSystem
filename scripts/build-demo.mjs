@@ -62,7 +62,20 @@ const first = '<script src="demo-site.js"></script>';
 const LIVE_SITE = 'https://wsk1234567.github.io/DivisionMemberSystem/';
 await edit('admin.html', html => swap(swap(html, '<script src="https://accounts.google.com/gsi/client" async defer></script>', '', 'Google script'), '<meta charset="utf-8">', '<meta charset="utf-8">' + first));
 await edit('index.html', html => html.replace(/<meta charset="utf-8">/i, tag => tag + first));
-await edit('admin.js', code => swap(code, LIVE_SITE, 'index.html'));
+await edit('admin.js', code => {
+  code = swap(code, LIVE_SITE, 'index.html');
+  // Owner 2026-12-29: the demo's admin side has no Duty Record, and nobody sees the Activity
+  // workspace (OC / OS / OT). Duty In Charge keeps its own page, reached with "View as".
+  code = swap(code, "['Duty', 'Duty'], ['DutyRecord', 'Duty Record'], ['Awards'", "['Awards'", 'admin Duty Record');
+  code = swap(code, "if (user.dutyInCharge) items.push(['duty', 'Duty Record']);", '', 'Duty Record in the workspace menu');
+  code = swap(code, "if (!isOcOnly()) items.push(['portal', t('mode.Home')]);", '', 'activity Home in the workspace menu');
+  code = swap(code, "if (requested === 'portal') return 'portal';", '', 'activity Home address');
+  code = swap(code, "if (requested === 'duty' && user.dutyInCharge) return 'duty';", '', 'Duty Record address');
+  code = swap(code, "if (user.oc && user.dutyInCharge) items.push(['oc', t('brand.ActivityWorkspace')]);", '', 'Activity workspace in the workspace menu');
+  code = swap(code, "if (requested === 'oc' && user.oc) return 'oc';", '', 'Activity workspace address');
+  code = swap(code, " + button('OC shell', 'demoRole', 'oc') + button('OS shell', 'demoRole', 'os') + button('OT shell', 'demoRole', 'ot')", '', 'OC / OS / OT buttons');
+  return swap(code, 'Treasurer / Admin / Owner / OC / OS / OT shells', 'Treasurer / Admin / Owner shells');
+});
 await edit('public.js', code => {
   code = swap(swap(code, LIVE_SITE, 'index.html'), /https:\/\/firestore\.googleapis\.com[^']*/g, 'about:blank', 'Firestore URL');
   [['2026-12-20', '2026-11-30'], ['2026-12-14', '2026-11-24'], ['2026-12-08', '2026-11-18'], ["date: '2026-11-30', title: 'Uniform", "date: '2026-11-10', title: 'Uniform"], ['run every Saturday in January', 'run this Saturday and Sunday']].forEach(([from, to]) => { code = swap(code, from, to); });

@@ -16,6 +16,7 @@
   // ---- The visitor's own copy of the data, in this browser only
   const STAMP = 'tccd-demo-stamp';
   const ROLE = 'tccd-demo-role';
+  const ROLES = [['owner', 'Owner (everything)'], ['admin', 'Secretary / Admin'], ['treasurer', 'Treasurer'], ['duty', 'Duty In Charge']];
   let database = null;
   let mine = '';
   const open = () => database || (database = new Promise((resolve, reject) => {
@@ -43,7 +44,7 @@
       mine = RealDate.now() + '-' + Math.random().toString(36).slice(2);
       localStorage.setItem(STAMP, mine);
     },
-    role: () => localStorage.getItem(ROLE) || '',
+    role() { const saved = localStorage.getItem(ROLE); return ROLES.some(([role]) => role === saved) ? saved : ''; },
     setRole(role) { localStorage.setItem(ROLE, role); const select = document.getElementById('demo-role'); if (select) select.value = role; },
     logout
   };
@@ -80,7 +81,7 @@
     localStorage.clear();
     sessionStorage.clear();
     await new Promise(resolve => { const request = indexedDB.deleteDatabase('kpt-letter-tools'); request.onsuccess = request.onerror = request.onblocked = resolve; });
-    location.href = 'admin.html';
+    location.href = 'index.html';
   }
   document.addEventListener('DOMContentLoaded', () => {
     const banner = document.getElementById('demo-banner');
@@ -94,10 +95,16 @@
       return;
     }
     const admin = !!document.getElementById('navigation');
-    const roles = [['owner', 'Owner (everything)'], ['admin', 'Secretary / Admin'], ['treasurer', 'Treasurer'], ['duty', 'Duty In Charge'], ['oc', 'OC'], ['os', 'OS'], ['ot', 'OT']];
     banner.innerHTML = '<strong>Demo · fictional data</strong>'
-      + (admin ? '<label>View as <select id="demo-role">' + roles.map(([value, label]) => '<option value="' + value + '">' + label + '</option>').join('') + '</select></label><a href="sample-import-members.xlsx" download>Sample Excel</a>' : '')
+      + (admin ? '<a class="demo-go" href="index.html">← Open public directory</a>' : '<a class="demo-go" href="admin.html">Enter admin side →</a>')
+      + (admin ? '<label>View as <select id="demo-role">' + ROLES.map(([value, label]) => '<option value="' + value + '">' + label + '</option>').join('') + '</select></label><a href="sample-import-members.xlsx" download>Sample Excel</a>' : '')
       + '<button type="button" id="demo-reset">Reset demo</button><button type="button" id="demo-logout">Log out</button>';
+    const directory = document.getElementById('public-link');
+    if (directory) { // from the small print at the bottom to a button under the logo
+      directory.removeAttribute('target');
+      directory.textContent = '← Open public directory';
+      document.querySelector('.sidebar .brand').after(directory);
+    }
     const select = document.getElementById('demo-role');
     if (select) {
       select.value = window.KPTDemoStore.role() || 'owner';
