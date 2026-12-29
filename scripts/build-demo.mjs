@@ -79,7 +79,7 @@ for (const name of ['promotion.js', 'promotion-owner.js']) {
 }
 for (const name of ['promotion.html', 'promotion-owner.html']) {
   await fs.copyFile(path.join(root, 'src', name), at(name));
-  await edit(name, html => html.replace('<meta charset="utf-8">', '<meta charset="utf-8">' + first + '<style>#login,#logout{display:none}</style>').replace('Tan Zhe Zhe', 'Sample 050'));
+  await edit(name, html => html.replace('<meta charset="utf-8">', '<meta charset="utf-8">' + first + '<style>#login,#logout{display:none}.owner-head #reload{position:static;width:auto;padding:8px 16px;font-size:.9rem}</style>').replace('Tan Zhe Zhe', 'Sample 050'));
 }
 
 // ---- Nothing in the package may point at the live system

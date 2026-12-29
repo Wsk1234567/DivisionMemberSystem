@@ -28,7 +28,7 @@ test('demo data covers met, not met and pending Efficient cases', () => {
   [2, 3, 4, 5, 6, 7].forEach(number => assert.notEqual(efficient(number), 'Efficient', 'Sample 00' + number));
   assert.equal(new Set(state.serviceApplications.map(app => app.status)).size >= 7, true);
   assert.ok(new Set(state.FinBooks.map(book => book.status)).size >= 4);
-  assert.ok(state.FinIncomes.length && state.FinExpenses.length && state.DutyRecords.length && state.Trash.length);
+  assert.ok(state.FinIncomes.length && state.FinExpenses.length && state.DutyRecords.length && state.trash.length);
 });
 
 test('demo login gate lets nobody in without the right email and password', async () => {
