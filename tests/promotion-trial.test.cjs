@@ -164,3 +164,10 @@ test('Promotion is integrated into the public portal and Owner workspace', () =>
   assert.match(adminCode, /document\.currentScript\.src/);
   assert.match(i18n, /'nav\.Promotion': 'NCO Promotion'/);
 });
+
+test('Admin reload button styles stay off the promotion Owner page', () => {
+  assert.match(read('src/promotion-owner.html'), /id="reload"/);
+  const css = read('src/styles.css');
+  assert.match(css, /\.admin-top #reload\{position:absolute/);
+  assert.doesNotMatch(css, /^\s*#reload[ {]/m);
+});
