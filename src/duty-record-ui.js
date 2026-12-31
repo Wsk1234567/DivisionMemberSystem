@@ -200,7 +200,7 @@
       report: null, reportMemberId: '', reportYear: String(new Date().getFullYear()),
       tab: (options && ['dashboard', 'log', 'previous', 'report', 'import'].indexOf(options.initialTab) >= 0) ? options.initialTab : 'dashboard', rankingYear: String(new Date().getFullYear()),
       ev: { activity: '', date: '', hours: '', note: '', search: '', picked: [] },
-      prevDraft: null, prevSearch: '', recSearch: '',
+      prevDraft: null, prevSearch: '', recSearch: '', longOnly: false,
       importMode: 'records', importRows: [], importPreviewOk: false, importGeneralErrors: [], importPending: false, importProgress: null, importFailure: ''
     };
     let busy = false;
@@ -814,9 +814,30 @@
         + '<button type="button" class="button" data-duty-rec-cancel="1">' + escape(tr('取消', 'Cancel')) + '</button>'
         + '</div></section>';
     }
+    // Committee guide: a member with more than 12 hours of Duty on one day is probably a typo.
+    function longDayKeys(year) {
+      const sums = new Map();
+      state.records.filter(row => String(row.year) === String(year)).forEach(row => {
+        const key = String(row.memberId) + '|' + String(row.date || '');
+        sums.set(key, (sums.get(key) || 0) + Number(row.hours || 0));
+      });
+      return new Set([...sums.entries()].filter(([, hours]) => hours > 12).map(([key]) => key));
+    }
+    function guideHtml() {
+      const guide = root.KPTGuide;
+      if (!(options && options.guide) || !guide || state.tab !== 'dashboard') return '';
+      const missing = missingPrevious(state.rankingYear).length;
+      const long = longDayKeys(state.rankingYear).size;
+      const tasks = [];
+      if (missing) tasks.push({ n: missing, tone: 'warn', title: tr('人还没填 Previous', missing === 1 ? 'member has no Previous hours' : 'members have no Previous hours'), sub: tr('Previous = 去年带进来的时数，没有就填 0', 'Previous = hours carried in. Enter 0 if none'), attrs: { 'data-duty-goto-missing': '1' } });
+      if (long) tasks.push({ n: long, tone: 'warn', title: tr('天的 Duty 超过 12 小时', long === 1 ? 'day has more than 12 Duty hours' : 'days have more than 12 Duty hours'), sub: tr('看看有没有打错', 'Check for typing mistakes'), attrs: { 'data-duty-goto-long': '1' } });
+      return guide.tasksHtml(tasks, { zh: lang === 'zh', doneText: tr('有 Duty 就到「登记」加进来。', 'When there is a Duty, add it under Log.') });
+    }
     function recSectionHtml() {
       const search = (state.recSearch || '').trim().toLowerCase();
+      const long = state.longOnly ? longDayKeys(state.rankingYear) : null;
       const rows = state.records.filter(row => String(row.year) === state.rankingYear)
+        .filter(row => !long || long.has(String(row.memberId) + '|' + String(row.date || '')))
         .filter(row => !search || memberName(row.memberId).toLowerCase().indexOf(search) >= 0 || activityName(row.activityId).toLowerCase().indexOf(search) >= 0);
       const groups = new Map();
       rows.forEach(row => {
@@ -835,6 +856,7 @@
       return (state.editRec ? editRecCardHtml() : eventCardHtml())
         + '<section class="duty-list-head"><h3>' + escape(tr(state.rankingYear + ' 年的记录', 'Records in ' + state.rankingYear)) + ' <span class="muted">' + rows.length + '</span></h3>'
         + '<input type="search" class="duty-search" id="duty-rec-search" placeholder="' + escape(tr('找学员或活动', 'Find a member or activity')) + '" value="' + escape(state.recSearch || '') + '"></section>'
+        + (state.longOnly ? '<div class="duty-long-filter"><span>' + escape(tr('只显示一天超过 12 小时的记录', 'Only days with more than 12 hours')) + '</span><button type="button" class="button small" data-duty-long-off="1">' + escape(tr('显示全部', 'Show all')) + '</button></div>' : '')
         + (groupHtml || '<div class="card"><p class="empty-state">' + escape(tr('这个年度还没有记录。', 'No records for this year.')) + '</p></div>');
     }
     function reportSectionHtml() {
@@ -958,7 +980,8 @@
           + '<small>' + escape(tr(row.count + ' 次 Duty', row.count + ' duty entries')) + '</small>'
           + '<span class="duty-bar"><span style="width:' + Math.max(4, Math.round(row.hours / max * 100)) + '%"></span></span></div>'
           + '<span class="duty-item-hours">' + formatHours(row.hours) + ' h</span></div>').join('') + '</div>'
-          : '<div class="card"><p class="empty-state">' + escape(tr('这个年度还没有勤务记录。到「登记」加一场 Duty，或到「导入导出」上传 Excel。', 'No duty records for this year. Log one under Log, or upload Excel under Import & export.')) + '</p></div>');
+          : (root.KPTGuide ? root.KPTGuide.emptyHtml(tr('这个年度还没有 Duty 记录。按下面的按钮加第一场 Duty（也可以在「导入导出」用 Excel 一次过加）。', 'No Duty records for this year yet. Add the first Duty below (or upload Excel under Import & export).'), tr('加第一场 Duty', 'Add the first Duty'), { 'data-duty-tab': 'log' })
+            : '<div class="card"><p class="empty-state">' + escape(tr('这个年度还没有勤务记录。到「登记」加一场 Duty，或到「导入导出」上传 Excel。', 'No duty records for this year. Log one under Log, or upload Excel under Import & export.')) + '</p></div>'));
     }
     function statsHtml() {
       const rows = rankingRows();
@@ -1033,6 +1056,7 @@
         : dashboardHtml();
       container.innerHTML = '<div class="svc-admin duty-workspace duty-v2" id="duty-workspace">'
         + '<div id="duty-notice" class="message" role="status" aria-live="polite"></div>'
+        + guideHtml()
         + statsHtml()
         + '<div class="duty-tabs" role="tablist" aria-label="Duty Record">'
         + tabs.map(([key, label]) => '<button type="button" role="tab" class="chip' + (state.tab === key ? ' active' : '') + '" aria-pressed="' + (state.tab === key) + '" data-duty-tab="' + key + '">' + escape(label)
@@ -1064,6 +1088,7 @@
         if (state.dirty) { state.ev = { activity: '', date: '', hours: '', note: '', search: '', picked: [] }; state.prevDraft = null; state.editPrev = null; state.editRec = null; }
         state.dirty = false;
         state.tab = btn.dataset.dutyTab;
+        state.longOnly = false;
         render();
       });
       const rankingYear = container.querySelector('#duty-ranking-year');
@@ -1141,6 +1166,17 @@
         });
       }
       on('[data-duty-ev-clear]', () => { state.ev = { activity: '', date: '', hours: '', note: '', search: '', picked: [] }; container.querySelectorAll('#duty-ev-activity, #duty-ev-date, #duty-ev-hours, #duty-ev-note').forEach(el => { el.value = ''; }); state.dirty = false; render(); });
+      on('[data-duty-goto-long]', () => {
+        if (busy) return;
+        if (state.dirty && !root.confirm(tr('离开后会失去未保存的修改。继续？', 'Discard unsaved changes and switch tabs?'))) return;
+        state.dirty = false;
+        state.tab = 'log';
+        state.longOnly = true;
+        render();
+        const box = container.querySelector('.duty-long-filter');
+        if (box && box.scrollIntoView) box.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      });
+      on('[data-duty-long-off]', () => { state.longOnly = false; render(true); });
       on('[data-duty-goto-missing]', () => {
         if (busy) return;
         if (state.dirty && !root.confirm(tr('离开后会失去未保存的修改。继续？', 'Discard unsaved changes and switch tabs?'))) return;
