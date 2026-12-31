@@ -82,6 +82,14 @@ export function createFastDataStore({ projectId, request, hash, byteLength, vali
     if (byteLength(json) > 850000) throw new Error('Record is too large. Nothing was saved.');
     return { name, fields: { json: { stringValue: json } } };
   }
+  // Public directory document. Announcements sit in a field of their own, so the homepage
+  // reads only them (field mask) and not the whole member list. Keep in step with FirestoreStore.gs.
+  function publicDocument(projection) {
+    const { announcements, ...directory } = projection;
+    const row = document(base + '/tccdPublic/directory', directory);
+    row.fields.announcements = { stringValue: JSON.stringify(announcements || []) };
+    return row;
+  }
   async function access() {
     const row = await request('get', accessName);
     if (!row) throw new Error('Fast data service is not enabled.');
@@ -222,7 +230,7 @@ export function createFastDataStore({ projectId, request, hash, byteLength, vali
     if (packed && writes.length + packed.writes.length + 3 > 450) packed = null;
     if (packed) writes.push(...packed.writes);
     writes.push({ update: document(manifestName, { schema: writeSchema, meta: desired.meta, groups: manifestGroups(desired.groups), log, ...(packed ? { snap: packed.snap } : {}) }), currentDocument: { updateTime: baseline.updateTime } });
-    writes.push({ update: document(base + '/tccdPublic/directory', projection) });
+    writes.push({ update: publicDocument(projection) });
     writes.push({ verify: accessName, currentDocument: { updateTime: accessSnapshot.updateTime } });
     if (writes.length > 450) throw new Error('Save is too large. No records were written.');
     const result = await request('post', base + ':commit', { writes });

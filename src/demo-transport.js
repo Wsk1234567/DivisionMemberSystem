@@ -448,6 +448,13 @@
         state = next;
         return copy(result);
       }
+      if (['announcementSave', 'announcementRemove'].includes(request.action)) {
+        if (!actor.admin && !actor.owner) throw new Error('Access denied. Administrator access is required.');
+        const next = copy(state);
+        const result = KPT.announcementApply(next, request, context(actor));
+        state = next;
+        return Object.assign(copy(result), { sync: { ok: true, revision: state.revision } });
+      }
       if (request.action === 'letterheadSave') {
         if (!actor.admin && !actor.owner) throw new Error('Access denied. Administrator access is required.');
         const next = copy(state);
