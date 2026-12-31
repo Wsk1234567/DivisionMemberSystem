@@ -568,6 +568,7 @@
       window.KPTLetterUI[kind](el, {
         owner: !!user.owner, members: state.Members || [], awards: state.Awards || [], dutyHours: memberDutyHours,
         applications: state.promoApplications || [],
+        letterhead: KPT.latestLetterhead ? KPT.latestLetterhead(state, klYear()) : null,
         call: request => window.KPTTransport.call(request),
         onApplications: list => { state.promoApplications = list; }
       });

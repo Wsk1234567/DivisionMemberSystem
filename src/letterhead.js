@@ -467,6 +467,341 @@
     await drawLetterhead(doc, page, data, await headerAssets(tpl), fonts);
     return doc.save();
   }
+  // ---------- Phase 2: put the latest Letter Head on an existing letter ----------
+  // The letters (NCO Letter, Cadet Leader covering letter) are the Owner's Word files
+  // saved as PDF, with an old Letter Head printed on them. Old header and committee
+  // text is taken OUT of the page content (so old names and phones cannot be selected
+  // or copied), the area is painted white, and the latest Letter Head is drawn on top.
+  // Everything else in the page content is copied byte for byte, so the body does not move.
+  const OLD_REGIONS = { headerBelowTop: 142, columnRight: 124 };
+  const inOldLetterhead = (x, y, H) => y > H - OLD_REGIONS.headerBelowTop || x < OLD_REGIONS.columnRight;
+
+  const WS = new Set([0, 9, 10, 12, 13, 32]);
+  const DELIM = new Set([40, 41, 60, 62, 91, 93, 123, 125, 47, 37]);
+  // Splits a content stream into operations: { operands: [tokens], op, start, end } (byte offsets).
+  function contentOps(bytes) {
+    const ops = [];
+    let operands = [];
+    let opStart = -1;
+    let i = 0;
+    const n = bytes.length;
+    const latin = (a, b) => { let s = ''; for (let k = a; k < b; k++) s += String.fromCharCode(bytes[k]); return s; };
+    const skipWs = () => {
+      while (i < n) {
+        if (WS.has(bytes[i])) { i++; continue; }
+        if (bytes[i] === 37) { while (i < n && bytes[i] !== 10 && bytes[i] !== 13) i++; continue; }
+        break;
+      }
+    };
+    const readToken = () => {
+      const c = bytes[i];
+      const start = i;
+      if (c === 40) { // (literal string)
+        let depth = 0;
+        for (; i < n; i++) {
+          if (bytes[i] === 92) { i++; continue; }
+          if (bytes[i] === 40) depth++;
+          else if (bytes[i] === 41 && --depth === 0) { i++; break; }
+        }
+        return { type: 'string', text: latin(start, i) };
+      }
+      if (c === 60 && bytes[i + 1] === 60) { // << dict >>
+        let depth = 0;
+        while (i < n) {
+          if (bytes[i] === 40) { readToken(); continue; }
+          if (bytes[i] === 60 && bytes[i + 1] === 60) { depth++; i += 2; continue; }
+          if (bytes[i] === 62 && bytes[i + 1] === 62) { depth--; i += 2; if (!depth) break; continue; }
+          i++;
+        }
+        return { type: 'dict', text: latin(start, i) };
+      }
+      if (c === 60) { while (i < n && bytes[i] !== 62) i++; i++; return { type: 'hex', text: latin(start, i) }; }
+      if (c === 91) { // [ array ]
+        i++;
+        const items = [];
+        for (;;) {
+          skipWs();
+          if (i >= n) break;
+          if (bytes[i] === 93) { i++; break; }
+          items.push(readToken());
+        }
+        return { type: 'array', items };
+      }
+      if (c === 47) { i++; while (i < n && !WS.has(bytes[i]) && !DELIM.has(bytes[i])) i++; return { type: 'name', text: latin(start, i) }; }
+      if (c === 41 || c === 62 || c === 93 || c === 123 || c === 125) { i++; return { type: 'junk', text: latin(start, i) }; }
+      while (i < n && !WS.has(bytes[i]) && !DELIM.has(bytes[i])) i++;
+      const text = latin(start, i);
+      if (/^[+-]?(\d+\.?\d*|\.\d+)$/.test(text)) return { type: 'number', value: parseFloat(text) };
+      return { type: 'op', text };
+    };
+    for (;;) {
+      skipWs();
+      if (i >= n) break;
+      if (opStart < 0) opStart = i;
+      const token = readToken();
+      if (token.type !== 'op') { operands.push(token); continue; }
+      if (token.text === 'BI') { // inline image: skip to "EI" after the binary data
+        let pos = i;
+        while (pos < n - 2 && !(WS.has(bytes[pos]) && bytes[pos + 1] === 73 && bytes[pos + 2] === 68 && WS.has(bytes[pos + 3]))) pos++;
+        pos += 4;
+        while (pos < n - 2 && !(WS.has(bytes[pos - 1]) && bytes[pos] === 69 && bytes[pos + 1] === 73 && (pos + 2 >= n || WS.has(bytes[pos + 2])))) pos++;
+        i = Math.min(n, pos + 2);
+        ops.push({ operands, op: 'BI', start: opStart, end: i });
+      } else {
+        ops.push({ operands, op: token.text, start: opStart, end: i });
+      }
+      operands = [];
+      opStart = -1;
+    }
+    return ops;
+  }
+  const mul = (m, k) => [m[0] * k[0] + m[1] * k[2], m[0] * k[1] + m[1] * k[3], m[2] * k[0] + m[3] * k[2], m[2] * k[1] + m[3] * k[3], m[4] * k[0] + m[5] * k[2] + k[4], m[4] * k[1] + m[5] * k[3] + k[5]];
+  const ID = [1, 0, 0, 1, 0, 0];
+  const nums = (operands, count) => operands.slice(-count).map(t => t.type === 'number' ? t.value : 0);
+
+  // Bytes of a string operand: (literal) or <hex>.
+  function stringBytes(token) {
+    if (!token) return [];
+    if (token.type === 'hex') {
+      const h = token.text.slice(1, -1).replace(/[^0-9a-fA-F]/g, '');
+      const out = [];
+      for (let k = 0; k < h.length; k += 2) out.push(parseInt((h[k] + (h[k + 1] || '0')), 16));
+      return out;
+    }
+    if (token.type !== 'string') return [];
+    const t = token.text.slice(1, -1);
+    const out = [];
+    const esc = { n: 10, r: 13, t: 9, b: 8, f: 12 };
+    for (let k = 0; k < t.length; k++) {
+      const c = t[k];
+      if (c !== '\\') { out.push(c.charCodeAt(0) & 255); continue; }
+      const d = t[++k];
+      if (d === undefined) break;
+      if (esc[d] !== undefined) out.push(esc[d]);
+      else if (/[0-7]/.test(d)) {
+        let oct = d;
+        while (oct.length < 3 && /[0-7]/.test(t[k + 1] || '')) oct += t[++k];
+        out.push(parseInt(oct, 8) & 255);
+      } else if (d === '\r') { if (t[k + 1] === '\n') k++; }
+      else if (d !== '\n') out.push(d.charCodeAt(0) & 255);
+    }
+    return out;
+  }
+
+  // Returns the stream without text (and images) that sit in the old Letter Head area.
+  // xobjects(name) -> { kind: 'image'|'form', matrix?, process?(ctm) }.
+  // fonts(name) -> { width(code) in 1/1000 em, twoByte } or null when widths are unknown.
+  function stripContent(bytes, ctm0, H, xobjects, report, fonts) {
+    const ops = contentOps(bytes);
+    const drop = new Set();
+    const stack = [];
+    let ctm = ctm0.slice();
+    let tm = ID, tlm = ID;
+    let ts = { leading: 0, font: null, size: 0, tc: 0, tw: 0, th: 1 };
+    // When a font's widths are unknown the pen position after a show is unknown too:
+    // the next show without a new position continues the same line (same height, further right).
+    let unknownAfter = null; // null | 'kept' | 'dropped'
+    const origin = () => { const m = mul(tm, ctm); return [m[4], m[5]]; };
+    const lineMove = (tx, ty) => { tlm = mul([1, 0, 0, 1, tx, ty], tlm); tm = tlm; unknownAfter = null; };
+    const advance = operand => {
+      const font = ts.font && fonts ? fonts(ts.font) : null;
+      if (!font) return false;
+      let tx = 0;
+      const glyphs = token => {
+        const b = stringBytes(token);
+        for (let k = 0; k < b.length; k += font.twoByte ? 2 : 1) {
+          const code = font.twoByte ? (b[k] << 8) | (b[k + 1] || 0) : b[k];
+          tx += (font.width(code) / 1000 * ts.size + ts.tc + (!font.twoByte && code === 32 ? ts.tw : 0)) * ts.th;
+        }
+      };
+      if (operand && operand.type === 'array') operand.items.forEach(item => { if (item.type === 'number') tx -= item.value / 1000 * ts.size * ts.th; else glyphs(item); });
+      else glyphs(operand);
+      tm = mul([1, 0, 0, 1, tx, 0], tm);
+      return true;
+    };
+    const show = (index, operand) => {
+      const [x, y] = origin();
+      const header = y > H - OLD_REGIONS.headerBelowTop;
+      let dropIt;
+      if (unknownAfter === 'kept') dropIt = header;
+      else if (unknownAfter === 'dropped' && !header) { report.shifted++; dropIt = false; }
+      else dropIt = inOldLetterhead(x, y, H);
+      if (dropIt) { drop.add(index); report.text++; }
+      const known = advance(operand);
+      unknownAfter = unknownAfter || !known ? (dropIt ? 'dropped' : 'kept') : null;
+    };
+    ops.forEach((o, index) => {
+      switch (o.op) {
+        case 'q': stack.push([ctm, Object.assign({}, ts)]); break;
+        case 'Q': if (stack.length) { const top = stack.pop(); ctm = top[0]; ts = top[1]; } break;
+        case 'cm': ctm = mul(nums(o.operands, 6), ctm); break;
+        case 'BT': tm = tlm = ID; unknownAfter = null; break;
+        case 'Tm': tm = tlm = nums(o.operands, 6); unknownAfter = null; break;
+        case 'Td': lineMove(...nums(o.operands, 2)); break;
+        case 'TD': { const [tx, ty] = nums(o.operands, 2); ts.leading = -ty; lineMove(tx, ty); break; }
+        case 'TL': ts.leading = nums(o.operands, 1)[0]; break;
+        case 'Tc': ts.tc = nums(o.operands, 1)[0]; break;
+        case 'Tw': ts.tw = nums(o.operands, 1)[0]; break;
+        case 'Tz': ts.th = nums(o.operands, 1)[0] / 100; break;
+        case 'Tf': ts.font = ((o.operands[0] || {}).text || '').slice(1); ts.size = nums(o.operands, 1)[0]; break;
+        case 'T*': lineMove(0, -ts.leading); break;
+        case 'Tj': case 'TJ': show(index, o.operands[o.operands.length - 1]); break;
+        case "'": lineMove(0, -ts.leading); show(index, o.operands[o.operands.length - 1]); break;
+        case '"': { const [aw, ac] = nums(o.operands.slice(0, 2), 2); ts.tw = aw; ts.tc = ac; lineMove(0, -ts.leading); show(index, o.operands[o.operands.length - 1]); break; }
+        case 'Do': {
+          const name = (o.operands[o.operands.length - 1] || {}).text;
+          const x = name && xobjects(name.slice(1));
+          if (!x) break;
+          if (x.kind === 'image') {
+            const m = mul([1, 0, 0, 1, 0.5, 0.5], ctm); // centre of the unit square
+            if (inOldLetterhead(m[4], m[5], H)) { drop.add(index); report.images++; }
+          } else if (x.kind === 'form') {
+            x.process(mul(x.matrix || ID, ctm));
+          }
+          break;
+        }
+        case 'BI': {
+          const m = mul([1, 0, 0, 1, 0.5, 0.5], ctm);
+          if (inOldLetterhead(m[4], m[5], H)) { drop.add(index); report.images++; }
+          break;
+        }
+        default: break;
+      }
+    });
+    if (!drop.size) return null;
+    const parts = [];
+    let from = 0;
+    ops.forEach((o, index) => {
+      if (!drop.has(index)) return;
+      parts.push(bytes.subarray(from, o.start));
+      // Keep a space so neighbouring tokens never join together.
+      parts.push(new Uint8Array([10]));
+      from = o.end;
+    });
+    parts.push(bytes.subarray(from));
+    const out = new Uint8Array(parts.reduce((sum, p) => sum + p.length, 0));
+    let at = 0;
+    parts.forEach(p => { out.set(p, at); at += p.length; });
+    return out;
+  }
+
+  function streamBytes(lib, stream) {
+    if (stream instanceof lib.PDFRawStream) return lib.decodePDFRawStream(stream).decode();
+    if (stream.getContents) return stream.getContents();
+    throw new Error('Unknown PDF stream.');
+  }
+  // Removes the old Letter Head text from one page of a loaded PDF (in place).
+  // Returns a report; report.shifted > 0 means some body text would move, so the caller must not use the result.
+  function removeOldLetterhead(doc, page) {
+    const lib = pdfLib();
+    const { PDFName, PDFArray, PDFDict, PDFRawStream, PDFNumber } = lib;
+    const H = page.getHeight();
+    const report = { text: 0, images: 0, links: 0, shifted: 0 };
+    const done = new Set();
+    const lookup = value => doc.context.lookup(value);
+    const num = value => { const v = lookup(value); return v instanceof PDFNumber ? v.asNumber() : 0; };
+    const arr = value => { const v = lookup(value); return v instanceof PDFArray ? v.asArray() : null; };
+    const fontCache = new Map();
+    const fontsFor = resources => name => {
+      const dict = resources && lookup(resources.get(PDFName.of('Font')));
+      const ref = dict instanceof PDFDict ? dict.get(PDFName.of(name)) : null;
+      const font = ref && lookup(ref);
+      if (!(font instanceof PDFDict)) return null;
+      if (fontCache.has(font)) return fontCache.get(font);
+      let info = null;
+      const subtype = String(font.get(PDFName.of('Subtype')) || '');
+      if (subtype === '/Type0') {
+        const cid = lookup((arr(font.get(PDFName.of('DescendantFonts'))) || [])[0]);
+        if (/^\/Identity-[HV]$/.test(String(font.get(PDFName.of('Encoding')))) && cid instanceof PDFDict) {
+          const dw = cid.get(PDFName.of('DW')) ? num(cid.get(PDFName.of('DW'))) : 1000;
+          const map = new Map();
+          const w = arr(cid.get(PDFName.of('W'))) || [];
+          for (let k = 0; k < w.length;) {
+            const first = num(w[k]);
+            const next = arr(w[k + 1]);
+            if (next) { next.forEach((v, j) => map.set(first + j, num(v))); k += 2; }
+            else { const last = num(w[k + 1]); const width = num(w[k + 2]); for (let c = first; c <= last; c++) map.set(c, width); k += 3; }
+          }
+          info = { twoByte: true, width: code => (map.has(code) ? map.get(code) : dw) };
+        }
+      } else if (subtype !== '/Type3') {
+        const widths = arr(font.get(PDFName.of('Widths')));
+        if (widths) {
+          const first = num(font.get(PDFName.of('FirstChar')));
+          const descriptor = lookup(font.get(PDFName.of('FontDescriptor')));
+          const missing = descriptor instanceof PDFDict && descriptor.get(PDFName.of('MissingWidth')) ? num(descriptor.get(PDFName.of('MissingWidth'))) : 0;
+          const list = widths.map(num);
+          info = { twoByte: false, width: code => (code >= first && code - first < list.length ? list[code - first] : missing) };
+        }
+      }
+      fontCache.set(font, info);
+      return info;
+    };
+    const xobjectsFor = resources => name => {
+      const xo = resources && lookup(resources.get(PDFName.of('XObject')));
+      const ref = xo && xo.get(PDFName.of(name));
+      const obj = ref && lookup(ref);
+      if (!obj || !obj.dict) return null;
+      const subtype = String(obj.dict.get(PDFName.of('Subtype')) || '');
+      if (subtype === '/Image') return { kind: 'image' };
+      if (subtype !== '/Form') return null;
+      const matrix = lookup(obj.dict.get(PDFName.of('Matrix')));
+      return {
+        kind: 'form',
+        matrix: matrix instanceof PDFArray ? matrix.asArray().map(v => (lookup(v) instanceof PDFNumber ? lookup(v).asNumber() : 0)) : ID,
+        process: ctm => {
+          const key = ref.toString() + ctm.map(v => v.toFixed(2)).join(',');
+          if (done.has(key)) return;
+          done.add(key);
+          const inner = lookup(obj.dict.get(PDFName.of('Resources'))) || resources;
+          const result = stripContent(streamBytes(lib, obj), ctm, H, xobjectsFor(inner), report, fontsFor(inner));
+          if (!result) return;
+          const dict = obj.dict.clone(doc.context);
+          dict.delete(PDFName.of('Filter'));
+          dict.delete(PDFName.of('DecodeParms'));
+          dict.set(PDFName.of('Length'), PDFNumber.of(result.length));
+          doc.context.assign(ref, PDFRawStream.of(dict, result));
+        }
+      };
+    };
+    const contents = page.node.Contents();
+    const streams = !contents ? [] : contents instanceof PDFArray ? contents.asArray().map(lookup) : [contents];
+    const joined = [];
+    streams.forEach(s => { joined.push(streamBytes(lib, s)); joined.push(new Uint8Array([10])); });
+    const bytes = new Uint8Array(joined.reduce((sum, p) => sum + p.length, 0));
+    let at = 0;
+    joined.forEach(p => { bytes.set(p, at); at += p.length; });
+    const result = stripContent(bytes, ID, H, xobjectsFor(page.node.Resources()), report, fontsFor(page.node.Resources()));
+    if (result) page.node.set(PDFName.of('Contents'), doc.context.register(doc.context.flateStream(result)));
+    // Old e-mail links in the committee column.
+    const annots = lookup(page.node.get(PDFName.of('Annots')));
+    if (annots instanceof PDFArray) {
+      const keep = annots.asArray().filter(ref => {
+        const a = lookup(ref);
+        const rect = a instanceof PDFDict && lookup(a.get(PDFName.of('Rect')));
+        if (!(rect instanceof PDFArray)) return true;
+        const [x0, y0, x1, y1] = rect.asArray().map(v => lookup(v).asNumber());
+        const hit = Math.min(x0, x1) < OLD_REGIONS.columnRight || Math.min(y0, y1) > H - OLD_REGIONS.headerBelowTop;
+        if (hit) report.links++;
+        return !hit;
+      });
+      if (keep.length !== annots.size()) page.node.set(PDFName.of('Annots'), doc.context.obj(keep));
+    }
+    return report;
+  }
+
+  // White over the old Letter Head area, then the latest Letter Head.
+  async function stampLetterhead(doc, page, data, assets) {
+    const { rgb, StandardFonts } = pdfLib();
+    const H = page.getHeight();
+    const W = page.getWidth();
+    const white = rgb(1, 1, 1);
+    page.drawRectangle({ x: 0, y: H - OLD_REGIONS.headerBelowTop + 2.6, width: W, height: OLD_REGIONS.headerBelowTop - 2.6, color: white });
+    page.drawRectangle({ x: 0, y: 0, width: OLD_REGIONS.columnRight - 0.1, height: H - OLD_REGIONS.headerBelowTop + 2.6, color: white });
+    const fonts = { regular: await doc.embedFont(StandardFonts.Helvetica), bold: await doc.embedFont(StandardFonts.HelveticaBold) };
+    return drawLetterhead(doc, page, data, assets, fonts);
+  }
+
   async function checkFit(data) {
     const fonts = await standardFonts();
     const layout = layoutSidebar(data, fonts);
@@ -493,7 +828,7 @@
   }
   const fileName = (year, ext) => 'Letter Head ' + year + '.' + ext;
 
-  const api = { PAGE, SIDEBAR, SIZES, MIN_SCALE, parseCommittee, parseTemplate, readTemplate, layoutSidebar, buildDocx, buildPdf, drawLetterhead, headerAssets, checkFit, blankLetterhead, copyForYear, movePosition, fileName, wrapWords, sidebarRange };
+  const api = { PAGE, SIDEBAR, SIZES, MIN_SCALE, parseCommittee, parseTemplate, readTemplate, layoutSidebar, buildDocx, buildPdf, drawLetterhead, headerAssets, checkFit, removeOldLetterhead, stampLetterhead, contentOps, OLD_REGIONS, blankLetterhead, copyForYear, movePosition, fileName, wrapWords, sidebarRange };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.KPTLetterhead = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

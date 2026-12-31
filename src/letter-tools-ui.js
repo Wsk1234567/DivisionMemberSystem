@@ -163,6 +163,46 @@
     });
   }
 
+  // ---------- Latest Letter Head on the letters (Phase 2, Owner 2026-12-31) ----------
+  // ctx.letterhead = the latest submitted Letter Head (from the system). The logos and
+  // title lines come from the Letter Head Word file in the private Google Drive.
+  async function loadLetterhead(ctx) {
+    const record = ctx && ctx.letterhead;
+    const LH = root.KPTLetterhead;
+    if (!record || !LH || !LH.stampLetterhead) return { status: 'none' };
+    try {
+      const tpl = await loadTemplate('letterhead');
+      if (!tpl) return { status: 'noTemplate', year: record.year };
+      const assets = await LH.headerAssets(await LH.readTemplate(tpl.bytes));
+      return { status: 'ready', year: record.year, letterhead: { data: record, assets } };
+    } catch (error) {
+      return { status: 'error', year: record.year, error: error.message || String(error) };
+    }
+  }
+  // what: 'letter' (NCO Letter) or 'covering letter' (Cadet Leader Application; ADM-01/02 have no Letter Head).
+  function letterheadBlock(info, use, what) {
+    what = what || 'letter';
+    if (!info) return '<div class="card letter-template letter-lh"><strong>Letter Head</strong> <span class="pill">Checking…</span></div>';
+    let pill = '';
+    let hint = '';
+    if (info.status === 'ready') {
+      pill = '<span class="pill">' + escape(String(info.year)) + ' Letter Head</span>';
+      hint = use
+        ? 'The ' + what + ' gets the ' + escape(String(info.year)) + ' Letter Head (President, Divisional Officer and committee). The rest of the ' + what + ' stays exactly as in the base PDF.'
+        : 'Off: the ' + what + ' keeps the Letter Head that is printed in the base PDF.';
+    } else {
+      pill = '<span class="pill warn">Not used</span>';
+      const keeps = ' The ' + what + ' keeps the Letter Head in the base PDF.';
+      hint = (info.status === 'none' ? 'No Letter Head has been submitted yet (More tools → Letter Head).'
+        : info.status === 'noTemplate' ? 'The Letter Head Word file is not uploaded yet (More tools → Letter Head).'
+        : 'The Letter Head Word file could not be read (' + escape(info.error || '') + ').') + keeps;
+    }
+    return '<div class="card letter-template letter-lh"><strong>Letter Head</strong> ' + pill +
+      (info.status === 'ready' ? '<label class="check"><input type="checkbox" data-use-letterhead' + (use ? ' checked' : '') + '> Use the latest Letter Head</label>' : '') +
+      '<p class="hint">' + hint + '</p></div>';
+  }
+  const letterheadOption = (info, use) => (use && info && info.status === 'ready' ? { letterhead: info.letterhead } : {});
+
   // ---------- Parent Consent Letter ----------
 
   function renderConsent(host, ctx) {
@@ -257,13 +297,15 @@
     const date = today();
     const state = { memberId: '', name: '', ic: '', currentRank: 'Cadet', newRank: L.RANKS[0], letterDate: date, effectiveDate: date, refNo: suggestRefNo(date) };
     let template = null;
+    let lhInfo = null;
+    let useLetterhead = true;
     let message = '';
     let isError = false;
     const rankOptions = (list, value) => list.map(r => '<option' + (r === value ? ' selected' : '') + '>' + escape(r) + '</option>').join('');
 
     function draw() {
       const ref = (() => { try { return L.formatRef(state.letterDate, state.refNo); } catch (e) { return ''; } })();
-      host.innerHTML = '<div class="letter-tool">' + templateBlock('nco', 'NCO Letter Base', template) +
+      host.innerHTML = '<div class="letter-tool">' + templateBlock('nco', 'NCO Letter Base', template) + letterheadBlock(lhInfo, useLetterhead) +
         '<div class="card">' +
         '<label class="field"><span>Find member (optional)</span><input type="search" list="letter-members" data-member-search placeholder="Type a name"></label>' +
         '<datalist id="letter-members">' + members.map(m => '<option value="' + escape(m.name) + (m.sjamId ? ' · ' + escape(m.sjamId) : '') + '"></option>').join('') + '</datalist>' +
@@ -280,7 +322,13 @@
       bindTemplateInput(host, 'nco', refreshTemplate, setMessage);
     }
     function setMessage(text, error) { message = text; isError = !!error; showMessage(host, message, isError); }
-    async function refreshTemplate() { template = await loadTemplate('nco'); message = ''; draw(); }
+    async function refreshTemplate() {
+      template = await loadTemplate('nco');
+      message = '';
+      draw();
+      lhInfo = await loadLetterhead(ctx);
+      draw();
+    }
 
     function pickMember(text) {
       const name = String(text || '').split(' · ')[0].trim().toLowerCase();
@@ -297,6 +345,7 @@
     host.addEventListener('change', event => {
       const el = event.target;
       if (el.hasAttribute('data-member-search')) return pickMember(el.value);
+      if (el.hasAttribute('data-use-letterhead')) { useLetterhead = el.checked; setTimeout(draw, 0); return; }
       if (!el.dataset.f) return;
       state[el.dataset.f] = el.dataset.f === 'refNo' ? Number(el.value) : el.value;
       if (el.dataset.f === 'currentRank') state.newRank = L.nextRank(el.value) || state.newRank;
@@ -325,7 +374,7 @@
       if (!el || !host.contains(el)) return;
       try {
         el.disabled = true;
-        const bytes = await L.buildNcoPdf(template.bytes, state);
+        const bytes = await L.buildNcoPdf(template.bytes, state, null, letterheadOption(lhInfo, useLetterhead));
         download(bytes, 'NCO Promotion Letter - ' + safeFile(state.name) + '.pdf');
         try { root.localStorage.setItem(REF_KEY, JSON.stringify({ yy: String(state.letterDate).slice(2, 4), n: Number(state.refNo) })); } catch (e) {}
         state.refNo = Number(state.refNo) + 1;
@@ -369,6 +418,8 @@
     promoDraft = state;
     let saved = (ctx.applications || []).filter(row => row && !row.archived);
     const templates = {};
+    let lhInfo = null;
+    let useLetterhead = true;
     let message = '';
     let isError = false;
     const opt = (list, value, blank) => (blank ? '<option value="">' + escape(blank) + '</option>' : '') + list.map(v => '<option value="' + escape(v) + '"' + (String(v) === String(value) ? ' selected' : '') + '>' + escape(v) + '</option>').join('');
@@ -423,7 +474,7 @@
 
     function draw() {
       autoCert();
-      host.innerHTML = '<div class="letter-tool promo-tool">' + templatesHtml() + savedHtml() +
+      host.innerHTML = '<div class="letter-tool promo-tool">' + templatesHtml() + letterheadBlock(lhInfo, useLetterhead, 'covering letter') + savedHtml() +
         '<div class="card"><label class="field"><span>Application date</span><input type="date" data-date value="' + escape(state.date) + '"></label>' +
         '<p class="hint">Pick a member to fill in what the system has (name, IC, SJAM ID, gender, join date, rank, Duty hours, SSS). Type anything still empty yourself. At most 1 Cadet Leader and 1 Cadet Sergeant per application.</p></div>' +
         '<datalist id="promo-members">' + members.map(m => '<option value="' + escape(m.name) + (m.sjamId ? ' · ' + escape(m.sjamId) : '') + '"></option>').join('') + '</datalist>' +
@@ -453,6 +504,8 @@
     async function refreshTemplates() {
       for (const [kind] of PROMO_TEMPLATES) templates[kind] = await loadTemplate(kind).catch(() => null);
       message = '';
+      draw();
+      lhInfo = await loadLetterhead(ctx);
       draw();
     }
 
@@ -493,6 +546,7 @@
     host.addEventListener('change', event => {
       const el = event.target;
       if (el.dataset.memberPick != null) return pickMember(+el.dataset.memberPick, el.value);
+      if (el.hasAttribute('data-use-letterhead')) { useLetterhead = el.checked; redraw(); return; }
       if (el.hasAttribute('data-date')) { state.date = el.value; redraw(); return; }
       if (el.tagName !== 'SELECT') return;
       if (el.dataset.c != null) state.checklist[+el.dataset.c].answer = el.value;
@@ -547,7 +601,7 @@
       } else if (el.hasAttribute('data-generate')) {
         try {
           el.disabled = true;
-          const files = await L.buildPromotionFiles({ letter: templates.promoLetter.bytes, adm1: templates.promoAdm1.bytes, adm2: templates.promoAdm2.bytes }, state);
+          const files = await L.buildPromotionFiles({ letter: templates.promoLetter.bytes, adm1: templates.promoAdm1.bytes, adm2: templates.promoAdm2.bytes }, state, letterheadOption(lhInfo, useLetterhead));
           // Save the record first; a save failure must not stop the download.
           let saveError = '';
           try { await saveRecord(); } catch (error) { saveError = error.message || String(error); }

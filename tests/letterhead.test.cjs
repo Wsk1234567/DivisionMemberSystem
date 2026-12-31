@@ -159,3 +159,101 @@ test('Admin workspace shows Letter Head; consent / NCO / Cadet Leader tools are 
   // No Word template or committee contacts are bundled into the site.
   assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', 'src', 'letterhead.js'), 'utf8'), /@gmail\.com|UEsDB/);
 });
+
+// ---------- Phase 2: latest Letter Head on the NCO Letter + Cadet Leader covering letter ----------
+const hex = text => '<' + Buffer.from(text, 'latin1').toString('hex').toUpperCase() + '>';
+async function oldLetterBase() {
+  const { PDFDocument, StandardFonts, PDFName, PDFString } = globalThis.PDFLib;
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const page = doc.addPage([612, 792]);
+  page.drawText('OLD PRESIDENT NAME', { x: 200, y: 700, size: 8, font });
+  page.drawText('OLD CHAIRMAN 010-111 2222', { x: 25, y: 600, size: 7, font });
+  page.drawText('old.chair@example.com', { x: 25, y: 590, size: 5, font });
+  page.drawText('Ref: TCCD/OLD/1', { x: 147.36, y: 615, size: 11, font });
+  page.drawText('Body line stays', { x: 147.36, y: 450, size: 11, font });
+  const link = doc.context.obj({ Type: 'Annot', Subtype: 'Link', Rect: [25, 588, 90, 596], A: { S: 'URI', URI: PDFString.of('mailto:old.chair@example.com') } });
+  page.node.set(PDFName.of('Annots'), doc.context.obj([doc.context.register(link)]));
+  return doc.save();
+}
+async function allPdfText(bytes) {
+  const { PDFDocument, PDFRawStream, decodePDFRawStream } = globalThis.PDFLib;
+  const doc = await PDFDocument.load(bytes);
+  let text = '';
+  for (const [, obj] of doc.context.enumerateIndirectObjects()) {
+    text += obj instanceof PDFRawStream ? obj.dict.toString() + Buffer.from(decodePDFRawStream(obj).decode()).toString('latin1') : obj.toString();
+  }
+  return text;
+}
+
+test('old Letter Head text and e-mail links are taken out of the page; the body is kept byte for byte', async () => {
+  const { PDFDocument, PDFRawStream, decodePDFRawStream } = globalThis.PDFLib;
+  const doc = await PDFDocument.load(await oldLetterBase());
+  const page = doc.getPages()[0];
+  const contents = page.node.Contents();
+  const list = contents instanceof globalThis.PDFLib.PDFArray ? contents.asArray().map(ref => doc.context.lookup(ref)) : [contents];
+  const before = list.map(stream => Buffer.from(stream instanceof PDFRawStream ? decodePDFRawStream(stream).decode() : stream.getContents()).toString('latin1')).join('\n');
+  const report = LH.removeOldLetterhead(doc, page);
+  assert.deepEqual(report, { text: 3, images: 0, links: 1, shifted: 0 });
+  const after = Buffer.from(decodePDFRawStream(page.node.Contents()).decode()).toString('latin1');
+  for (const old of ['OLD PRESIDENT NAME', 'OLD CHAIRMAN 010-111 2222', 'old.chair@example.com']) assert.ok(before.includes(hex(old)) && !after.includes(hex(old)), old);
+  const kept = s => s.split('\n').filter(line => !/^<[0-9A-F]+> Tj$/.test(line) || line.includes(hex('Ref: TCCD/OLD/1')) || line.includes(hex('Body line stays')));
+  // Everything except the 3 dropped text shows is unchanged and in the same order.
+  assert.deepEqual(after.split('\n').filter(Boolean), kept(before).filter(Boolean));
+  assert.equal(page.node.get(globalThis.PDFLib.PDFName.of('Annots')).size(), 0);
+});
+
+test('a dropped text followed by kept text on the same line is reported, never silently shifted', async () => {
+  const { PDFDocument } = globalThis.PDFLib;
+  const doc = await PDFDocument.create();
+  const page = doc.addPage([612, 792]);
+  const raw = 'q BT /F1 10 Tf 1 0 0 1 30 600 Tm (OLD) Tj (BODY) Tj ET Q\nBT 1 0 0 1 150 400 Tm [(A) -20 (B)] TJ 0 -12 Td (C) Tj ET\n% comment (not text) Tj\nBI /W 1 /H 1 /BPC 8 /CS /G ID \x00 EI';
+  page.node.set(globalThis.PDFLib.PDFName.of('Contents'), doc.context.register(doc.context.flateStream(raw)));
+  const report = LH.removeOldLetterhead(doc, page);
+  assert.equal(report.text, 1);
+  assert.equal(report.shifted, 1);
+  const ops = LH.contentOps(new TextEncoder().encode(raw)).map(o => o.op);
+  assert.deepEqual(ops, ['q', 'BT', 'Tf', 'Tm', 'Tj', 'Tj', 'ET', 'Q', 'BT', 'Tm', 'TJ', 'Td', 'Tj', 'ET', 'BI']);
+});
+
+test('NCO Letter and Cadet Leader covering letter get the latest Letter Head; old contacts are gone from the file', async () => {
+  const L = require('../src/letter-pdf.js');
+  const bytes = await fixtureDocx();
+  const data = await LH.parseTemplate(bytes);
+  data.president.name = 'MR. NEW PRESIDENT';
+  data.positions[0].people[0] = { name: 'MS. NEW OFFICER', email: 'new.officer@example.com', phone: '010-999 9999' };
+  const letterhead = { data, assets: await LH.headerAssets(await LH.readTemplate(bytes)) };
+  const nco = { name: 'Ahmad Contoh', ic: '000101019999', currentRank: 'Lance Corporal', newRank: 'Corporal', letterDate: '2026-06-20', refNo: 3 };
+  const outputs = [
+    await L.buildNcoPdf(await oldLetterBase(), nco, null, { letterhead })
+  ];
+  const promoBase = async (size, label) => {
+    const doc = await globalThis.PDFLib.PDFDocument.create();
+    doc.addPage(size).drawText(label, { x: 150, y: 300, size: 10, font: await doc.embedFont('Helvetica') });
+    return doc.save();
+  };
+  const files = await L.buildPromotionFiles({ letter: await oldLetterBase(), adm1: await promoBase([595.32, 841.92], 'ADM1'), adm2: await promoBase([595.44, 841.68], 'ADM2') },
+    { date: '2026-12-10', applicants: [{ recommendFor: 'Cadet Leader', name: 'Ahmad', ic: '000101019999', gender: 'Male', currentRank: 'Sergeant', sjamId: 'X1', position: 'Member', joinDate: '2020-01-01', phone: '010', email: 'a@example.com', dutyHours: '10', sss: 100, certNo: '', contributions: '' }] },
+    { letterhead });
+  outputs.push(files.letter);
+  for (const out of outputs) {
+    const text = await allPdfText(out);
+    for (const old of ['OLD PRESIDENT NAME', 'OLD CHAIRMAN 010-111 2222', 'old.chair@example.com']) assert.ok(!text.includes(hex(old)), old);
+    assert.ok(!/mailto:old\.chair/.test(text), 'old e-mail link removed');
+    assert.ok(text.includes(hex('Body line stays')), 'body kept');
+    assert.ok(text.includes(hex('MR. NEW PRESIDENT')), 'new President drawn');
+    assert.ok(text.includes(hex('new.officer@example.com')), 'new committee drawn');
+  }
+  // Without a Letter Head the letter is the base as before.
+  const plain = await allPdfText(await L.buildNcoPdf(await oldLetterBase(), nco));
+  assert.ok(plain.includes(hex('OLD CHAIRMAN 010-111 2222')));
+});
+
+test('the Owner letter tools receive the latest submitted Letter Head', () => {
+  const admin = fs.readFileSync(path.join(__dirname, '..', 'src', 'admin.js'), 'utf8');
+  assert.match(admin, /letterhead: KPT\.latestLetterhead \? KPT\.latestLetterhead\(state, klYear\(\)\) : null/);
+  const ui = fs.readFileSync(path.join(__dirname, '..', 'src', 'letter-tools-ui.js'), 'utf8');
+  assert.match(ui, /buildNcoPdf\(template\.bytes, state, null, letterheadOption\(lhInfo, useLetterhead\)\)/);
+  assert.match(ui, /adm2: templates\.promoAdm2\.bytes \}, state, letterheadOption\(lhInfo, useLetterhead\)\)/);
+  assert.doesNotMatch(ui.slice(ui.indexOf('function renderConsent'), ui.indexOf('function renderNco')), /letterhead/i, 'Parent Consent Letter is left as it is');
+});
