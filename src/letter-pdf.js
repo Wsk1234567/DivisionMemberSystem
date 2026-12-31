@@ -318,12 +318,18 @@
     });
   }
 
-  async function buildNcoPdf(templateBytes, data, layout) {
+  // options.letterhead = { data, assets }: put the latest submitted Letter Head on the letter.
+  async function buildNcoPdf(templateBytes, data, layout, options) {
     layout = layout || NCO_LAYOUT;
     const v = ncoValues(data);
-    const { StandardFonts, rgb } = getLib();
-    const doc = await loadBase(templateBytes, layout, 'NCO Letter');
-    const page = doc.getPages()[0];
+    const { StandardFonts, rgb, PDFDocument } = getLib();
+    const base = await loadBase(templateBytes, layout, 'NCO Letter');
+    let doc = base;
+    let page = base.getPages()[0];
+    if (options && options.letterhead) {
+      doc = await PDFDocument.create();
+      page = await letterheadPage(doc, base, options.letterhead);
+    }
     const font = await doc.embedFont(StandardFonts.Helvetica);
     const bold = await doc.embedFont(StandardFonts.HelveticaBold);
     const size = layout.size;
@@ -533,12 +539,23 @@
     page.drawPage(embedded, { x: 0, y: 0 });
     return page;
   }
+  // Phase 2 (Owner 2026-12-31): the letter's own old Letter Head text is taken out of
+  // the page, then the latest submitted Letter Head is drawn. The body is not touched.
+  async function letterheadPage(out, base, letterhead) {
+    const LH = root.KPTLetterhead;
+    if (!LH || !LH.removeOldLetterhead) throw new Error('The Letter Head helper is not loaded. Reload the page.');
+    const report = LH.removeOldLetterhead(base, base.getPages()[0]);
+    if (report.shifted) throw new Error('The new Letter Head cannot be put on this base PDF without moving its text. Untick "Use the latest Letter Head" to use the base PDF as it is.');
+    const page = await clonePage(out, base);
+    await LH.stampLetterhead(out, page, letterhead.data, letterhead.assets);
+    return page;
+  }
   const whiteOut = (page, rgb, [x0, y0, x1, y1]) => page.drawRectangle({ x: x0, y: y0, width: x1 - x0, height: y1 - y0, color: rgb(1, 1, 1) });
 
-  async function drawPromoLetter(out, base, v) {
+  async function drawPromoLetter(out, base, v, letterhead) {
     const L = PROMO_LETTER_LAYOUT;
     const { StandardFonts, rgb } = getLib();
-    const page = await clonePage(out, base);
+    const page = letterhead ? await letterheadPage(out, base, letterhead) : await clonePage(out, base);
     const font = await out.embedFont(StandardFonts.Helvetica);
     const black = rgb(0, 0, 0);
     // Date line.
@@ -617,7 +634,9 @@
 
   // templates: { letter, adm1, adm2 } base PDF bytes. Returns 3 separate PDFs:
   // { letter, adm1, adm2 }; adm2 holds one form per applicant (Cadet Leader first).
-  async function buildPromotionFiles(templates, data) {
+  // options.letterhead = { data, assets }: the covering letter gets the latest Letter Head
+  // (ADM-01 and ADM-02 are SJAM forms without a Letter Head).
+  async function buildPromotionFiles(templates, data, options) {
     const v = promotionValues(data);
     const t = templates || {};
     if (!t.letter || !t.adm1 || !t.adm2) throw new Error('Upload all 3 base PDFs first.');
@@ -627,7 +646,7 @@
     const adm2 = await loadBase(t.adm2, PROMO_ADM2_LAYOUT, 'ADM-02 Application Form');
     const names = v.applicants.map(a => a.name).join(', ');
     const letterOut = await PDFDocument.create();
-    await drawPromoLetter(letterOut, letter, v);
+    await drawPromoLetter(letterOut, letter, v, options && options.letterhead);
     letterOut.setTitle('Cadet Promotion Application Letter TCCD - ' + names);
     const adm1Out = await PDFDocument.create();
     await drawPromoChecklist(adm1Out, adm1, v);
