@@ -181,6 +181,7 @@
   let currentSession = fromHash || loadSession();
   languageListeners.push(() => renderNavbar(currentSession));
 
+  const PUBLIC_DIRECTORY = 'https://firestore.googleapis.com/v1/projects/tccd-942b9/databases/(default)/documents/tccdPublic/directory';
   // One directory read serves every search on this page for 5 minutes (R8).
   let publicCache = null;
   function fetchPublic() {
@@ -192,7 +193,7 @@
   }
   function fetchPublicFresh() {
     if (!demo && config.firebasePublicEnabled) {
-      return fetch('https://firestore.googleapis.com/v1/projects/tccd-942b9/databases/(default)/documents/tccdPublic/directory', { cache: 'no-store', credentials: 'omit' })
+      return fetch(PUBLIC_DIRECTORY, { cache: 'no-store', credentials: 'omit' })
         .then(response => { if (!response.ok) throw new Error('会员查询暂时不可用，请稍后重试。'); return response.json(); })
         .then(document => {
           const payload = JSON.parse(document.fields.json.stringValue);
@@ -424,15 +425,17 @@
   });
   if (location.hash === '#promotion-apply') openPromotionForm();
   // ---- Announcements ----
-  // Shape: { id, title, body, date: 'YYYY-MM-DD', tag: 'Notice' | 'Activity' | 'Award', pinned, link }.
-  // The Admin "publish announcement" feature is not built yet, so the live site keeps this
-  // section hidden; the fictional preview shows sample items so the design can be checked.
-  const DEMO_ANNOUNCEMENTS = [
-    { id: 'd1', pinned: true, tag: 'Notice', date: '2026-12-20', title: 'NCO Promotion interviews: book your slot', body: 'Online interviews run every Saturday in January.\nApply with the NCO Promotion card above, then choose an Interview session in the form.' },
-    { id: 'd2', tag: 'Activity', date: '2026-12-14', title: 'Year-end first aid duty roster is out', body: 'Check the duty list with your Cadet Leader.\nPlease reply to your OC by 28 December.' },
-    { id: 'd3', tag: 'Award', date: '2026-12-08', title: 'Service Stripe & Star results for 2026', body: 'Congratulations to all members who received a Service Stripe, Service Star or SSS this year. Search your name above to see your award.' },
-    { id: 'd4', tag: 'Notice', date: '2026-11-30', title: 'Uniform inspection on 10 January', body: 'Full uniform, name tag and SJAM ID card.' }
-  ];
+  // Published by Admin (KPT.publicAnnouncements): { id, title, body, date: 'YYYY-MM-DD',
+  // tag: 'Notice' | 'Activity' | 'Award', pinned, link }. Stored in its own field of the public
+  // directory document, so opening the homepage reads only this field, not the member list.
+  // None, or not reachable: the section stays hidden and the rest of the page works as usual.
+  function fetchAnnouncements() {
+    if (demo) return fetchPublic().then(payload => payload.announcements);
+    if (!config.firebasePublicEnabled) return Promise.resolve([]);
+    return fetch(PUBLIC_DIRECTORY + '?mask.fieldPaths=announcements', { cache: 'no-store', credentials: 'omit' })
+      .then(response => { if (!response.ok) throw new Error('Announcements are not available.'); return response.json(); })
+      .then(document => JSON.parse(document.fields && document.fields.announcements && document.fields.announcements.stringValue || '[]'));
+  }
   const SHOW_FIRST = 3;
   const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
   let announcements = [];
@@ -468,7 +471,7 @@
     newsMore.textContent = showAllNews ? t('news.less') : t('news.all', { n: announcements.length });
   }
   newsMore.addEventListener('click', () => { showAllNews = !showAllNews; renderAnnouncements(); });
-  if (demo) announcements = cleanAnnouncements(DEMO_ANNOUNCEMENTS);
+  fetchAnnouncements().then(list => { announcements = cleanAnnouncements(list); renderAnnouncements(); }).catch(() => { /* section stays hidden */ });
   languageListeners.push(renderAnnouncements);
 
   paintLanguage();

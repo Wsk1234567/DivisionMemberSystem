@@ -618,3 +618,25 @@ test('Annual Finance writes run on the fast service for Treasurer and Owner only
   const removed = await f.execute({ action: 'annualFinRemove', id: saved.row.id, version: 1 });
   assert.equal(removed.annualFinance.length, 0);
 });
+
+test('announcements are published by the fast service and by Apps Script, in a field of their own', async () => {
+  const f = await fixture();
+  const directory = () => f.documents.get('projects/fake-project/databases/(default)/documents/tccdPublic/directory').fields;
+  const announcement = { title: 'Fictional notice', body: 'Text', date: '2026-12-31', tag: 'Notice' };
+  f.as('treasurer@example.test');
+  await assert.rejects(f.execute({ action: 'announcementSave', announcement }), /Administrator access/);
+  f.as('secretary@example.test');
+  const saved = await f.execute({ action: 'announcementSave', announcement });
+  assert.equal(saved.sync.ok, true);
+  assert.equal(JSON.parse(directory().announcements.stringValue)[0].title, 'Fictional notice');
+  assert.equal(JSON.parse(directory().json.stringValue).announcements, undefined);
+  assert.doesNotMatch(directory().announcements.stringValue, /secretary@/);
+  // Any other save, and an Apps Script publish, keep them on the homepage.
+  await f.execute(memberRequest((await f.execute({ action: 'bootstrap' })).state.revision));
+  assert.equal(JSON.parse(directory().announcements.stringValue).length, 1);
+  f.backend.publish(domain.projectPublic(f.backend.load()));
+  assert.equal(JSON.parse(directory().announcements.stringValue).length, 1);
+  assert.equal(JSON.parse(directory().json.stringValue).members.length, 1);
+  await f.execute({ action: 'announcementRemove', id: saved.row.id, version: 1 });
+  assert.equal(directory().announcements.stringValue, '[]');
+});

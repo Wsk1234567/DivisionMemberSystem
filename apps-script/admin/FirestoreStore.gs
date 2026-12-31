@@ -64,6 +64,15 @@ var TCCDFirestoreStore = (function () {
       if (options.byteLength(json) > 850000) throw new Error('Firestore record is too large. Save was not applied.');
       return { name, fields: { json: { stringValue: json } } };
     }
+    // Public directory document. Announcements sit in a field of their own, so the homepage
+    // reads only them (field mask) and not the whole member list. Keep in step with fast-data-store.mjs.
+    function publicDocument(projection) {
+      const directory = Object.assign({}, projection);
+      delete directory.announcements;
+      const row = document(base + '/tccdPublic/directory', directory);
+      row.fields.announcements = { stringValue: JSON.stringify(projection.announcements || []) };
+      return row;
+    }
     function decode(row) {
       if (!row || !row.fields || !row.fields.json || typeof row.fields.json.stringValue !== 'string') throw new Error('Invalid Firestore state.');
       return JSON.parse(row.fields.json.stringValue);
@@ -224,7 +233,7 @@ var TCCDFirestoreStore = (function () {
       const manifest = getManifest();
       if (!manifest || manifest.data.meta.revision !== payload.revision) throw new Error('Conflict: public data changed. Retry public sync.');
       options.request('post', base + ':commit', { writes: [
-        { update: document(base + '/tccdPublic/directory', payload) },
+        { update: publicDocument(payload) },
         { verify: manifestName, currentDocument: { updateTime: manifest.updateTime } }
       ] });
     }

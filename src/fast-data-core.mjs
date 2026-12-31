@@ -16,6 +16,8 @@ const promoActions = new Set(['promoAppSave', 'promoAppRemove']);
 const letterheadActions = new Set(['letterheadSave']);
 // Annual Finance (Treasurer's yearly account + division assets): records only.
 const annualFinActions = new Set(['annualFinSave', 'annualFinRemove', 'assetSave', 'assetRemove', 'annualNoteSave', 'annualNoteRemove']);
+// Homepage announcements (Admin / Owner): published in the same commit.
+const announcementActions = new Set(['announcementSave', 'announcementRemove']);
 // Annual Activity (document packages) and Finance actions that change records only.
 // Owner 2026-12-18: move off Apps Script for speed. Same permission checks as Code.gs.
 // Stay on Apps Script: uploads/downloads (Drive), createDocPackage/saveDocPackageMeta
@@ -115,7 +117,7 @@ function checkFinAccess(state, actor, request) {
 }
 export function isFastDataAction(request) {
   if (request.action === 'serviceTransition' && driveCheckedStatuses.has(String(request.status))) return false;
-  return ['bootstrap', 'portalLogin', 'liveProbe', 'liveSnapshot', 'attendance', 'serviceList', 'serviceSummary', ...serviceWrites, ...dutyActions, ...promoActions, ...letterheadActions, ...annualFinActions, ...docActions, ...finActions].includes(request.action)
+  return ['bootstrap', 'portalLogin', 'liveProbe', 'liveSnapshot', 'attendance', 'serviceList', 'serviceSummary', ...serviceWrites, ...dutyActions, ...promoActions, ...letterheadActions, ...annualFinActions, ...announcementActions, ...docActions, ...finActions].includes(request.action)
     || (request.action === 'save' && ordinaryTables.has(request.table));
 }
 export function createFastDataCore({ domain, store, verify, hash, now, uuid }) {
@@ -153,6 +155,7 @@ export function createFastDataCore({ domain, store, verify, hash, now, uuid }) {
     if (dutyActions.has(request.action) && !actor.dutyInCharge) throw new Error('Access denied. Duty In Charge access is required.');
     if (promoActions.has(request.action) && !actor.owner) throw new Error('Only the owner can perform this action.');
     if (letterheadActions.has(request.action) && !actor.admin) throw new Error('Access denied. Administrator access is required.');
+    if (announcementActions.has(request.action) && !actor.admin) throw new Error('Access denied. Administrator access is required.');
     if (annualFinActions.has(request.action) && !actor.treasurer) throw new Error('Access denied. Treasurer access is required.');
     baseline = baseline || await store.load();
     const state = baseline.state;
@@ -207,6 +210,12 @@ export function createFastDataCore({ domain, store, verify, hash, now, uuid }) {
       const result = domain.annualFinApply(next, request, { actor: email, now: now(), uuid });
       await store.save(baseline, next, domain.projectPublic(next), access);
       return result;
+    }
+    if (announcementActions.has(request.action)) {
+      const next = domain.copy(state);
+      const result = domain.announcementApply(next, request, { actor: email, now: now(), uuid });
+      await store.save(baseline, next, domain.projectPublic(next), access);
+      return { ...result, sync: { ok: true, revision: next.revision } };
     }
     if (request.action === 'serviceSummary') return { ...domain.serviceSummary(state), changeKey: 'fast-services.' + state.revision };
     const projection = domain.projectForActor(state, actor);

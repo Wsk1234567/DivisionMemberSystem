@@ -64,7 +64,7 @@
   const yearOf = value => Number(str(value).slice(0, 4));
   const tables = Object.keys(fields);
   function empty() {
-    const state = { schema: 1, revision: 0, sequence: 0, updatedAt: '', publishedRevision: -1, audit: [], trash: [], notificationEvents: [], finAttachments: [], serviceApplications: [], serviceBatches: [], promoApplications: [], letterheads: [], annualFinance: [], divisionAssets: [], annualNotes: [] };
+    const state = { schema: 1, revision: 0, sequence: 0, updatedAt: '', publishedRevision: -1, audit: [], trash: [], notificationEvents: [], finAttachments: [], serviceApplications: [], serviceBatches: [], promoApplications: [], letterheads: [], annualFinance: [], divisionAssets: [], annualNotes: [], announcements: [] };
     tables.forEach(table => { state[table] = []; });
     ['EFA', 'BFA', 'Home Nursing', 'AFA'].forEach((name, index) => state.Catalog.push({ id: 'CAT-' + (index + 1), version: 1, code: '', sortOrder: index + 1, kind: 'Exam', category: '', name, level: '', eligibilityMetric: '', eligibilityThreshold: null, archived: false }));
     return state;
@@ -81,6 +81,7 @@
     state.annualFinance = Array.isArray(state.annualFinance) ? state.annualFinance : [];
     state.divisionAssets = Array.isArray(state.divisionAssets) ? state.divisionAssets : [];
     state.annualNotes = Array.isArray(state.annualNotes) ? state.annualNotes : [];
+    state.announcements = Array.isArray(state.announcements) ? state.announcements : [];
     state.serviceApplications = state.serviceApplications.map(row => Object.assign({ awardType: 'ServiceStripeStar', declaredTier: null, confirmedTier: null, confirmedDutyHours: null, dutyConfirmed: false }, row));
     state.serviceBatches = state.serviceBatches.map(row => Object.assign({ awardType: 'ServiceStripeStar', includeCoverLetter: true, coverLetter: {} }, row));
     tables.forEach(table => { if (!Array.isArray(state[table])) state[table] = []; });
@@ -138,6 +139,10 @@
     if (state.annualFinance != null && !Array.isArray(state.annualFinance)) fail('annualFinance must be an array.');
     if (state.divisionAssets != null && !Array.isArray(state.divisionAssets)) fail('divisionAssets must be an array.');
     if (state.annualNotes != null && !Array.isArray(state.annualNotes)) fail('annualNotes must be an array.');
+    if (state.announcements != null && !Array.isArray(state.announcements)) fail('announcements must be an array.');
+    (state.announcements || []).forEach(row => {
+      if (!row || typeof row !== 'object' || !str(row.id) || !str(row.title)) fail('Announcement requires an id and a title.');
+    });
     (state.annualFinance || []).forEach(row => {
       if (!row || typeof row !== 'object' || !str(row.id)) fail('Annual finance line requires an id.');
       if (!['Income', 'Expense'].includes(row.kind)) fail('Annual finance line must be Income or Expense.');
@@ -1027,8 +1032,14 @@
     });
     return { eligible, members };
   }
+  // Homepage order: pinned first, then newest date, then newest entry. No author, no email.
+  function publicAnnouncements(state) {
+    return (state.announcements || []).slice()
+      .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || str(b.date).localeCompare(str(a.date)) || str(b.createdAt).localeCompare(str(a.createdAt)))
+      .map(row => ({ id: str(row.id), title: str(row.title), body: str(row.body), date: str(row.date), tag: str(row.tag), pinned: row.pinned === true, link: str(row.link) }));
+  }
   function projectPublic(state) {
-    return { schema: 1, revision: state.revision, updatedAt: state.updatedAt, members: state.Members.map(member => ({ name: member.name, sjamId: member.sjamId, status: member.status, awards: state.Awards.filter(award => award.memberId === member.id && !award.archived).map(award => ({ name: award.name, date: award.date, category: award.category, level: award.level })), dutyHours: Math.round(memberLifetimeDutyHours(state, member.id) * 100) / 100 })) };
+    return { schema: 1, revision: state.revision, updatedAt: state.updatedAt, members: state.Members.map(member => ({ name: member.name, sjamId: member.sjamId, status: member.status, awards: state.Awards.filter(award => award.memberId === member.id && !award.archived).map(award => ({ name: award.name, date: award.date, category: award.category, level: award.level })), dutyHours: Math.round(memberLifetimeDutyHours(state, member.id) * 100) / 100 })), announcements: publicAnnouncements(state) };
   }
   function publicSearch(payload, query, mode) {
     const value = norm(query);
@@ -1175,6 +1186,7 @@
       view.DutyRecords = rows('DutyRecords', () => true);
       // Letter Head (committee names + contacts) is an Admin tool.
       view.letterheads = copy(state.letterheads || []);
+      view.announcements = copy(state.announcements || []);
     }
     // Annual Finance (Treasurer's yearly Income & Expense account + division assets).
     if (actor.treasurer) {
@@ -2724,7 +2736,59 @@
     // Live data saved before this feature may miss any of these lists.
     return { row: copy(row), annualFinance: copy(state.annualFinance || []), divisionAssets: copy(state.divisionAssets || []), annualNotes: copy(state.annualNotes || []), revision: state.revision };
   }
-  const api = { isEfficiencyExam, EFF_OVERRIDES, fields, tables, categories, statuses, results, forms, races, recommendedCatalog, docActivityTypes, docItemStatuses, docPackageStatuses, defaultDocItems, empty, upgradeState, normalize, validateState, mutate, summary, setupPreview, applyRecommendedSetup, awardEligibility, memberLifetimeDutyHours, projectPublic, projectForActor, publicSearch, importRows, recycleBundle, recycleDelete, allMembersBundle, recycleDeleteAllMembers, restoreTrash, purgeTrash, copy, finish, norm, icKey, saveFinanceBook, money, appendHubEvents, hubNotificationFeed, hubKinds, uploadFinanceAttachment, removeFinanceAttachment, dutyWorkspaceProjection, dutyReportBundle, dutyImportRows, DUTY_IMPORT_BATCH_ROWS, dutyRecordSave, dutyRecordRemove, dutyPreviousSave, dutyPreviousRemove, dutyProofSave, SERVICE_STATUSES, SERVICE_TRANSITIONS, SERVICE_AWARD_TYPES, SSS_TIERS, CURRENT_SSS_TIERS, highestSssTier, serviceSubmit, serviceListProjection, serviceSave, serviceSaveBatch, serviceTransition, serviceUploadMeta, serviceRemoveAttachment, serviceAward, serviceRequiredSignedKinds, serviceSummary, servicePreserveReferenceCounters, serviceGenerateReference, serviceAttachGenerated, promoAppClean, promoAppSave, promoAppRemove, letterheadContent, letterheadSave, letterheadInSync, latestLetterhead, letterheadDue, annualFinanceStatement, finBookYear, annualFinSave, annualFinRemove, assetSave, assetRemove, annualNoteSave, annualNoteRemove, annualFinApply, ANNUAL_FIN_ACTIONS };
+  // --- Announcements on the public homepage (Admin / Owner). Everything here is public. ---
+  const ANNOUNCEMENT_TAGS = ['Notice', 'Activity', 'Award'];
+  const ANNOUNCEMENT_LIMIT = 50, ANNOUNCEMENT_BODY_MAX = 2000;
+  function announcementSave(state, request, context) {
+    const input = request && request.announcement;
+    if (!input || typeof input !== 'object') fail('Announcement is required.');
+    const title = str(input.title).replace(/\s+/g, ' ');
+    if (!title) fail('Write the title.');
+    if (title.length > 120) fail('The title can have at most 120 characters.');
+    const body = str(input.body).replace(/\r\n?/g, '\n');
+    if (body.length > ANNOUNCEMENT_BODY_MAX) fail('The text can have at most ' + ANNOUNCEMENT_BODY_MAX + ' characters.');
+    const date = str(input.date);
+    if (!dateValid(date)) fail('Date must be a real date (YYYY-MM-DD).');
+    const tag = str(input.tag) || 'Notice';
+    if (!ANNOUNCEMENT_TAGS.includes(tag)) fail('Choose Notice, Activity or Award.');
+    const link = str(input.link);
+    if (link && (link.length > 500 || !/^https:\/\/[^\s"'<>]+$/.test(link))) fail('The link must start with https:// and have no spaces.');
+    // The homepage is open to everyone: an IC number must never get there.
+    if (/\b\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])[- ]?\d{2}[- ]?\d{4}\b/.test(title + '\n' + body)) fail('This looks like an IC number. Everyone can read announcements, so take it out first.');
+    state.announcements = Array.isArray(state.announcements) ? state.announcements : [];
+    const content = { title, body, date, tag, link, pinned: input.pinned === true };
+    let row = input.id ? state.announcements.find(item => item.id === str(input.id)) : null;
+    if (input.id && !row) fail('This announcement was removed. Reload first.');
+    if (row) {
+      if (Number(input.version) !== row.version) fail('Conflict: this announcement changed. Reload first.');
+      Object.assign(row, content, { version: row.version + 1, updatedBy: str(context.actor), updatedAt: context.now });
+    } else {
+      if (state.announcements.length >= ANNOUNCEMENT_LIMIT) fail('There are already ' + ANNOUNCEMENT_LIMIT + ' announcements. Delete an old one first.');
+      row = Object.assign({ id: 'ANN-' + context.uuid(), version: 1 }, content, { createdBy: str(context.actor), createdAt: context.now, updatedBy: str(context.actor), updatedAt: context.now });
+      state.announcements.push(row);
+    }
+    finish(state, context.actor, 'Publish announcement: ' + title, context.now);
+    return row;
+  }
+  function announcementRemove(state, request, context) {
+    const id = str(request && request.id);
+    const list = Array.isArray(state.announcements) ? state.announcements : [];
+    const row = list.find(item => item.id === id);
+    if (!row) fail('This announcement was already removed.');
+    if (request.version != null && Number(request.version) !== row.version) fail('Conflict: this announcement changed. Reload first.');
+    state.announcements = list.filter(item => item.id !== id);
+    finish(state, context.actor, 'Remove announcement: ' + row.title, context.now);
+    return row;
+  }
+  // One entry point for the Worker, Apps Script and preview.
+  const ANNOUNCEMENT_ACTIONS = ['announcementSave', 'announcementRemove'];
+  function announcementApply(state, request, context) {
+    const handlers = { announcementSave, announcementRemove };
+    if (!ANNOUNCEMENT_ACTIONS.includes(request.action)) fail('Unknown announcement action.');
+    const row = handlers[request.action](state, request, context);
+    return { row: copy(row), announcements: copy(state.announcements), revision: state.revision };
+  }
+  const api = { isEfficiencyExam, EFF_OVERRIDES, fields, tables, categories, statuses, results, forms, races, recommendedCatalog, docActivityTypes, docItemStatuses, docPackageStatuses, defaultDocItems, empty, upgradeState, normalize, validateState, mutate, summary, setupPreview, applyRecommendedSetup, awardEligibility, memberLifetimeDutyHours, projectPublic, projectForActor, publicSearch, importRows, recycleBundle, recycleDelete, allMembersBundle, recycleDeleteAllMembers, restoreTrash, purgeTrash, copy, finish, norm, icKey, saveFinanceBook, money, appendHubEvents, hubNotificationFeed, hubKinds, uploadFinanceAttachment, removeFinanceAttachment, dutyWorkspaceProjection, dutyReportBundle, dutyImportRows, DUTY_IMPORT_BATCH_ROWS, dutyRecordSave, dutyRecordRemove, dutyPreviousSave, dutyPreviousRemove, dutyProofSave, SERVICE_STATUSES, SERVICE_TRANSITIONS, SERVICE_AWARD_TYPES, SSS_TIERS, CURRENT_SSS_TIERS, highestSssTier, serviceSubmit, serviceListProjection, serviceSave, serviceSaveBatch, serviceTransition, serviceUploadMeta, serviceRemoveAttachment, serviceAward, serviceRequiredSignedKinds, serviceSummary, servicePreserveReferenceCounters, serviceGenerateReference, serviceAttachGenerated, promoAppClean, promoAppSave, promoAppRemove, letterheadContent, letterheadSave, letterheadInSync, latestLetterhead, letterheadDue, annualFinanceStatement, finBookYear, annualFinSave, annualFinRemove, assetSave, assetRemove, annualNoteSave, annualNoteRemove, annualFinApply, ANNUAL_FIN_ACTIONS, publicAnnouncements, announcementSave, announcementRemove, announcementApply, ANNOUNCEMENT_ACTIONS, ANNOUNCEMENT_TAGS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.KPT = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

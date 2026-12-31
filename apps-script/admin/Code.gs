@@ -1166,6 +1166,14 @@ function rpcInternal_(request, apiEmail) {
         commit_(next);
         return { ok: true, data: { letterhead, letterheads: next.letterheads, revision: next.revision } };
       }
+      // --- Homepage announcements (Owner/Admin); published at once ---
+      if (request.action === 'announcementSave' || request.action === 'announcementRemove') {
+        if (!actor.admin) throw new Error('Access denied. Administrator access is required.');
+        const next = KPT.copy(state);
+        const result = KPT.announcementApply(next, request, context);
+        commit_(next);
+        return { ok: true, data: Object.assign(result, { sync: sync_(next) }) };
+      }
       // --- Annual Finance (Treasurer's yearly account + division assets; Owner/Treasurer) ---
       if (['annualFinSave', 'annualFinRemove', 'assetSave', 'assetRemove', 'annualNoteSave', 'annualNoteRemove'].indexOf(request.action) >= 0) {
         if (!actor.treasurer) throw new Error('Access denied. Treasurer access is required.');

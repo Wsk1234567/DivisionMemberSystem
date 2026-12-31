@@ -66,6 +66,14 @@
       { id: 'AST-DEMO-1', version: 1, item: 'Canvas stretcher', quantity: 2, yearAcquired: endYear - 2, createdBy: 'preview-treasurer@example.test', createdAt: endYear + '-01-05T02:00:00.000Z' },
       { id: 'AST-DEMO-2', version: 1, item: 'Camping tent (4-person)', quantity: 3, yearAcquired: endYear - 1, createdBy: 'preview-treasurer@example.test', createdAt: endYear + '-01-05T02:00:00.000Z' }
     ];
+    // Homepage announcements (fictional).
+    const announcement = (no, date, tag, title, body, pinned) => ({ id: 'ANN-DEMO-' + no, version: 1, title, body, date, tag, link: '', pinned: !!pinned, createdBy: 'preview-admin@example.test', createdAt: date + 'T02:00:00.000Z', updatedBy: 'preview-admin@example.test', updatedAt: date + 'T02:00:00.000Z' });
+    state.announcements = [
+      announcement(1, endYear + '-12-20', 'Notice', 'NCO Promotion interviews: book your slot', 'Online interviews run every Saturday in January.\nApply with the NCO Promotion card above, then choose an Interview session in the form.', true),
+      announcement(2, endYear + '-12-14', 'Activity', 'Year-end first aid duty roster is out', 'Check the duty list with your Cadet Leader.\nPlease reply to your OC by 28 December.'),
+      announcement(3, endYear + '-12-08', 'Award', 'Service Stripe & Star results for ' + endYear, 'Congratulations to all members who received a Service Stripe, Service Star or SSS this year. Search your name above to see your award.'),
+      announcement(4, endYear + '-11-30', 'Notice', 'Uniform inspection on 10 January', 'Full uniform, name tag and SJAM ID card.')
+    ];
     return state;
   }
   root.KPTDemo = { fixture };
