@@ -490,6 +490,34 @@
       }).join('') + '</div>' : '<p class="muted">' + escape(t('hub.notificationsEmpty')) + '</p>')
       + '<p class="hint">' + escape(t('hub.reducedMotionNote')) + '</p></section>';
   }
+  // Committee guide (Owner 2026-12-31): "Your work" for OC / OS / OT, from this activity's real status.
+  function hubGuideHtml(pkg) {
+    const guide = window.KPTGuide;
+    const roles = user ? packageRolesFor(pkg, user.email) : [];
+    if (!guide || !roles.length) return '';
+    const items = state.DocItems.filter(row => row.packageId === pkg.id && !row.archived);
+    const book = (state.FinBooks || []).find(row => row.packageId === pkg.id && !row.archived) || null;
+    const name = pkg.activityType + ' ' + pkg.year;
+    const studio = { 'data-action': 'hubTab', 'data-id': 'studio' };
+    const tasks = [];
+    if (roles.includes('os')) {
+      const returned = items.filter(row => row.status === 'Rejected').length;
+      const open = items.filter(row => row.status === 'Pending' || row.status === 'Draft').length;
+      if (returned) tasks.push({ n: returned, tone: 'warn', title: langLabel(returned === 1 ? 'document was sent back: fix it and hand it in again' : 'documents were sent back: fix and hand in again', '份文件被退回，改好再交'), sub: name, attrs: studio });
+      if (open) tasks.push({ n: open, tone: 'warn', title: langLabel((open === 1 ? 'document' : 'documents') + ' still to hand in (of ' + items.length + ')', '份文件还没交（共 ' + items.length + ' 份）'), sub: name + (pkg.eventDate ? ' · ' + pkg.eventDate : ''), attrs: studio });
+    }
+    if (roles.includes('ot')) {
+      const status = book ? (book.status || 'Draft') : '';
+      if (!book) tasks.push({ n: '', tone: 'info', title: langLabel('Start the finance book for this activity', '开这个活动的 Finance book'), sub: langLabel('Then type the money in and money out.', '开了就可以填收入和开销。'), attrs: { 'data-action': 'financeAddBook' } });
+      else if (status === 'Rejected' || status === 'Returned') tasks.push({ n: 1, tone: 'warn', title: langLabel('Finance book was sent back: fix it and submit again', '本 Finance book 被退回，改好再 Submit'), sub: name, attrs: studio });
+      else if (status === 'Draft') tasks.push({ n: 1, tone: 'info', title: langLabel('Finance book not handed in yet', '本 Finance book 还没交'), sub: langLabel('Fill it in, then press Submit.', '填好了按 Submit。'), attrs: studio });
+    }
+    if (roles.includes('oc')) {
+      const check = items.filter(row => row.status === 'AwaitingOC').length + (book && book.status === 'AwaitingOC' ? 1 : 0);
+      if (check) tasks.push({ n: check, tone: 'warn', title: langLabel(check === 1 ? 'item is waiting for you to check' : 'items are waiting for you to check', '件东西等你 Check'), sub: langLabel('OS / OT handed it in', 'OS / OT 已经交了'), attrs: { 'data-action': 'hubTab', 'data-id': 'hall' } });
+    }
+    return guide.tasksHtml(tasks);
+  }
   function hubView() {
     if (hubTab === 'notifications') return hubNotificationsBody();
     const packages = hubPackages();
@@ -498,7 +526,7 @@
     if (!pkg) return hubActivityPicker();
     const body = hubTab === 'hall' ? hubHallBody(pkg) : hubTab === 'notifications' ? hubNotificationsBody() : hubStudioBody(pkg);
     return '<p class="muted">' + escape(pkg.activityType + ' ' + pkg.year) + ' · ' + hubRoleChip() + '</p>'
-      + activityAboutCard(pkg) + body;
+      + hubGuideHtml(pkg) + activityAboutCard(pkg) + body;
   }
   function serviceRefreshBadge() {
     // Partial update only — never re-render the page (would clobber dirty inputs).
@@ -622,7 +650,7 @@
       if (!el || !window.KPTDutyUI || !window.KPTDutyUI.renderDutyWorkspace) return;
       dutyWorkspace = window.KPTDutyUI.renderDutyWorkspace(el, {
         call: request => window.KPTTransport.call(request)
-      }, { owner: !!user.owner, admin: !!user.admin, annualDuty, initialTab: dutyTabWanted });
+      }, { owner: !!user.owner, admin: !!user.admin, annualDuty, initialTab: dutyTabWanted, guide: workspaceMode === 'duty' });
       dutyTabWanted = '';
     }, 0);
     return host;
@@ -1204,7 +1232,13 @@
     const annual = KPT.annualFinanceStatement ? KPT.annualFinanceStatement(state, klYear()) : null;
     const money2 = value => (window.KPTAnnualFinanceDoc ? window.KPTAnnualFinanceDoc.moneyText(value) : moneyText(value));
     const annualCard = annual ? '<section class="card af-home"><div class="section-heading" style="margin-top:0"><div><div class="eyebrow">' + escape(langLabel('Annual Finance ' + annual.year, annual.year + ' 年度账')) + '</div><h2 style="margin:0">' + escape(langLabel('Surplus', '剩下的钱')) + ' RM ' + escape(money2(annual.surplus)) + '</h2></div>' + button(langLabel('Open Annual Finance', '打开年度账'), 'navigate', 'AnnualFinance') + '</div><p class="muted">' + escape(langLabel('Income RM ' + money2(annual.totalIncome) + ' · Expense RM ' + money2(annual.totalExpense) + '. Approved activity accounts are added by themselves.', '收入 RM ' + money2(annual.totalIncome) + ' · 开销 RM ' + money2(annual.totalExpense) + '。Approve 了的活动账会自己加进来。')) + '</p></section>' : '';
-    return annualCard + '<p class="page-intro">Activity finance at a glance. Open a record to check income, expenses, reimbursement forms and receipts.</p><div class="metrics">' + groups.map(([label, caption, rows]) => '<div class="metric"><div class="label">' + escape(label) + '</div><div class="value">' + rows.length + '</div><small>' + escape(caption) + '</small></div>').join('') + '</div><div class="grid-two"><section class="card"><div class="section-heading" style="margin-top:0"><h2>Waiting for your review</h2>' + button('All finance records', 'navigate', 'Finance') + '</div>' + (waiting.length ? waiting.map(line).join('') : '<p class="muted">Nothing is waiting for you right now.</p>') + '</section><section class="card"><h2>Recent finance records</h2>' + (recent.length ? recent.map(line).join('') : '<p class="muted">No finance records yet. Go to Organizing Treasurer to add one.</p>') + '</section></div>';
+    const guide = window.KPTGuide ? window.KPTGuide.tasksHtml(waiting.length ? [{
+      n: waiting.length, tone: 'warn',
+      title: langLabel(waiting.length === 1 ? 'activity account is waiting for you to Approve' : 'activity accounts are waiting for you to Approve', '个活动的账等你 Approve'),
+      sub: waiting.slice(0, 2).map(book => book.activityName || 'Untitled').join(' · ') + (waiting.length > 2 ? ' …' : ''),
+      attrs: waiting.length === 1 ? { 'data-action': 'financeOpenBook', 'data-id': waiting[0].id } : { 'data-action': 'navigate', 'data-id': 'Finance' }
+    }] : [], { doneText: langLabel('When an OT submits an activity account, it shows up here.', 'OT 交了活动的账，就会出现在这里。') }) : '';
+    return guide + annualCard + '<p class="page-intro">Activity finance at a glance. Open a record to check income, expenses, reimbursement forms and receipts.</p><div class="metrics">' + groups.map(([label, caption, rows]) => '<div class="metric"><div class="label">' + escape(label) + '</div><div class="value">' + rows.length + '</div><small>' + escape(caption) + '</small></div>').join('') + '</div><div class="grid-two"><section class="card"><div class="section-heading" style="margin-top:0"><h2>Waiting for your review</h2>' + button('All finance records', 'navigate', 'Finance') + '</div>' + (waiting.length ? waiting.map(line).join('') : '<p class="muted">Nothing is waiting for you right now.</p>') + '</section><section class="card"><h2>Recent finance records</h2>' + (recent.length ? recent.map(line).join('') : '<p class="muted">No finance records yet. Go to Organizing Treasurer to add one.</p>') + '</section></div>';
   }
   function overview() {
     if (workspaceMode === 'treasurer') return treasurerOverview();
@@ -1291,6 +1325,7 @@
     return '<span class="pill Fail">' + escape(langLabel('Not yet', '未达到')) + '</span>';
   }
   function memberList() {
+    if (!state.Members.length && window.KPTGuide) return guideEmpty(langLabel('There are no members yet. Add the first one, or import them from Excel under More tools.', '还没有会员。先加第一个，或在 More tools 用 Excel 一次过 import。'), langLabel('Add student', '加学员'), { 'data-action': 'add', 'data-table': 'Members' });
     const scoped = state.Members.filter(row => memberScope === 'all' || (memberScope === 'active' ? row.status === 'Active' : row.status !== 'Active'));
     const rows = scoped.filter(match).sort((first, second) => first.name.localeCompare(second.name));
     const chip = (id, label, count) => '<button type="button" class="chip' + (memberScope === id ? ' active' : '') + '" data-member-scope="' + id + '">' + escape(label) + ' <span>' + count + '</span></button>';
@@ -1303,11 +1338,16 @@
     const list = rows.length ? bulkBar + '<div class="member-list">' + paginate(rows).map(card).join('') + '</div>' : '<div class="empty-state">' + (window.TCCD_BRAND ? '<img src="' + window.TCCD_BRAND.avatars['sprout'] + '" alt="">' : '') + '<p>' + escape(langLabel('No member matches this search.', '找不到这个会员。')) + '</p></div>';
     return listHead(langLabel('Search name, SJAM ID or IC', '搜索名字、SJAM ID 或 IC'), 'Members', 'Add student') + chips + list + pager(rows.length) + (user.owner ? '<p class="hint">IC is partly hidden in lists. Press View to see the full IC. To delete a student, press View, then Delete student at the bottom.</p>' : '<p class="hint">IC is partly hidden in lists. Press View to see the full IC.</p>');
   }
+  // Committee guide: an empty page says one sentence and offers one big button.
+  const guideEmpty = (text, label, attrs) => window.KPTGuide ? window.KPTGuide.emptyHtml(text, label, attrs) : '';
+  const yearHasRows = rows => rows.some(row => !row.archived && Number(String(row.date || '').slice(0, 4)) === year());
   function activityList() {
+    if (!query && window.KPTGuide && !yearHasRows(state.Activities)) return guideEmpty(langLabel('There is no attendance session in ' + year() + ' yet. Add one, then tick who came.', year() + ' 年还没有点名场次。先加一个，再 tick 有来的人。'), langLabel('Add attendance session', '加点名场次'), { 'data-action': 'add', 'data-table': 'Activities' });
     const rows = state.Activities.filter(row => Number(row.date.slice(0, 4)) === year() && match(row)).sort((first, second) => second.date.localeCompare(first.date));
     return '<p class="page-intro">' + escape(langLabel('This page is only for recording attendance. Add an attendance session, pick its categories, then mark who came. Exam sessions also create the linked exam records. To find or open an activity’s documents, go to Annual Activity.', '这一页只用来记录出席。先加一个出席场次，选类别，再勾选出席的人。考试场次会自动建立考试记录。要找活动或开活动文件，请到 Annual Activity。')) + '</p>' + listHead('Attendance sessions for ' + year(), 'Activities', 'Add attendance session') + table(['Activity', 'Date', 'Categories', 'Present', 'Actions'], paginate(rows).map(row => [escape(row.name) + (row.archived ? ' ' + pill('Archived') : ''), escape(row.date), escape(row.tags.join(' / ')), state.Attendance.filter(item => item.activityId === row.id && item.present).length, '<div class="row-tools">' + (!row.archived ? button('Attendance', 'attendance', row.id) : '') + button('Edit', 'edit', row.id, 'Activities') + button(row.archived ? 'Unarchive' : 'Archive', 'archive', row.id, 'Activities') + deleteButton('Activities', row.id) + '</div>'])) + pager(rows.length);
   }
   function examList() {
+    if (!query && window.KPTGuide && !yearHasRows(state.Exams)) return guideEmpty(langLabel('There is no exam record in ' + year() + ' yet. Exam attendance sessions add them by themselves, or add one here.', year() + ' 年还没有考试记录。考试的点名场次会自己加进来，也可以在这里加。'), langLabel('Add exam record', '加考试记录'), { 'data-action': 'add', 'data-table': 'Exams' });
     const rows = state.Exams.filter(row => Number(row.date.slice(0, 4)) === year() && match(row)).sort((first, second) => second.date.localeCompare(first.date));
     return listHead('Examinations for ' + year(), 'Exams', 'Add exam record') + table(['Student', 'Exam', 'Date', 'Result', 'Participation', 'Certificate · private', 'Actions'], paginate(rows).map(row => [escape(memberName(row.memberId)), escape(row.type) + (row.archived ? ' ' + pill('Archived') : '') + (row.activityId ? '<br><small>Linked activity</small>' : ''), escape(row.date), pill(row.result), row.attended ? 'Confirmed' : 'Not confirmed', escape(row.certificate || '—'), '<div class="row-tools">' + button('Edit', 'edit', row.id, 'Exams') + button(row.archived ? 'Unarchive' : 'Archive', 'archive', row.id, 'Exams') + deleteButton('Exams', row.id) + '</div>'])) + pager(rows.length);
   }
@@ -1847,11 +1887,39 @@
     const link = byId('help-link');
     if (!link) return;
     const manual = MANUALS[key];
-    link.hidden = !manual;
+    // Committee guide: "?" also replays the welcome tour, so it shows on every page of a guided role.
+    link.hidden = !manual && !guideRole();
+    link.dataset.manual = manual ? 'manuals/' + manual[0] + '#page=' + manual[1] : '';
     if (manual) {
       link.href = 'manuals/' + manual[0] + '#page=' + manual[1];
       link.title = langLabel('Open the manual for this page', '打开这一页的操作手册');
     }
+    if (guideRole()) link.title = langLabel('Help: manual or welcome tour', '帮助：手册或导览');
+  }
+  // Committee guide (Owner 2026-12-19, built 2026-12-31): which welcome tour fits this screen.
+  function guideRole() {
+    if (!user || !state) return '';
+    if (document.body.dataset.mode === 'hub') return user.owner || user.admin ? '' : 'hub';
+    if (workspaceMode === 'duty') return 'duty';
+    if (workspaceMode === 'treasurer') return 'treasurer';
+    if (workspaceMode === 'admin') return user.owner ? 'owner' : 'admin';
+    return '';
+  }
+  let guideAsked = '';
+  function guideAfterRender() {
+    const guide = window.KPTGuide;
+    const link = byId('help-link');
+    if (!guide || !link || !user) return;
+    guide.bindHelp(link, () => { const role = guideRole(); return role ? { role, email: user.email } : null; });
+    const role = guideRole();
+    // Show the tour once, on the first page of the workspace. The Owner only gets the Owner tour
+    // automatically; other workspaces' tours stay one press away under "?".
+    if (!role || guideAsked === role || guide.tourOpen()) return;
+    if (user.owner && role !== 'owner') return;
+    const home = document.body.dataset.mode === 'hub' || view === (workspaceNav(workspaceMode)[0] || [])[0];
+    if (!home) return;
+    guideAsked = role;
+    setTimeout(() => { if (guideRole() === role) guide.startTour(role, user.email); }, 500);
   }
   function render() {
     if (!state) return;
@@ -1878,6 +1946,7 @@
       applyFinanceReadOnly();
       byId('sync-notice').hidden = sync.ok;
       hubStartPolling();
+      guideAfterRender();
       return;
     }
     hubStopPolling();
@@ -1970,6 +2039,7 @@
     byId('sync-notice').innerHTML = sync.ok ? '' : 'Private data is saved. The public directory update is pending and will be retried in the background.' + (user && (user.admin || user.owner) ? ' <button type="button" class="button small" data-action="retrySync">Retry now</button>' : '');
     if (view === 'Settings' && backups.length) renderBackups();
     if (view === 'Import' && importPreview) renderImport();
+    guideAfterRender();
   }
   function applyFinanceReadOnly() {
     if (!financeDraft || !byId('finance-activity-name')) return;
