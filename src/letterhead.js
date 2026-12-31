@@ -185,7 +185,7 @@
 
   async function parseTemplate(bytes) {
     const tpl = await readTemplate(bytes);
-    const out = { president: { title: 'DIVISIONAL PRESIDENT', name: '' }, officer: { title: 'JUNIOR DIVISIONAL OFFICER', name: '' }, positions: [] };
+    const out = { president: { title: 'DIVISIONAL PRESIDENT', name: '' }, officer: { title: 'DIVISIONAL OFFICER', name: '' }, positions: [] };
     tpl.headers.forEach(name => {
       textBoxes(utf8.dec(tpl.files.get(name))).forEach(box => {
         const role = boxRole(box.texts);
@@ -811,7 +811,7 @@
   // ---------- Editing helpers (used by the UI and tests) ----------
 
   function blankLetterhead(year) {
-    return { year, version: 0, president: { title: 'DIVISIONAL PRESIDENT', name: '' }, officer: { title: 'JUNIOR DIVISIONAL OFFICER', name: '' }, positions: [] };
+    return { year, version: 0, president: { title: 'DIVISIONAL PRESIDENT', name: '' }, officer: { title: 'DIVISIONAL OFFICER', name: '' }, positions: [] };
   }
   function copyForYear(source, year) {
     const base = source && (source.submitted || source);
